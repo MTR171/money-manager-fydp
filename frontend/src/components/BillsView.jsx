@@ -103,7 +103,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
           <div className="flex items-center gap-2 mb-1">
             <h3 className="font-semibold text-slate-800">{bill.title}</h3>
             <span className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">{bill.category}</span>
-            <span className="text-xs px-2 py-0.5 bg-blue-50 text-blue-600 rounded-full capitalize">{bill.recurring_frequency.replace('-', ' ')}</span>
+            <span className="text-xs px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 rounded-full capitalize">{bill.recurring_frequency.replace('-', ' ')}</span>
           </div>
           <div className="flex items-center gap-4 text-sm text-slate-500">
             <span className="font-medium text-slate-900">{fmt(bill.amount, currency)}</span>
@@ -143,12 +143,12 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
   };
 
   return (
-    <div className="p-6 bg-slate-50 min-h-screen">
+    <div className="p-2 sm:p-4 min-h-screen">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-slate-800">Bills & Subscriptions</h1>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors shadow-xs"
         >
           <Plus size={18} /> Add Bill
         </button>
@@ -156,7 +156,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center">
+          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center ring-1 ring-amber-400/25">
             <Calendar size={24} />
           </div>
           <div>
@@ -221,35 +221,35 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Title</label>
-                <input required type="text" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={form.title} onChange={e => setForm({...form, title: e.target.value})} />
+                <input required type="text" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.title} onChange={e => setForm({...form, title: e.target.value})} />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1">Amount</label>
-                  <input required type="number" step="0.01" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
+                  <input required type="number" step="0.01" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Due Date</label>
-                  <input required type="date" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
+                  <input required type="date" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-1">Category</label>
-                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
+                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Frequency</label>
-                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white" value={form.recurring_frequency} onChange={e => setForm({...form, recurring_frequency: e.target.value})}>
+                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white" value={form.recurring_frequency} onChange={e => setForm({...form, recurring_frequency: e.target.value})}>
                     {FREQUENCIES.map(f => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
                   </select>
                 </div>
               </div>
               <div className="flex gap-2 justify-end mt-6">
                 <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
-                <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Add Bill</button>
+                <button type="submit" className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold">Add Bill</button>
               </div>
             </form>
           </div>

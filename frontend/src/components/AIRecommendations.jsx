@@ -4,7 +4,7 @@ import { Brain, AlertTriangle, Info, CheckCircle, RefreshCw, ChevronDown, Chevro
 const TYPE_CONFIG = {
   danger:  { bg: 'bg-red-50 dark:bg-red-950/40',       border: 'border-red-200 dark:border-red-800/60',       icon: AlertTriangle, iconColor: 'text-red-400',    titleColor: 'text-red-700 dark:text-red-300',       msgColor: 'text-red-600 dark:text-red-400'       },
   warning: { bg: 'bg-yellow-50 dark:bg-amber-950/40',  border: 'border-yellow-200 dark:border-amber-800/60',  icon: AlertTriangle, iconColor: 'text-yellow-500', titleColor: 'text-yellow-700 dark:text-amber-300',  msgColor: 'text-yellow-600 dark:text-amber-400'  },
-  info:    { bg: 'bg-blue-50 dark:bg-blue-950/40',     border: 'border-blue-200 dark:border-blue-800/60',     icon: Info,          iconColor: 'text-blue-400',   titleColor: 'text-blue-700 dark:text-blue-300',     msgColor: 'text-blue-600 dark:text-blue-400'     },
+  info:    { bg: 'bg-teal-50 dark:bg-teal-950/40',     border: 'border-teal-200 dark:border-teal-800/60',     icon: Info,          iconColor: 'text-teal-500',   titleColor: 'text-teal-700 dark:text-teal-300',     msgColor: 'text-teal-600 dark:text-teal-400'     },
 };
 
 const AlertCard = ({ alert }) => {
@@ -65,8 +65,8 @@ const AIRecommendations = ({ recommendations, onRefresh, loading = false }) => {
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-purple-50 rounded-lg">
-            <Brain size={15} className="text-purple-500" />
+          <div className="p-1.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-700/40 rounded-lg">
+            <Brain size={15} className="text-amber-500 dark:text-amber-400" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-gray-700 leading-none">AI Financial Insights</h3>
@@ -115,7 +115,7 @@ const AIRecommendations = ({ recommendations, onRefresh, loading = false }) => {
                 ))}
               </div>
               {budget_metrics.custom_budgets_set === 0 && (
-                <p className="text-[10px] text-blue-500 mt-1.5 bg-blue-50 px-2.5 py-1.5 rounded-lg border border-blue-100">
+                <p className="text-[10px] text-emerald-700 dark:text-emerald-300 mt-1.5 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/60">
                   💡 Set limits in <strong>Budgets → My Budgets</strong> to personalise these alerts.
                 </p>
               )}

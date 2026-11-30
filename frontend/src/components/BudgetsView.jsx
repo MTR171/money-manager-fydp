@@ -50,14 +50,14 @@ const MonthYearPicker = ({ month, year, onMonth, onYear }) => (
     <select
       value={month}
       onChange={e => onMonth(Number(e.target.value))}
-      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
     >
       {MONTHS.map(m => <option key={m.val} value={m.val}>{m.label}</option>)}
     </select>
     <select
       value={year}
       onChange={e => onYear(Number(e.target.value))}
-      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
     >
       {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
     </select>
@@ -159,7 +159,7 @@ const MyBudgetsTab = ({ currency }) => {
       {anyLimitSet && (
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: 'Total Budgeted', value: fmt(totalLimit, currency), color: 'text-blue-600' },
+            { label: 'Total Budgeted', value: fmt(totalLimit, currency), color: 'text-emerald-600 dark:text-emerald-400' },
             { label: 'Total Spent',    value: fmt(totalSpent, currency), color: totalSpent > totalLimit ? 'text-red-600' : 'text-slate-800' },
             { label: 'Remaining',      value: fmt(Math.max(totalLimit - totalSpent, 0), currency), color: 'text-emerald-600' },
           ].map(s => (
@@ -216,8 +216,8 @@ const MyBudgetsTab = ({ currency }) => {
                     onClick={() => openModal(cat.name, data.limit)}
                     className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full transition-colors ${
                       hasLimit
-                        ? 'text-slate-500 hover:text-blue-600 hover:bg-blue-50 border border-slate-200'
-                        : 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                        ? 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 border border-slate-200'
+                        : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
                     }`}
                   >
                     {hasLimit ? <><Edit2 size={12} /> Edit</> : <><Plus size={12} /> Set Limit</>}
@@ -287,7 +287,7 @@ const MyBudgetsTab = ({ currency }) => {
                 </label>
                 <input
                   required autoFocus type="number" step="1" min="1"
-                  className="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm"
+                  className="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
                   value={limitInput}
                   onChange={e => { setLimitInput(e.target.value); setModalError(''); }}
                   placeholder="e.g. 5000"
@@ -300,7 +300,7 @@ const MyBudgetsTab = ({ currency }) => {
                 <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors">
                   Cancel
                 </button>
-                <button type="submit" disabled={saving} className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50">
+                <button type="submit" disabled={saving} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50">
                   {saving ? 'Saving…' : 'Save Budget'}
                 </button>
               </div>
@@ -382,8 +382,8 @@ const BenchmarkTab = ({ currency }) => {
     <div className="space-y-5">
       {/* Header with month picker + advisory notice */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-xl px-3 py-2 text-xs text-blue-700 max-w-md">
-          <Info size={14} className="flex-shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 max-w-md">
+          <Info size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />
           <span>
             <strong>Advisory only.</strong> The 50/30/20 rule is a benchmark, not a constraint.
             Set your own limits in the "My Budgets" tab — those drive real alerts.
@@ -496,12 +496,12 @@ export default function BudgetsView({ currency = 'BDT' }) {
             onClick={() => setTab(t.id)}
             className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all ${
               tab === t.id
-                ? 'bg-blue-600 text-white shadow-sm'
+                ? 'bg-emerald-600 text-white shadow-sm'
                 : 'text-slate-500 hover:bg-slate-50'
             }`}
           >
             <span>{t.label}</span>
-            <span className={`block text-xs font-normal mt-0.5 ${tab === t.id ? 'text-blue-100' : 'text-slate-400'}`}>
+            <span className={`block text-xs font-normal mt-0.5 ${tab === t.id ? 'text-emerald-100' : 'text-slate-400'}`}>
               {t.desc}
             </span>
           </button>

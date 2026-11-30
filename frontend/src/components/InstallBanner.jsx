@@ -22,7 +22,7 @@ const DISMISS_KEY = 'mm-pwa-install-dismissed-until';
 // ── iOS Step Component ─────────────────────────────────────────────────────────
 const IOSStep = ({ number, children }) => (
   <div className="flex items-start gap-3">
-    <span className="flex-shrink-0 w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-bold text-sm flex items-center justify-center">
+    <span className="flex-shrink-0 w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold text-sm flex items-center justify-center">
       {number}
     </span>
     <div className="flex-1 text-sm text-gray-700 leading-relaxed pt-0.5">
@@ -139,25 +139,20 @@ const InstallBanner = () => {
       >
         {/* Safe area padding for iOS home indicator */}
         <div style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-          <div className="bg-slate-900 text-white rounded-2xl shadow-2xl overflow-hidden max-w-sm mx-auto">
+          <div className="bg-[#102119] border border-emerald-800/60 text-white rounded-2xl shadow-2xl overflow-hidden max-w-sm mx-auto">
 
             {/* Accent bar */}
-            <div className="h-1 bg-gradient-to-r from-blue-500 via-purple-500 to-blue-500" />
+            <div className="h-1 bg-gradient-to-r from-emerald-500 via-emerald-300 to-amber-400" />
 
             <div className="p-4">
               {/* Header row */}
               <div className="flex items-start gap-3 mb-3">
                 {/* App icon thumbnail */}
-                <div className="flex-shrink-0 w-12 h-12 rounded-xl overflow-hidden bg-gradient-to-br from-blue-600 to-purple-700 flex items-center justify-center shadow-lg">
+                <div className="flex-shrink-0 w-12 h-12 rounded-xl overflow-hidden bg-[#102119] ring-1 ring-emerald-400/40 flex items-center justify-center shadow-lg">
                   <img
-                    src="/icon.svg"
-                    alt="Money Manager icon"
-                    className="w-10 h-10"
-                    onError={(e) => {
-                      // SVG failed (unlikely) — show a fallback dollar sign
-                      e.currentTarget.style.display = 'none';
-                      e.currentTarget.parentNode.innerHTML = '<span class="text-2xl font-black text-white">$</span>';
-                    }}
+                    src="/logo.png"
+                    alt="Money Manager AI icon"
+                    className="w-full h-full object-cover"
                   />
                 </div>
 
@@ -209,7 +204,7 @@ const InstallBanner = () => {
                 <button
                   onClick={handleInstall}
                   disabled={installing}
-                  className="flex-[2] py-2.5 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 active:scale-[0.98] shadow-sm shadow-blue-900/40"
+                  className="flex-[2] py-2.5 text-xs font-semibold rounded-xl transition-all flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] shadow-sm shadow-emerald-900/40"
                 >
                   {installing ? (
                     <span className="animate-pulse">Installing…</span>
@@ -267,7 +262,7 @@ const InstallBanner = () => {
             <div className="px-5 py-5 space-y-4">
               <IOSStep number="1">
                 Tap the{' '}
-                <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 font-semibold px-2 py-0.5 rounded-lg text-xs border border-blue-100">
+                <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 font-semibold px-2 py-0.5 rounded-lg text-xs border border-emerald-100">
                   <Share size={11} />
                   Share
                 </span>{' '}
@@ -286,7 +281,7 @@ const InstallBanner = () => {
               <IOSStep number="3">
                 Confirm the name{' '}
                 <strong className="text-gray-900">"MoneyManager"</strong> and tap{' '}
-                <span className="text-blue-600 font-semibold">Add</span>{' '}
+                <span className="text-emerald-600 font-semibold">Add</span>{' '}
                 in the top-right corner.
               </IOSStep>
 
@@ -311,7 +306,7 @@ const InstallBanner = () => {
             <div className="px-5 pb-5 pt-2">
               <button
                 onClick={handleIOSGuideDone}
-                className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-500 text-white rounded-2xl font-semibold text-sm active:scale-[0.98] transition-transform"
+                className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-500 text-white rounded-2xl font-semibold text-sm active:scale-[0.98] transition-transform"
               >
                 Got it — I'll try now!
               </button>

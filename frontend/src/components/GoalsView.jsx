@@ -122,16 +122,16 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
     return `${days} days left`;
   };
 
-  const inputCls = 'w-full p-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100';
+  const inputCls = 'w-full p-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm dark:bg-slate-800 dark:border-slate-600 dark:text-gray-100';
   const labelCls = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5';
 
   return (
-    <div className="bg-slate-50 dark:bg-slate-900 min-h-screen p-6">
+    <div className="min-h-screen p-2 sm:p-4">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Saving Goals</h1>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors text-sm font-semibold"
+          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold shadow-xs"
         >
           <Plus size={16} /> New Goal
         </button>
@@ -149,12 +149,12 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
         </div>
       ) : goals.length === 0 ? (
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-slate-700">
-          <div className="w-24 h-24 bg-blue-50 dark:bg-blue-900/30 rounded-full flex items-center justify-center mb-4">
-            <Target className="w-12 h-12 text-blue-500" />
+          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/50 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/30">
+            <Target className="w-12 h-12 text-emerald-600 dark:text-emerald-400" />
           </div>
           <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">No goals yet</h2>
           <p className="text-slate-500 dark:text-slate-400 mb-6">Create your first savings goal!</p>
-          <button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 text-sm font-semibold">
+          <button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm font-semibold">
             <Plus size={16} /> Create Goal
           </button>
         </div>
@@ -173,13 +173,13 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
                   <div className="flex gap-1.5 items-center">
                     <button
                       onClick={() => { setSelectedGoal(goal); setIsDepositOpen(true); }}
-                      className="px-3 py-1 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-lg hover:bg-green-100 dark:hover:bg-green-900/50 text-xs font-semibold border border-green-200 dark:border-green-700"
+                      className="px-3 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-semibold border border-emerald-200 dark:border-emerald-700"
                     >
                       + Deposit
                     </button>
                     <button
                       onClick={() => openEdit(goal)}
-                      className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors"
+                      className="p-1.5 text-gray-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
                       title="Edit goal"
                     >
                       <Pencil size={15} />
@@ -229,7 +229,7 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
               <div><label className={labelCls}>Icon (Emoji)</label><input required type="text" className={inputCls} value={createForm.icon} onChange={e => setCreateForm({...createForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setIsCreateOpen(false)} className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-                <button type="submit" className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold">Create Goal</button>
+                <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold">Create Goal</button>
               </div>
             </form>
           </div>
@@ -251,7 +251,7 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
               <div><label className={labelCls}>Icon (Emoji)</label><input required type="text" className={inputCls} value={editForm.icon} onChange={e => setEditForm({...editForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setIsEditOpen(false)} className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-                <button type="submit" className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold">Save Changes</button>
+                <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold">Save Changes</button>
               </div>
             </form>
           </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   LogIn, UserPlus, LogOut, Plus, Settings, LayoutDashboard,
   List, RefreshCw, Search, X, Save, Pencil, Download, Upload, Trash2,
-  TrendingUp, DollarSign, Menu, Bell, Sun, Moon, Monitor,
+  TrendingUp, Menu, Bell, Sun, Moon, Monitor,
   Target, PiggyBank, Receipt, BarChart3, Wallet
 } from 'lucide-react';
 import { authAPI, transactionsAPI, analyticsAPI, updateCachedTransactions, updateCachedDashboard } from './api/client';
@@ -116,10 +116,10 @@ const ForgotPasswordModal = ({ onClose }) => {
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-5 flex items-center justify-between">
+        <div className="bg-gradient-to-r from-[#102119] via-emerald-800 to-teal-700 px-6 py-5 flex items-center justify-between">
           <div>
             <p className="text-white font-bold text-base">Reset Password</p>
-            <p className="text-blue-200 text-xs mt-0.5">
+            <p className="text-emerald-200 text-xs mt-0.5">
               {step === 'form' ? 'Enter your email and choose a strong password' : 'All done!'}
             </p>
           </div>
@@ -146,7 +146,7 @@ const ForgotPasswordModal = ({ onClose }) => {
               </p>
               <button
                 onClick={onClose}
-                className="w-full py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-semibold text-sm active:scale-[0.98] transition-transform"
+                className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl font-semibold text-sm active:scale-[0.98] transition-transform"
               >
                 Back to Sign In
               </button>
@@ -167,7 +167,7 @@ const ForgotPasswordModal = ({ onClose }) => {
                 <input
                   type="email" name="email" value={form.email} onChange={handleChange}
                   placeholder="you@example.com" required autoComplete="email"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                 />
               </div>
 
@@ -178,7 +178,7 @@ const ForgotPasswordModal = ({ onClose }) => {
                 <input
                   type="password" name="new_password" value={form.new_password} onChange={handleChange}
                   placeholder="Enter a strong password" required autoComplete="new-password"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                 />
                 <PasswordCriteriaList password={form.new_password} />
               </div>
@@ -190,7 +190,7 @@ const ForgotPasswordModal = ({ onClose }) => {
                 <input
                   type="password" name="confirm" value={form.confirm} onChange={handleChange}
                   placeholder="Re-enter new password" required autoComplete="new-password"
-                  className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${
+                  className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm ${
                     form.confirm && form.confirm !== form.new_password
                       ? 'border-red-300 bg-red-50'
                       : 'border-gray-200'
@@ -207,7 +207,7 @@ const ForgotPasswordModal = ({ onClose }) => {
                 className={`w-full py-3 rounded-xl font-bold text-white text-sm transition-all ${
                   loading || !isPasswordValid || (form.confirm && !passwordsMatch)
                     ? 'bg-gray-300 cursor-not-allowed text-gray-500'
-                    : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 active:scale-[0.98]'
+                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]'
                 }`}
               >
                 {loading ? 'Resetting…' : 'Reset Password'}
@@ -342,15 +342,17 @@ const AuthPage = ({ onLogin }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[#091410] via-[#10291e] to-[#0a3626] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-white/20 rounded-2xl backdrop-blur-sm mb-4">
-            <DollarSign size={32} className="text-white" />
-          </div>
-          <h1 className="text-3xl font-bold text-white">Money Manager</h1>
-          <p className="text-blue-200 mt-1">AI-Powered Finance Tracker</p>
+          <img
+            src="/logo.png"
+            alt="Money Manager AI"
+            className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl ring-2 ring-amber-400/45"
+          />
+          <h1 className="text-3xl font-bold text-white">Money Manager <span className="text-emerald-400">AI</span></h1>
+          <p className="text-emerald-200/80 mt-1 text-sm">AI-Powered Personal FinTech</p>
         </div>
 
         <div className="bg-white rounded-3xl shadow-2xl p-8">
@@ -372,7 +374,7 @@ const AuthPage = ({ onLogin }) => {
                 </>
               ) : (
                 <>
-                  <div className="w-16 h-16 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto shadow-inner text-3xl">✉️</div>
+                  <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner text-3xl">✉️</div>
                   <h2 className="text-2xl font-bold text-gray-800">Verify Your Email</h2>
                   <p className="text-sm text-gray-600 leading-relaxed">
                     We sent a <strong>6-digit OTP</strong> to<br />
@@ -390,7 +392,7 @@ const AuthPage = ({ onLogin }) => {
                       placeholder="Enter 6-digit OTP"
                       value={otpValue}
                       onChange={e => { setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6)); setOtpError(''); }}
-                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-center text-2xl font-bold tracking-widest focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all"
+                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-center text-2xl font-bold tracking-widest focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
                     />
 
                     {otpError && (
@@ -420,14 +422,14 @@ const AuthPage = ({ onLogin }) => {
                           setOtpLoading(false);
                         }
                       }}
-                      className={`w-full py-3 rounded-xl font-bold text-white transition-all text-sm shadow-md ${otpValue.length === 6 && !otpLoading ? 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700' : 'bg-gray-300 cursor-not-allowed'}`}
+                      className={`w-full py-3 rounded-xl font-bold text-white transition-all text-sm shadow-md ${otpValue.length === 6 && !otpLoading ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700' : 'bg-gray-300 cursor-not-allowed'}`}
                     >
                       {otpLoading ? 'Verifying…' : 'Verify OTP'}
                     </button>
                   </div>
 
                   {resendStatus && (
-                    <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs">{resendStatus}</div>
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs">{resendStatus}</div>
                   )}
 
                   <div className="pt-1 space-y-2">
@@ -435,7 +437,7 @@ const AuthPage = ({ onLogin }) => {
                       type="button"
                       onClick={handleResendFromAuth}
                       disabled={resending}
-                      className="w-full py-2.5 text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors"
+                      className="w-full py-2.5 text-xs font-semibold text-emerald-600 hover:text-emerald-800 transition-colors"
                     >
                       {resending ? 'Sending new OTP…' : "Didn't receive the code? Resend OTP"}
                     </button>
@@ -466,7 +468,7 @@ const AuthPage = ({ onLogin }) => {
                       setForm(prev => ({ ...prev, password: '' }));
                     }}
                     className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                      mode === m ? 'bg-white shadow text-blue-600' : 'text-gray-500 hover:text-gray-700'
+                      mode === m ? 'bg-white shadow text-emerald-600' : 'text-gray-500 hover:text-gray-700'
                     }`}
                   >
                     {m === 'login' ? '🔑 Sign In' : '✨ Sign Up'}
@@ -502,7 +504,7 @@ const AuthPage = ({ onLogin }) => {
                 )}
 
                 {resendStatus && (
-                  <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-800 text-xs">
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs">
                     {resendStatus}
                   </div>
                 )}
@@ -513,7 +515,7 @@ const AuthPage = ({ onLogin }) => {
                     <input
                       type="text" name="full_name" value={form.full_name} onChange={handleChange}
                       placeholder="John Doe" required
-                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                     />
                   </div>
                 )}
@@ -523,7 +525,7 @@ const AuthPage = ({ onLogin }) => {
                   <input
                     type="email" name="email" value={form.email} onChange={handleChange}
                     placeholder="you@example.com" required
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                   />
                 </div>
 
@@ -535,7 +537,7 @@ const AuthPage = ({ onLogin }) => {
                       <button
                         type="button"
                         onClick={() => setShowForgot(true)}
-                        className="text-xs text-blue-600 hover:text-blue-800 font-medium hover:underline transition-colors"
+                        className="text-xs text-emerald-600 hover:text-emerald-800 font-medium hover:underline transition-colors"
                       >
                         Forgot password?
                       </button>
@@ -544,7 +546,7 @@ const AuthPage = ({ onLogin }) => {
                   <input
                     type="password" name="password" value={form.password} onChange={handleChange}
                     placeholder="••••••••" required
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
                   />
 
                   {/* Real-time criteria checklist for registration */}
@@ -559,7 +561,7 @@ const AuthPage = ({ onLogin }) => {
                   className={`w-full py-3 rounded-xl font-bold text-white transition-all text-sm ${
                     loading || (mode === 'register' && !isPasswordValid)
                       ? 'bg-gray-300 cursor-not-allowed text-gray-500'
-                      : 'bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 active:scale-[0.98]'
+                      : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]'
                   }`}
                 >
                   {loading
@@ -634,24 +636,24 @@ const ProfileModal = ({ isOpen, onClose, user, onUpdate }) => {
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
-            <input type="text" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="text" value={form.full_name} onChange={e => setForm(p => ({ ...p, full_name: e.target.value }))} className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Monthly Income</label>
-            <input type="number" value={form.monthly_income} onChange={e => setForm(p => ({ ...p, monthly_income: e.target.value }))} placeholder="e.g. 3000" className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="number" value={form.monthly_income} onChange={e => setForm(p => ({ ...p, monthly_income: e.target.value }))} placeholder="e.g. 3000" className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Savings Goal</label>
-            <input type="number" value={form.target_savings_goal} onChange={e => setForm(p => ({ ...p, target_savings_goal: e.target.value }))} placeholder="e.g. 600" className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="number" value={form.target_savings_goal} onChange={e => setForm(p => ({ ...p, target_savings_goal: e.target.value }))} placeholder="e.g. 600" className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Currency</label>
-            <select value={form.currency} onChange={e => setForm(p => ({ ...p, currency: e.target.value }))} className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+            <select value={form.currency} onChange={e => setForm(p => ({ ...p, currency: e.target.value }))} className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
               {['USD', 'EUR', 'GBP', 'BDT', 'PKR'].map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           <button type="submit" disabled={loading} className={`w-full py-3 rounded-xl font-bold text-white transition-all ${
-            saved ? 'bg-green-500' : loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'
+            saved ? 'bg-green-500' : loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700'
           }`}>
             {saved ? '✓ Saved!' : loading ? 'Saving...' : 'Save Settings'}
           </button>
@@ -704,11 +706,11 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Amount ({currencySymbol})</label>
-              <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+              <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
-              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white">
+              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
               </select>
@@ -717,22 +719,22 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label>
-              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white">
+              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
                 {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Date</label>
-              <input type="date" required value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+              <input type="date" required value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
             </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Note (Optional)</label>
-            <input type="text" value={form.note} onChange={e => setForm(p => ({ ...p, note: e.target.value }))} placeholder="Add a note..." className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" />
+            <input type="text" value={form.note} onChange={e => setForm(p => ({ ...p, note: e.target.value }))} placeholder="Add a note..." className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
           </div>
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-            <button type="submit" className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold transition-colors">Save Changes</button>
+            <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors">Save Changes</button>
           </div>
         </form>
       </div>
@@ -804,14 +806,14 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
 
   const CATEGORY_COLORS = {
     'Food/Dining':               { bg: 'bg-amber-50 dark:bg-amber-950/50',     text: 'text-amber-700 dark:text-amber-300',     border: 'border-amber-200 dark:border-amber-800/60'     },
-    'Housing/Rent':              { bg: 'bg-blue-50 dark:bg-blue-950/50',       text: 'text-blue-700 dark:text-blue-300',       border: 'border-blue-200 dark:border-blue-800/60'       },
+    'Housing/Rent':              { bg: 'bg-teal-50 dark:bg-teal-950/50',       text: 'text-teal-700 dark:text-teal-300',       border: 'border-teal-200 dark:border-teal-800/60'       },
     'Transport':                 { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800/60' },
-    'Entertainment':             { bg: 'bg-purple-50 dark:bg-purple-950/50',   text: 'text-purple-700 dark:text-purple-300',   border: 'border-purple-200 dark:border-purple-800/60'   },
+    'Entertainment':             { bg: 'bg-yellow-50 dark:bg-yellow-950/50',   text: 'text-yellow-700 dark:text-yellow-300',   border: 'border-yellow-200 dark:border-yellow-800/60'   },
     'Utilities':                 { bg: 'bg-cyan-50 dark:bg-cyan-950/50',       text: 'text-cyan-700 dark:text-cyan-300',       border: 'border-cyan-200 dark:border-cyan-800/60'       },
     'Healthcare':                { bg: 'bg-red-50 dark:bg-red-950/50',         text: 'text-red-700 dark:text-red-300',         border: 'border-red-200 dark:border-red-800/60'         },
     'Shopping':                  { bg: 'bg-rose-50 dark:bg-rose-950/50',       text: 'text-rose-700 dark:text-rose-300',       border: 'border-rose-200 dark:border-rose-800/60'       },
     'Other':                     { bg: 'bg-slate-100 dark:bg-slate-800',       text: 'text-slate-700 dark:text-slate-300',     border: 'border-slate-200 dark:border-slate-700'        },
-    'Savings/Goal Contribution': { bg: 'bg-violet-50 dark:bg-violet-950/50',   text: 'text-violet-700 dark:text-violet-300',   border: 'border-violet-200 dark:border-violet-800/60'   },
+    'Savings/Goal Contribution': { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-amber-300/70 dark:border-amber-700/50'   },
   };
 
   return (
@@ -822,7 +824,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setShowImportModal(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-950/80 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors"
             >
               <Upload size={13} /> Import Transactions
             </button>
@@ -846,18 +848,18 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         <div className="flex flex-wrap gap-2.5">
           <div className="relative flex-1 min-w-[180px]">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search transactions..." className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search transactions..." className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
-          <select value={filterDateRange} onChange={e => setFilterDateRange(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+          <select value={filterDateRange} onChange={e => setFilterDateRange(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
             <option value="all">All Time</option>
             <option value="this_month">This Month</option>
             <option value="last_30">Last 30 Days</option>
           </select>
-          <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+          <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
             <option value="">All Categories</option>
             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white">
+          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
             <option value="">All Types</option>
             <option value="income">Income</option>
             <option value="expense">Expense</option>
@@ -906,8 +908,8 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400 max-w-[200px] truncate">{t.note || '-'}</td>
                   <td className="px-4 py-3 flex items-center gap-1">
-                    <button onClick={() => setEditingTransaction(t)} className="p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/50 rounded-lg transition-colors group" title="Edit">
-                      <Pencil size={14} className="text-gray-400 group-hover:text-blue-500" />
+                    <button onClick={() => setEditingTransaction(t)} className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors group" title="Edit">
+                      <Pencil size={14} className="text-gray-400 group-hover:text-emerald-500" />
                     </button>
                     <button onClick={() => onDelete(t.id)} className="p-1.5 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-lg transition-colors group" title="Delete">
                       <X size={14} className="text-gray-400 group-hover:text-red-500" />
@@ -1049,6 +1051,10 @@ export default function App() {
       } else {
         root.classList.remove('dark');
         if (appRoot) appRoot.classList.remove('dark');
+      }
+      const themeMeta = document.querySelector('meta[name="theme-color"]:not([media])');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', isDark ? '#102119' : '#059669');
       }
     };
     applyTheme(theme);
@@ -1362,8 +1368,8 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
             {/* ── Live connectivity / sync pill (desktop) ── */}
             {syncStatus === 'syncing' ? (
-              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 transition-all duration-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 transition-all duration-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 Syncing pending data…
               </span>
             ) : syncStatus === 'synced' ? (
@@ -1410,7 +1416,7 @@ export default function App() {
                   aria-label={label}
                   className={`p-1.5 rounded-lg transition-all duration-150 ${
                     theme === id
-                      ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                      ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-xs ring-1 ring-emerald-500/20'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1434,7 +1440,7 @@ export default function App() {
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
             <button
               onClick={() => setShowTransactionModal(true)}
-              className="hidden md:flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0"
+              className="hidden md:flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0 shadow-xs"
             >
               <Plus size={16} />
               <span>Add Transaction</span>
@@ -1631,7 +1637,7 @@ export default function App() {
       <div className="fixed bottom-6 right-6 z-40 group">
         <button
           onClick={() => setShowTransactionModal(true)}
-          className="w-14 h-14 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white rounded-full shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-300"
+          className="w-14 h-14 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-full shadow-xl ring-2 ring-amber-400/40 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
           aria-label="Add Transaction"
         >
           <Plus size={26} strokeWidth={2.5} />

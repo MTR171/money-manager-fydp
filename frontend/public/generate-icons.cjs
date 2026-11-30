@@ -31,7 +31,8 @@ const { execSync } = require('child_process');
 // ── Resolve paths ─────────────────────────────────────────────────────────────
 const PUBLIC_DIR  = __dirname;                            // frontend/public/
 const FRONTEND_DIR = path.join(PUBLIC_DIR, '..');         // frontend/
-const SVG_PATH    = path.join(PUBLIC_DIR, 'icon.svg');
+const LOGO_PNG    = path.join(PUBLIC_DIR, 'logo.png');
+const SVG_PATH    = fs.existsSync(LOGO_PNG) ? LOGO_PNG : path.join(PUBLIC_DIR, 'icon.svg');
 
 // ── Ensure sharp is available ─────────────────────────────────────────────────
 function ensureSharp() {
@@ -96,7 +97,7 @@ async function main() {
       width: CANVAS_SIZE,
       height: CANVAS_SIZE,
       channels: 4,
-      background: { r: 15, g: 23, b: 42, alpha: 255 },  // #0f172a
+      background: { r: 16, g: 33, b: 25, alpha: 255 },  // #102119
     },
   })
     .composite([{

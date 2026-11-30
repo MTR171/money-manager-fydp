@@ -17,7 +17,7 @@ const CURRENCY_SYMBOLS = {
 };
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
-const Section = ({ icon: Icon, title, subtitle, children, iconBg = 'bg-blue-50 dark:bg-blue-950/60', iconColor = 'text-blue-600 dark:text-blue-400' }) => (
+const Section = ({ icon: Icon, title, subtitle, children, iconBg = 'bg-emerald-50 dark:bg-emerald-950/60', iconColor = 'text-emerald-600 dark:text-emerald-400' }) => (
   <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm overflow-hidden">
     <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-slate-700">
       <div className={`p-2 rounded-xl ${iconBg}`}>
@@ -54,7 +54,7 @@ const ToggleRow = ({ title, description, checked, onChange }) => (
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-        checked ? 'bg-blue-600' : 'bg-gray-200 dark:bg-slate-600'
+        checked ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-slate-600'
       }`}
     >
       <span
@@ -351,7 +351,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   };
 
   const activeCurrencySymbol = CURRENCY_SYMBOLS[profile.currency] || '৳';
-  const inputCls = 'w-full px-4 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-shadow dark:bg-slate-900 dark:text-slate-100';
+  const inputCls = 'w-full px-4 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-shadow dark:bg-slate-900 dark:text-slate-100';
   const currencies = ['BDT', 'USD', 'EUR', 'GBP', 'PKR'];
 
   return (
@@ -371,7 +371,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
         {/* ── Left Column: Avatar Card & Offline Sync Status Widget ───────── */}
         <div className="lg:col-span-1 space-y-6">
           <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-6 text-center">
-            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center mx-auto mb-4">
+            <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-600 via-teal-500 to-amber-400 flex items-center justify-center mx-auto mb-4 shadow-md">
               <span className="text-white text-3xl font-bold">
                 {((user && user.full_name && user.full_name[0]) || 'U').toUpperCase()}
               </span>
@@ -468,8 +468,8 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
               disabled={syncingNow}
               className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 ${
                 queueCount > 0
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-700 hover:bg-blue-50 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-200 hover:text-blue-600'
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-700 hover:bg-emerald-50 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-200 hover:text-emerald-600'
               }`}
             >
               <RefreshCw size={13} className={syncingNow ? 'animate-spin' : ''} />
@@ -563,7 +563,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                 <button
                   type="submit"
                   disabled={profileLoading}
-                  className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white text-sm font-semibold rounded-xl transition-all"
+                  className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-semibold rounded-xl transition-all"
                 >
                   {profileLoading
                     ? <><RefreshCw size={14} className="animate-spin" /> Saving…</>
@@ -578,8 +578,8 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
             icon={Bell}
             title="Alert Preferences"
             subtitle="Customize which smart financial triggers appear in your Notification Center and toast pop-ups."
-            iconBg="bg-purple-50 dark:bg-purple-950/60"
-            iconColor="text-purple-600 dark:text-purple-400"
+            iconBg="bg-amber-50 dark:bg-amber-950/50"
+            iconColor="text-amber-500 dark:text-amber-400"
           >
             <div className="space-y-1">
               <ToggleRow
@@ -720,13 +720,20 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
           </Section>
 
           {/* App info */}
-          <div className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-slate-800 dark:to-slate-800 rounded-2xl border border-blue-100 dark:border-slate-700 px-6 py-4 flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">Money Manager AI</p>
-              <p className="text-xs text-gray-400 dark:text-slate-400 mt-0.5">
-                FYDP · FastAPI + React + ML · v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.8'} • Stable
-                {typeof __BUILD_DATE__ !== 'undefined' ? ` (${__BUILD_DATE__})` : ''}
-              </p>
+          <div className="bg-gradient-to-r from-emerald-50 via-teal-50/70 to-amber-50/60 dark:from-[#102119] dark:to-[#172e23] rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 px-6 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <img
+                src="/logo.png"
+                alt="Money Manager AI"
+                className="w-10 h-10 rounded-xl object-cover ring-1 ring-emerald-500/30 dark:ring-amber-400/30 flex-shrink-0"
+              />
+              <div>
+                <p className="text-sm font-semibold text-gray-700 dark:text-slate-100">Money Manager AI</p>
+                <p className="text-xs text-gray-400 dark:text-slate-400 mt-0.5">
+                  FYDP · FastAPI + React + ML · v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.9'} • Stable
+                  {typeof __BUILD_DATE__ !== 'undefined' ? ` (${__BUILD_DATE__})` : ''}
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-full font-medium">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

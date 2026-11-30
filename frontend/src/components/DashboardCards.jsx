@@ -1,5 +1,5 @@
 import React from 'react';
-import { TrendingUp, TrendingDown, DollarSign, PiggyBank, AlertTriangle, CheckCircle, Wallet } from 'lucide-react';
+import { TrendingUp, TrendingDown, PiggyBank, AlertTriangle, CheckCircle, Wallet } from 'lucide-react';
 
 const RiskBadge = ({ riskLevel, confidence }) => {
   const config = {
@@ -64,7 +64,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: net_balance,
       subtitle: 'Current month',
       icon: Wallet,
-      colorClass: net_balance >= 0 ? 'bg-blue-500' : 'bg-red-500',
+      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-teal-600 ring-2 ring-amber-400/35' : 'bg-red-500',
       prefix: currencySymbol,
     },
     {
@@ -72,7 +72,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_income,
       subtitle: 'This month',
       icon: TrendingUp,
-      colorClass: 'bg-green-500',
+      colorClass: 'bg-emerald-500',
       prefix: currencySymbol,
     },
     {
@@ -80,7 +80,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_expense,
       subtitle: 'This month',
       icon: TrendingDown,
-      colorClass: 'bg-red-500',
+      colorClass: 'bg-rose-500',
       prefix: currencySymbol,
     },
     {
@@ -88,7 +88,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: `${savings_rate.toFixed(1)}%`,
       subtitle: 'Of income saved',
       icon: PiggyBank,
-      colorClass: savings_rate >= 20 ? 'bg-emerald-500' : savings_rate >= 10 ? 'bg-yellow-500' : 'bg-red-500',
+      colorClass: savings_rate >= 20 ? 'bg-teal-600' : savings_rate >= 10 ? 'bg-amber-500' : 'bg-rose-500',
       prefix: '',
     },
     {
@@ -96,7 +96,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: risk.risk_level || 'N/A',
       subtitle: `Confidence: ${((risk.confidence_score || 0) * 100).toFixed(0)}%`,
       icon: AlertTriangle,
-      colorClass: risk.risk_level === 'Low' ? 'bg-green-500' : risk.risk_level === 'High' ? 'bg-red-500' : 'bg-yellow-500',
+      colorClass: risk.risk_level === 'Low' ? 'bg-emerald-500' : risk.risk_level === 'High' ? 'bg-rose-500' : 'bg-amber-500',
       prefix: '',
     },
   ];

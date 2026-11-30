@@ -241,8 +241,8 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-50 dark:bg-blue-950/60 rounded-xl">
-              <Upload size={18} className="text-blue-600 dark:text-blue-400" />
+            <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl">
+              <Upload size={18} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
               <h2 className="text-base font-bold text-gray-800 dark:text-slate-100">Import Transactions</h2>
@@ -259,7 +259,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
           {/* Top Bar: Upload Dropzone & Sample Template Link */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
             <div className="flex items-center gap-3">
-              <FileText size={22} className="text-blue-500 flex-shrink-0" />
+              <FileText size={22} className="text-emerald-500 flex-shrink-0" />
               <div>
                 <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">
                   {fileName ? `Selected: ${fileName}` : 'Choose a CSV or JSON file to preview'}
@@ -273,11 +273,11 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
               <button
                 type="button"
                 onClick={handleDownloadSample}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors whitespace-nowrap"
               >
                 <Download size={13} /> Download Sample CSV Template
               </button>
-              <label className="cursor-pointer flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap">
+              <label className="cursor-pointer flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap">
                 <Upload size={13} /> Browse File
                 <input
                   ref={fileInputRef}
@@ -389,7 +389,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
               type="button"
               onClick={handleCommit}
               disabled={validRows.length === 0 || submitting}
-              className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold transition-colors"
             >
               <Upload size={14} />
               {submitting ? 'Importing…' : `Import ${validRows.length} Valid Transaction${validRows.length === 1 ? '' : 's'}`}

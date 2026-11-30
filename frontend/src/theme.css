@@ -1,12 +1,43 @@
-/* Theme custom properties – works in both light and dark mode */
+/* Unified FinTech Brand Theme — Emerald Green, Mint & Soft Gold Accent
+ * Consistent visual identity across Light and Dark modes.
+ */
 :root {
-  --color-primary-500: #10b981; /* emerald */
-  --color-primary-100: #b2dfdb; /* mint */
-  --color-accent-400: #fbbf24; /* light gold */
-  --color-bg-light: #f8fafc; /* light background */
-  --color-text-light: #1e293b;
+  --mm-primary: #059669;         /* Emerald 600 */
+  --mm-primary-bright: #09b279;  /* Logo Emerald */
+  --mm-mint-soft: #d1fae5;       /* Mint 100 */
+  --mm-mint-bright: #6ee7b7;     /* Mint 300 */
+  --mm-gold: #e9af31;            /* Logo Soft Gold */
+  --mm-gold-soft: #fef3c7;       /* Warm Gold tint */
+
+  --mm-bg: #f3faf6;              /* Mint-tinted light canvas */
+  --mm-surface: #ffffff;         /* Pure crisp card / sidebar */
+  --mm-surface-muted: #eaf5ef;   /* Soft mint input / subtle fill */
+  --mm-border: #d3e7dc;          /* Hairline sage-mint border */
+  --mm-text: #0d231b;            /* Deep forest ink */
+  --mm-text-muted: #4b6b5e;      /* Muted sage slate */
+
+  --color-primary-500: #09b279;
+  --color-primary-100: #d1fae5;
+  --color-accent-400: #e9af31;
+  --color-bg-light: #f3faf6;
+  --color-text-light: #0d231b;
 }
+
 html.dark {
-  --color-bg-dark: #0f172a; /* dark background */
-  --color-text-dark: #f1f5f9;
+  --mm-primary: #10b981;         /* Luminous Emerald */
+  --mm-primary-bright: #34d399;  /* Mint-Emerald glow */
+  --mm-mint-soft: #0b2d21;       /* Deep Emerald tint */
+  --mm-mint-bright: #6ee7b7;
+  --mm-gold: #f5be41;            /* Warm Light Gold */
+  --mm-gold-soft: #2b2310;
+
+  --mm-bg: #091410;              /* Deep Forest Obsidian canvas */
+  --mm-surface: #102119;         /* Matches Money Manager AI logo bg */
+  --mm-surface-muted: #172e23;   /* Elevated pine slate */
+  --mm-border: #224032;          /* Forest emerald hairline border */
+  --mm-text: #ecfdf5;            /* Crisp mint-white text */
+  --mm-text-muted: #8fb8a6;      /* Sage-mint secondary text */
+
+  --color-bg-dark: #091410;
+  --color-text-dark: #ecfdf5;
 }

@@ -454,10 +454,10 @@ export function NotificationBell() {
       label: 'Warning',
     },
     info: {
-      badge: 'bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800',
-      card: 'border-l-4 border-l-blue-500 bg-blue-50/30 dark:bg-blue-950/15',
+      badge: 'bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
+      card: 'border-l-4 border-l-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/15',
       icon: Info,
-      iconCls: 'text-blue-500 dark:text-blue-400',
+      iconCls: 'text-emerald-500 dark:text-emerald-400',
       label: 'Info',
     },
   };
@@ -483,7 +483,7 @@ export function NotificationBell() {
         {unreadCount > 0 && (
           <span
             className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center shadow-xs ${
-              hasCriticalUnread ? 'bg-red-500 animate-pulse' : 'bg-blue-600'
+              hasCriticalUnread ? 'bg-red-500 animate-pulse' : 'bg-emerald-600'
             }`}
           >
             {unreadCount > 9 ? '9+' : unreadCount}
@@ -498,7 +498,7 @@ export function NotificationBell() {
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-gray-800 dark:text-slate-100">Smart Alert Center</h3>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800">
+                <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                   {unreadCount} unread
                 </span>
               )}
@@ -508,7 +508,7 @@ export function NotificationBell() {
                 <button
                   type="button"
                   onClick={markAllAsRead}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                   title="Mark all as read"
                 >
                   <CheckCheck size={13} /> Mark all read
@@ -541,7 +541,7 @@ export function NotificationBell() {
                 onClick={() => setFilter(tab.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
                   filter === tab.id
-                    ? 'bg-blue-600 text-white shadow-xs'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-200/60 dark:hover:bg-slate-800'
                 }`}
               >
@@ -591,7 +591,7 @@ export function NotificationBell() {
                               <CatIcon size={10} /> {item.category}
                             </span>
                             {!item.isRead && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-blue-600" title="Unread" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Unread" />
                             )}
                           </div>
                           <p className="text-xs font-bold text-gray-800 dark:text-slate-100 leading-snug">
@@ -649,9 +649,9 @@ export function ToastContainer() {
       iconCls: 'text-emerald-500',
     },
     info: {
-      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-blue-500 border border-blue-200 dark:border-blue-800/70',
+      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-teal-500 border border-teal-200 dark:border-teal-800/70',
       icon: Info,
-      iconCls: 'text-blue-500',
+      iconCls: 'text-teal-500',
     },
   };
 

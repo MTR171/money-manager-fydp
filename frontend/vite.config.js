@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => {
 
                 // Assets to precache in addition to the Vite-built bundle
                 includeAssets: [
+                    'logo.png',
                     'icon.svg',
                     'icon-192.png',
                     'icon-512.png',
@@ -39,8 +40,8 @@ export default defineConfig(({ mode }) => {
                     name: 'Money Manager AI',
                     short_name: 'MoneyManager',
                     description: 'AI-powered personal finance manager — track expenses, get smart recommendations, predict overspending risk.',
-                    theme_color: '#0f172a',
-                    background_color: '#ffffff',
+                    theme_color: '#102119',
+                    background_color: '#091410',
                     display: 'standalone', // hides browser chrome — native-app feel
                     display_override: ['standalone', 'minimal-ui'],
                     orientation: 'portrait-primary',

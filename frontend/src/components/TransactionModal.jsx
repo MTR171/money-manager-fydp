@@ -91,8 +91,8 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-100">
           <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Plus size={18} className="text-blue-600" />
+            <div className="p-2 bg-emerald-100 dark:bg-emerald-950/60 rounded-lg">
+              <Plus size={18} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             Add Transaction
           </h2>
@@ -143,7 +143,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
                 placeholder="0.00"
                 step="0.01"
                 min="0.01"
-                className="w-full pl-8 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full pl-8 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                 required
               />
             </div>
@@ -156,7 +156,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
               name="category"
               value={form.category}
               onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
             >
               {CATEGORIES.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
@@ -172,7 +172,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
               name="date"
               value={form.date}
               onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
@@ -185,7 +185,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
               value={form.note}
               onChange={handleChange}
               placeholder="Add a note..."
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
@@ -194,7 +194,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
             type="submit"
             disabled={loading}
             className={`w-full py-3 rounded-xl font-semibold text-white transition-all ${
-              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 active:scale-[0.98]'
+              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98]'
             }`}
           >
             {loading ? 'Adding...' : 'Add Transaction'}

@@ -7,19 +7,19 @@ import {
 import { BarChart2, PieChart as PieChartIcon } from 'lucide-react';
 
 const COLORS = [
-  '#3b82f6', '#10b981', '#f59e0b', '#ef4444',
-  '#8b5cf6', '#06b6d4', '#f97316', '#84cc16'
+  '#09b279', '#14b8a6', '#e9af31', '#f43f5e',
+  '#34d399', '#fbbf24', '#059669', '#6ee7b7'
 ];
 
 const CATEGORY_COLORS = {
-  'Food/Dining': '#f59e0b',
-  'Housing/Rent': '#3b82f6',
-  'Transport': '#10b981',
-  'Entertainment': '#8b5cf6',
-  'Utilities': '#06b6d4',
-  'Healthcare': '#ef4444',
+  'Food/Dining': '#e9af31',
+  'Housing/Rent': '#14b8a6',
+  'Transport': '#09b279',
+  'Entertainment': '#fbbf24',
+  'Utilities': '#34d399',
+  'Healthcare': '#f43f5e',
   'Shopping': '#f97316',
-  'Other': '#84cc16',
+  'Other': '#6ee7b7',
 };
 
 const CustomTooltip = ({ active, payload, label, currencySymbol }) => {
@@ -72,7 +72,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <PieChartIcon size={20} className="text-blue-500" />
+            <PieChartIcon size={20} className="text-emerald-500" />
             Expense Breakdown
           </h3>
         </div>
@@ -116,14 +116,14 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <BarChart2 size={20} className="text-purple-500" />
+            <BarChart2 size={20} className="text-amber-500" />
             Weekly Spending Trend
           </h3>
           <div className="flex gap-2">
             <button
               onClick={() => setActiveChart('bar')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'bar' ? 'bg-purple-100 text-purple-700 font-medium' : 'text-gray-500 hover:bg-gray-100'
+                activeChart === 'bar' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium' : 'text-gray-500 hover:bg-gray-100'
               }`}
             >
               Bar
@@ -131,7 +131,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             <button
               onClick={() => setActiveChart('line')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'line' ? 'bg-purple-100 text-purple-700 font-medium' : 'text-gray-500 hover:bg-gray-100'
+                activeChart === 'line' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium' : 'text-gray-500 hover:bg-gray-100'
               }`}
             >
               Line
@@ -149,21 +149,21 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
           <ResponsiveContainer width="100%" height={280}>
             {activeChart === 'bar' ? (
               <BarChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
                 <XAxis dataKey="week" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
-                <Bar dataKey="amount" fill="#8b5cf6" name="Spent" radius={[4, 4, 0, 0]} />
-                {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#ef4444" strokeDasharray="5 5" label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#ef4444' }} />}
+                <Bar dataKey="amount" fill="#09b279" name="Spent" radius={[4, 4, 0, 0]} />
+                {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#e9af31" strokeDasharray="5 5" label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#e9af31' }} />}
               </BarChart>
             ) : (
               <LineChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
                 <XAxis dataKey="week" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
-                <Line type="monotone" dataKey="amount" stroke="#8b5cf6" strokeWidth={2} dot={{ fill: '#8b5cf6', r: 4 }} name="Spent" />
-                {weeklyBudget > 0 && <Line type="monotone" dataKey="budget" stroke="#ef4444" strokeDasharray="5 5" strokeWidth={1.5} name="Budget" dot={false} />}
+                <Line type="monotone" dataKey="amount" stroke="#09b279" strokeWidth={2.5} dot={{ fill: '#e9af31', stroke: '#09b279', strokeWidth: 2, r: 4 }} name="Spent" />
+                {weeklyBudget > 0 && <Line type="monotone" dataKey="budget" stroke="#e9af31" strokeDasharray="5 5" strokeWidth={1.5} name="Budget" dot={false} />}
               </LineChart>
             )}
           </ResponsiveContainer>

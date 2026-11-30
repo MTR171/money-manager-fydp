@@ -9,15 +9,41 @@ export default {
         extend: {
             colors: {
                 primary: {
-                    50: '#e0f2f1',   // light teal (mint)
-                    100: '#b2dfdb',  // mint
-                    500: '#10b981', // emerald
-                    600: '#0f9d58', // darker emerald
-                    700: '#0c7a45', // deeper emerald
-                    900: '#064e3b', // very dark emerald
+                    50: '#ecfdf5',
+                    100: '#d1fae5',
+                    200: '#a7f3d0',
+                    300: '#6ee7b7',
+                    400: '#34d399',
+                    500: '#09b279',
+                    600: '#059669',
+                    700: '#047857',
+                    800: '#065f46',
+                    900: '#064e3b',
+                },
+                mint: {
+                    50: '#f3faf6',
+                    100: '#dff5ea',
+                    200: '#b7ebd1',
+                    300: '#8de0b8',
+                    400: '#5fd19d',
+                },
+                gold: {
+                    50: '#fffbeb',
+                    100: '#fef3c7',
+                    200: '#fde68a',
+                    300: '#fcd34d',
+                    400: '#f5be41',
+                    500: '#e9af31',
+                    600: '#d97706',
+                },
+                forest: {
+                    800: '#172e23',
+                    900: '#102119',
+                    950: '#091410',
                 },
                 accent: {
-                    400: '#fbbf24', // light gold (amber 400)
+                    400: '#f5be41',
+                    500: '#e9af31',
                 }
             }
         },

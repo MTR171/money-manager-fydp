@@ -8,7 +8,6 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  DollarSign,
   Sun,
   Moon,
   Monitor
@@ -57,15 +56,18 @@ export default function Sidebar({
         } lg:translate-x-0 lg:static`}
       >
         {/* ── Brand Logo Header ────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-gray-100 dark:border-slate-800">
-          <div className="p-2.5 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl shadow-sm flex items-center justify-center">
-            <DollarSign size={18} className="text-white" />
-          </div>
-          <div>
-            <h1 className="font-bold text-gray-800 dark:text-slate-100 text-sm leading-tight tracking-tight">
-              Money Manager
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-slate-800">
+          <img
+            src="/logo.png"
+            alt="Money Manager AI"
+            className="w-11 h-11 rounded-xl object-cover shadow-sm ring-1 ring-emerald-500/30 dark:ring-amber-400/30 flex-shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="font-bold text-gray-800 dark:text-slate-100 text-sm leading-tight tracking-tight flex items-center gap-1">
+              <span>Money Manager</span>
+              <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400">AI</span>
             </h1>
-            <p className="text-[11px] text-gray-400 dark:text-slate-500 mt-0.5">AI Finance Tracker</p>
+            <p className="text-[11px] text-amber-600 dark:text-amber-400/90 font-medium mt-0.5 truncate">Smart FinTech Tracker</p>
           </div>
         </div>
 
@@ -83,19 +85,19 @@ export default function Sidebar({
                 }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative ${
                   active
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-600 dark:bg-blue-500 rounded-r-full" />
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full" />
                 )}
                 <Icon
                   size={17}
                   className={
                     active
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-gray-400 dark:text-slate-500 group-hover:text-gray-600 dark:group-hover:text-slate-300'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-gray-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-300'
                   }
                 />
                 <span>{item.label}</span>
@@ -124,7 +126,7 @@ export default function Sidebar({
                     onClick={() => setTheme(id)}
                     className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-all duration-150 ${
                       theme === id
-                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                        ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-xs ring-1 ring-emerald-500/20'
                         : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
@@ -149,19 +151,19 @@ export default function Sidebar({
                 }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative ${
                   active
-                    ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-600 dark:bg-blue-500 rounded-r-full" />
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full" />
                 )}
                 <Icon
                   size={17}
                   className={
                     active
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-gray-400 dark:text-slate-500 group-hover:text-gray-600 dark:group-hover:text-slate-300'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-gray-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-300'
                   }
                 />
                 <span>{settingsItem.label}</span>
@@ -180,7 +182,7 @@ export default function Sidebar({
 
           {/* User Profile Card */}
           <div className="flex items-center gap-3 px-3 pt-2 mt-1 border-t border-gray-100 dark:border-slate-800">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
+            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-emerald-600 via-teal-500 to-amber-400 flex items-center justify-center flex-shrink-0 shadow-xs">
               <span className="text-white text-xs font-bold">
                 {userInitial}
               </span>

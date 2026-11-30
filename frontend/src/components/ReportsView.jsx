@@ -8,7 +8,7 @@ const fmt = (amount, currency = 'BDT') => {
   return `${sym}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
-const CATEGORY_COLORS = ['#3b82f6', '#ef4444', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16'];
+const CATEGORY_COLORS = ['#09b279', '#14b8a6', '#e9af31', '#f43f5e', '#34d399', '#fbbf24', '#059669', '#6ee7b7'];
 
 const MONTHS = [
   { val: 1, label: 'January' }, { val: 2, label: 'February' }, { val: 3, label: 'March' },
@@ -91,7 +91,7 @@ export default function ReportsView({ currency = 'BDT' }) {
   };
 
   return (
-    <div className="p-6 bg-slate-50 min-h-screen">
+    <div className="p-2 sm:p-4 min-h-screen">
       <h1 className="text-2xl font-bold text-slate-800 mb-6">Reports & Analytics</h1>
 
       {/* Section A: Cashflow Trend */}
@@ -104,7 +104,7 @@ export default function ReportsView({ currency = 'BDT' }) {
                 key={m}
                 onClick={() => setTrendMonths(m)}
                 className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  trendMonths === m ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+                  trendMonths === m ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-sm' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 {m}M
@@ -141,7 +141,7 @@ export default function ReportsView({ currency = 'BDT' }) {
             <select 
               value={catMonth} 
               onChange={(e) => setCatMonth(Number(e.target.value))}
-              className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+              className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
             >
               {MONTHS.map(m => (
                 <option key={m.val} value={m.val}>{m.label}</option>
@@ -150,7 +150,7 @@ export default function ReportsView({ currency = 'BDT' }) {
             <select 
               value={catYear} 
               onChange={(e) => setCatYear(Number(e.target.value))}
-              className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-blue-500 bg-white text-sm"
+              className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
             >
               {YEARS.map(y => (
                 <option key={y} value={y}>{y}</option>

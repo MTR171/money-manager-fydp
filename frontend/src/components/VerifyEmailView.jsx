@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, AlertTriangle, RefreshCw, ArrowRight, DollarSign, Mail } from 'lucide-react';
+import { CheckCircle, AlertTriangle, RefreshCw, ArrowRight, Mail } from 'lucide-react';
 import { authAPI } from '../api/client';
 
 export default function VerifyEmailView({ onProceedToLogin }) {
@@ -85,22 +85,24 @@ export default function VerifyEmailView({ onProceedToLogin }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[#091410] via-[#10291e] to-[#0a3626] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Brand Header */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-white/20 rounded-2xl backdrop-blur-sm mb-4">
-            <DollarSign size={32} className="text-white" />
-          </div>
-          <h1 className="text-3xl font-bold text-white">Money Manager</h1>
-          <p className="text-blue-200 mt-1">AI-Powered Finance Tracker</p>
+          <img
+            src="/logo.png"
+            alt="Money Manager AI"
+            className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl ring-2 ring-amber-400/45"
+          />
+          <h1 className="text-3xl font-bold text-white">Money Manager <span className="text-emerald-400">AI</span></h1>
+          <p className="text-emerald-200/80 mt-1 text-sm">AI-Powered Personal FinTech</p>
         </div>
 
         {/* Card */}
         <div className="bg-white rounded-3xl shadow-2xl p-8 text-center">
           {status === 'loading' && (
             <div className="py-8 space-y-4">
-              <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto" />
+              <div className="w-16 h-16 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
               <h2 className="text-xl font-bold text-gray-800">Verifying Your Email...</h2>
               <p className="text-sm text-gray-500">
                 Please wait a moment while we validate your activation token.
@@ -120,7 +122,7 @@ export default function VerifyEmailView({ onProceedToLogin }) {
               </div>
               <button
                 onClick={handleGoToLogin}
-                className="w-full mt-4 flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-xl font-semibold text-sm shadow-md hover:shadow-lg transition-all"
+                className="w-full mt-4 flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-semibold text-sm shadow-md hover:shadow-lg transition-all"
               >
                 <span>Proceed to Sign In</span>
                 <ArrowRight size={16} />
@@ -151,7 +153,7 @@ export default function VerifyEmailView({ onProceedToLogin }) {
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     placeholder="Enter your registered email"
-                    className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <button
@@ -162,7 +164,7 @@ export default function VerifyEmailView({ onProceedToLogin }) {
                   {resending ? 'Sending...' : 'Resend Verification Email'}
                 </button>
                 {resendNotice && (
-                  <p className="text-xs text-blue-600 mt-1 text-center">{resendNotice}</p>
+                  <p className="text-xs text-emerald-600 mt-1 text-center">{resendNotice}</p>
                 )}
               </form>
 
