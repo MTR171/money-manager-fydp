@@ -1,0 +1,12 @@
+/* Theme custom properties – works in both light and dark mode */
+:root {
+  --color-primary-500: #10b981; /* emerald */
+  --color-primary-100: #b2dfdb; /* mint */
+  --color-accent-400: #fbbf24; /* light gold */
+  --color-bg-light: #f8fafc; /* light background */
+  --color-text-light: #1e293b;
+}
+html.dark {
+  --color-bg-dark: #0f172a; /* dark background */
+  --color-text-dark: #f1f5f9;
+}
