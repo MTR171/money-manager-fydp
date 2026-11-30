@@ -9,12 +9,15 @@ export default {
         extend: {
             colors: {
                 primary: {
-                    50: '#eff6ff',
-                    100: '#dbeafe',
-                    500: '#3b82f6',
-                    600: '#2563eb',
-                    700: '#1d4ed8',
-                    900: '#1e3a8a',
+                    50: '#e0f2f1',   // light teal (mint)
+                    100: '#b2dfdb',  // mint
+                    500: '#10b981', // emerald
+                    600: '#0f9d58', // darker emerald
+                    700: '#0c7a45', // deeper emerald
+                    900: '#064e3b', // very dark emerald
+                },
+                accent: {
+                    400: '#fbbf24', // light gold (amber 400)
                 }
             }
         },
