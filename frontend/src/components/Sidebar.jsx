@@ -8,7 +8,10 @@ import {
   BarChart3,
   Settings,
   LogOut,
-  DollarSign
+  DollarSign,
+  Sun,
+  Moon,
+  Monitor
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -27,10 +30,15 @@ export default function Sidebar({
   sidebarOpen,
   setSidebarOpen,
   user,
-  onLogout
+  onLogout,
+  theme,
+  setTheme
 }) {
   const mainNavItems = NAV_ITEMS.slice(0, 6);
   const settingsItem = NAV_ITEMS[6];
+  const userInitial = (user && user.full_name && user.full_name[0]) ? user.full_name[0].toUpperCase() : 'U';
+  const userName = (user && user.full_name) ? user.full_name : 'User';
+  const userEmail = (user && user.email) ? user.email : '';
 
   return (
     <>
@@ -79,7 +87,6 @@ export default function Sidebar({
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
                 }`}
               >
-                {/* Active left indicator */}
                 {active && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-600 dark:bg-blue-500 rounded-r-full" />
                 )}
@@ -97,8 +104,38 @@ export default function Sidebar({
           })}
         </nav>
 
-        {/* ── Bottom Section: Settings (Item 7), Logout & User Profile ───── */}
+        {/* ── Bottom Section: Mobile Theme Switcher, Settings, Logout & User Profile ─ */}
         <div className="px-3 pb-4 pt-2 border-t border-gray-100 dark:border-slate-800 space-y-0.5">
+          {/* Mobile Drawer Theme Toggle (hidden on md+ where it lives in top header) */}
+          {setTheme && (
+            <div className="md:hidden px-2 py-2 mb-1">
+              <p className="text-[11px] font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 px-1">
+                Appearance
+              </p>
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                {[
+                  { id: 'light',  icon: Sun,     label: 'Light'  },
+                  { id: 'dark',   icon: Moon,    label: 'Dark'   },
+                  { id: 'system', icon: Monitor, label: 'System' },
+                ].map(({ id, icon: Icon, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setTheme(id)}
+                    className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-all duration-150 ${
+                      theme === id
+                        ? 'bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Settings Nav Item */}
           {(() => {
             const Icon = settingsItem.icon;
@@ -145,14 +182,14 @@ export default function Sidebar({
           <div className="flex items-center gap-3 px-3 pt-2 mt-1 border-t border-gray-100 dark:border-slate-800">
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center flex-shrink-0">
               <span className="text-white text-xs font-bold">
-                {user?.full_name?.[0]?.toUpperCase() || 'U'}
+                {userInitial}
               </span>
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-gray-800 dark:text-slate-200 truncate">
-                {user?.full_name || 'User'}
+                {userName}
               </p>
-              <p className="text-[11px] text-gray-400 dark:text-slate-500 truncate">{user?.email}</p>
+              <p className="text-[11px] text-gray-400 dark:text-slate-500 truncate">{userEmail}</p>
             </div>
           </div>
 
@@ -163,7 +200,7 @@ export default function Sidebar({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
               </span>
-              <span>v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.8'}</span>
+              <span>v1.2.9</span>
               <span className="text-gray-300 dark:text-slate-600">•</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-medium font-sans">Stable</span>
             </div>

@@ -746,15 +746,23 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
   const [filterCat, setFilterCat] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterDateRange, setFilterDateRange] = useState('all');
+  const [currentPage, setCurrentPage] = useState(1);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [clearLoading, setClearLoading] = useState(false);
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
+  const ITEMS_PER_PAGE = 20;
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, filterCat, filterType, filterDateRange]);
 
   const now = new Date();
   const filtered = transactions.filter(t => {
-    const matchSearch = !search || t.note?.toLowerCase().includes(search.toLowerCase()) || t.category.toLowerCase().includes(search.toLowerCase());
+    const noteText = (t.note || '').toLowerCase();
+    const catText = (t.category || '').toLowerCase();
+    const q = search.toLowerCase();
+    const matchSearch = !search || noteText.includes(q) || catText.includes(q);
     const matchCat    = !filterCat  || t.category === filterCat;
     const matchType   = !filterType || t.type === filterType;
     let   matchDate   = true;
@@ -766,6 +774,12 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
     }
     return matchSearch && matchCat && matchType && matchDate;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, filtered.length);
+  const paginatedTransactions = filtered.slice(startIndex, endIndex);
 
   const handleExportCSV = () => {
     const headers = ['Date', 'Category', 'Type', 'Amount', 'Note'];
@@ -805,7 +819,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
       <div className="p-5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100">Transaction History</h3>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => setShowImportModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors"
@@ -828,7 +842,6 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
               <Trash2 size={13} /> Clear All
             </button>
           </div>
-
         </div>
         <div className="flex flex-wrap gap-2.5">
           <div className="relative flex-1 min-w-[180px]">
@@ -875,7 +888,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50 dark:divide-slate-800">
-              {filtered.map(t => {
+              {paginatedTransactions.map(t => {
                 const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
                 return (
                 <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/60 transition-colors">
@@ -908,8 +921,31 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         )}
       </div>
       {filtered.length > 0 && (
-        <div className="px-6 py-3 border-t border-gray-100">
-          <p className="text-xs text-gray-400">Showing {filtered.length} of {transactions.length} transactions</p>
+        <div className="px-5 py-3.5 border-t border-gray-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">
+            Showing <span className="font-semibold text-gray-700 dark:text-slate-200">{startIndex + 1}-{endIndex}</span> of <span className="font-semibold text-gray-700 dark:text-slate-200">{filtered.length}</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={safePage <= 1}
+              className="px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span className="px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-slate-300">
+              Page {safePage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={safePage >= totalPages}
+              className="px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
       <EditTransactionModal
@@ -1302,34 +1338,36 @@ export default function App() {
         setSidebarOpen={setSidebarOpen}
         user={user}
         onLogout={handleLogout}
+        theme={theme}
+        setTheme={setTheme}
       />
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-4 lg:px-6 py-4 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg">
+        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg flex-shrink-0">
               <Menu size={20} className="text-gray-600 dark:text-slate-300" />
             </button>
-            <div>
-              <h2 className="text-lg font-bold text-gray-800 dark:text-slate-100">
-                {navItems.find(n => n.id === activeView)?.label || 'Dashboard'}
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 truncate">
+                {(navItems.find(n => n.id === activeView) && navItems.find(n => n.id === activeView).label) || 'Dashboard'}
               </h2>
-              <p className="text-xs text-gray-400 dark:text-slate-400 hidden sm:block">
+              <p className="text-xs text-gray-400 dark:text-slate-400 hidden sm:block truncate">
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {/* ── Live connectivity / sync pill ── */}
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {/* ── Live connectivity / sync pill (desktop) ── */}
             {syncStatus === 'syncing' ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 transition-all duration-300">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800 transition-all duration-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
                 Syncing pending data…
               </span>
             ) : syncStatus === 'synced' ? (
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 transition-all duration-300">
+              <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 transition-all duration-300">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 Synced to cloud
               </span>
@@ -1346,7 +1384,7 @@ export default function App() {
                   );
                 }}
                 title="Click to toggle Online / Offline Mode"
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-all duration-300 ${
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-all duration-300 ${
                   isOnline
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
                     : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-100'
@@ -1357,8 +1395,8 @@ export default function App() {
               </button>
             )}
 
-            {/* ── Theme Changer (Light / Dark / System) ── */}
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            {/* ── Desktop Theme Changer (hidden on mobile, accessible via mobile sidebar drawer) ── */}
+            <div className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
               {[
                 { id: 'light',  icon: Sun,     label: 'Light Mode'  },
                 { id: 'dark',   icon: Moon,    label: 'Dark Mode'   },
@@ -1384,18 +1422,22 @@ export default function App() {
             {/* ── Smart Notification Center (Bell Dropdown) ── */}
             <NotificationBell />
 
+            {/* ── Refresh / Sync Icon ── */}
             <button
               onClick={() => { fetchDashboard(); fetchTransactions(); fetchRecommendations(); }}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors" title="Refresh"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex-shrink-0"
+              title="Refresh"
             >
               <RefreshCw size={18} className={`text-gray-500 dark:text-slate-400 ${loadingDashboard ? 'animate-spin' : ''}`} />
             </button>
+
+            {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
             <button
               onClick={() => setShowTransactionModal(true)}
-              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+              className="hidden md:flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0"
             >
               <Plus size={16} />
-              <span className="hidden sm:inline">Add Transaction</span>
+              <span>Add Transaction</span>
             </button>
           </div>
         </header>
