@@ -806,13 +806,13 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
 
   const CATEGORY_COLORS = {
     'Food/Dining':               { bg: 'bg-amber-50 dark:bg-amber-950/50',     text: 'text-amber-700 dark:text-amber-300',     border: 'border-amber-200 dark:border-amber-800/60'     },
-    'Housing/Rent':              { bg: 'bg-teal-50 dark:bg-teal-950/50',       text: 'text-teal-700 dark:text-teal-300',       border: 'border-teal-200 dark:border-teal-800/60'       },
+    'Housing/Rent':              { bg: 'bg-sky-50 dark:bg-sky-950/50',         text: 'text-sky-700 dark:text-sky-300',         border: 'border-sky-200 dark:border-sky-800/60'         },
     'Transport':                 { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800/60' },
-    'Entertainment':             { bg: 'bg-yellow-50 dark:bg-yellow-950/50',   text: 'text-yellow-700 dark:text-yellow-300',   border: 'border-yellow-200 dark:border-yellow-800/60'   },
+    'Entertainment':             { bg: 'bg-violet-50 dark:bg-violet-950/50',   text: 'text-violet-700 dark:text-violet-300',   border: 'border-violet-200 dark:border-violet-800/60'   },
     'Utilities':                 { bg: 'bg-cyan-50 dark:bg-cyan-950/50',       text: 'text-cyan-700 dark:text-cyan-300',       border: 'border-cyan-200 dark:border-cyan-800/60'       },
     'Healthcare':                { bg: 'bg-red-50 dark:bg-red-950/50',         text: 'text-red-700 dark:text-red-300',         border: 'border-red-200 dark:border-red-800/60'         },
-    'Shopping':                  { bg: 'bg-rose-50 dark:bg-rose-950/50',       text: 'text-rose-700 dark:text-rose-300',       border: 'border-rose-200 dark:border-rose-800/60'       },
-    'Other':                     { bg: 'bg-slate-100 dark:bg-slate-800',       text: 'text-slate-700 dark:text-slate-300',     border: 'border-slate-200 dark:border-slate-700'        },
+    'Shopping':                  { bg: 'bg-orange-50 dark:bg-orange-950/50',   text: 'text-orange-700 dark:text-orange-300',   border: 'border-orange-200 dark:border-orange-800/60'   },
+    'Other':                     { bg: 'bg-lime-50 dark:bg-lime-950/50',       text: 'text-lime-700 dark:text-lime-300',       border: 'border-lime-200 dark:border-lime-800/60'       },
     'Savings/Goal Contribution': { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-amber-300/70 dark:border-amber-700/50'   },
   };
 
@@ -1351,7 +1351,8 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2">
+        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative">
+          <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg flex-shrink-0">
               <Menu size={20} className="text-gray-600 dark:text-slate-300" />
@@ -1404,10 +1405,10 @@ export default function App() {
             {/* ── Desktop Theme Changer (hidden on mobile, accessible via mobile sidebar drawer) ── */}
             <div className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
               {[
-                { id: 'light',  icon: Sun,     label: 'Light Mode'  },
-                { id: 'dark',   icon: Moon,    label: 'Dark Mode'   },
-                { id: 'system', icon: Monitor, label: 'System Theme' },
-              ].map(({ id, icon: Icon, label }) => (
+                { id: 'light',  icon: Sun,     label: 'Light Mode',   activeCls: 'text-amber-500' },
+                { id: 'dark',   icon: Moon,    label: 'Dark Mode',    activeCls: 'text-cyan-400' },
+                { id: 'system', icon: Monitor, label: 'System Theme', activeCls: 'text-emerald-500' },
+              ].map(({ id, icon: Icon, label, activeCls }) => (
                 <button
                   key={id}
                   type="button"
@@ -1416,7 +1417,7 @@ export default function App() {
                   aria-label={label}
                   className={`p-1.5 rounded-lg transition-all duration-150 ${
                     theme === id
-                      ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-xs ring-1 ring-emerald-500/20'
+                      ? `bg-white dark:bg-[#1a3428] ${activeCls} shadow-xs ring-1 ring-emerald-500/20`
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
@@ -1440,7 +1441,7 @@ export default function App() {
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
             <button
               onClick={() => setShowTransactionModal(true)}
-              className="hidden md:flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex-shrink-0 shadow-xs"
+              className="hidden md:flex items-center gap-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0 shadow-md shadow-emerald-600/20"
             >
               <Plus size={16} />
               <span>Add Transaction</span>
@@ -1637,7 +1638,7 @@ export default function App() {
       <div className="fixed bottom-6 right-6 z-40 group">
         <button
           onClick={() => setShowTransactionModal(true)}
-          className="w-14 h-14 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-full shadow-xl ring-2 ring-amber-400/40 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
+          className="w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white rounded-full shadow-xl shadow-emerald-600/30 ring-2 ring-amber-400/50 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
           aria-label="Add Transaction"
         >
           <Plus size={26} strokeWidth={2.5} />

@@ -14,13 +14,13 @@ import {
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
-  { id: 'dashboard',    label: 'Dashboard',    icon: LayoutDashboard, route: '/dashboard' },
-  { id: 'transactions', label: 'Transactions', icon: List,            route: '/transactions' },
-  { id: 'budgets',      label: 'Budgets',      icon: Wallet,          route: '/budgets' },
-  { id: 'goals',        label: 'Goals',        icon: Target,          route: '/goals' },
-  { id: 'bills',        label: 'Bills',        icon: Receipt,         route: '/bills' },
-  { id: 'reports',      label: 'Reports',      icon: BarChart3,       route: '/reports' },
-  { id: 'settings',     label: 'Settings',     icon: Settings,        route: '/settings' },
+  { id: 'dashboard',    label: 'Dashboard',    icon: LayoutDashboard, route: '/dashboard',    iconColor: 'text-emerald-500' },
+  { id: 'transactions', label: 'Transactions', icon: List,            route: '/transactions', iconColor: 'text-cyan-500' },
+  { id: 'budgets',      label: 'Budgets',      icon: Wallet,          route: '/budgets',      iconColor: 'text-amber-500' },
+  { id: 'goals',        label: 'Goals',        icon: Target,          route: '/goals',        iconColor: 'text-violet-500' },
+  { id: 'bills',        label: 'Bills',        icon: Receipt,         route: '/bills',        iconColor: 'text-orange-500' },
+  { id: 'reports',      label: 'Reports',      icon: BarChart3,       route: '/reports',      iconColor: 'text-sky-500' },
+  { id: 'settings',     label: 'Settings',     icon: Settings,        route: '/settings',     iconColor: 'text-teal-500' },
 ];
 
 export default function Sidebar({
@@ -96,8 +96,8 @@ export default function Sidebar({
                   size={17}
                   className={
                     active
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-gray-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-300'
+                      ? `${item.iconColor} dark:text-emerald-400`
+                      : `${item.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
                   }
                 />
                 <span>{item.label}</span>
@@ -162,8 +162,8 @@ export default function Sidebar({
                   size={17}
                   className={
                     active
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-gray-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-300'
+                      ? `${settingsItem.iconColor} dark:text-emerald-400`
+                      : `${settingsItem.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
                   }
                 />
                 <span>{settingsItem.label}</span>

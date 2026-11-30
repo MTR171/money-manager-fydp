@@ -2,33 +2,33 @@ import React, { useState } from 'react';
 import {
   PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine,
-  LineChart, Line
+  AreaChart, Area
 } from 'recharts';
 import { BarChart2, PieChart as PieChartIcon } from 'lucide-react';
 
 const COLORS = [
-  '#09b279', '#14b8a6', '#e9af31', '#f43f5e',
-  '#34d399', '#fbbf24', '#059669', '#6ee7b7'
+  '#f59e0b', '#06b6d4', '#10b981', '#8b5cf6',
+  '#3b82f6', '#f43f5e', '#f97316', '#84cc16'
 ];
 
 const CATEGORY_COLORS = {
-  'Food/Dining': '#e9af31',
-  'Housing/Rent': '#14b8a6',
-  'Transport': '#09b279',
-  'Entertainment': '#fbbf24',
-  'Utilities': '#34d399',
-  'Healthcare': '#f43f5e',
-  'Shopping': '#f97316',
-  'Other': '#6ee7b7',
+  'Food/Dining': '#f59e0b',     // Warm Gold
+  'Housing/Rent': '#3b82f6',    // Bright Blue
+  'Transport': '#10b981',       // Emerald Green
+  'Entertainment': '#8b5cf6',   // Electric Violet
+  'Utilities': '#06b6d4',       // Vibrant Cyan
+  'Healthcare': '#f43f5e',      // Coral Rose
+  'Shopping': '#f97316',        // Vivid Orange
+  'Other': '#84cc16',           // Fresh Lime
 };
 
 const CustomTooltip = ({ active, payload, label, currencySymbol }) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-3">
-        {label && <p className="text-xs text-gray-500 mb-1">{label}</p>}
+      <div className="bg-white dark:bg-[#102119] border border-gray-200 dark:border-[#224032] rounded-xl shadow-lg p-3">
+        {label && <p className="text-xs text-gray-500 dark:text-emerald-200/70 mb-1">{label}</p>}
         {payload.map((entry, i) => (
-          <p key={i} className="text-sm font-semibold" style={{ color: entry.color }}>
+          <p key={i} className="text-sm font-semibold" style={{ color: entry.color || '#10b981' }}>
             {entry.name}: {currencySymbol}{Number(entry.value).toLocaleString('en-US', { minimumFractionDigits: 2 })}
           </p>
         ))}
@@ -42,10 +42,10 @@ const PieTooltip = ({ active, payload, currencySymbol }) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
     return (
-      <div className="bg-white border border-gray-200 rounded-xl shadow-lg p-3">
-        <p className="font-semibold text-gray-800">{data.category}</p>
-        <p className="text-sm text-gray-600">{currencySymbol}{Number(data.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
-        <p className="text-xs text-gray-400">{Number(data.percentage).toFixed(1)}% of total</p>
+      <div className="bg-white dark:bg-[#102119] border border-gray-200 dark:border-[#224032] rounded-xl shadow-lg p-3">
+        <p className="font-semibold text-gray-800 dark:text-emerald-50">{data.category}</p>
+        <p className="text-sm text-gray-600 dark:text-emerald-200">{currencySymbol}{Number(data.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}</p>
+        <p className="text-xs text-gray-400 dark:text-emerald-300/70">{Number(data.percentage).toFixed(1)}% of total</p>
       </div>
     );
   }
@@ -69,10 +69,13 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Expense Breakdown Pie Chart */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200">
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200 relative overflow-hidden">
+        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-500" />
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <PieChartIcon size={20} className="text-emerald-500" />
+            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60">
+              <PieChartIcon size={18} className="text-emerald-500" />
+            </span>
             Expense Breakdown
           </h3>
         </div>
@@ -113,17 +116,20 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
       </div>
 
       {/* Weekly Spending vs Budget */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200">
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200 relative overflow-hidden">
+        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400" />
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <BarChart2 size={20} className="text-amber-500" />
+            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50">
+              <BarChart2 size={18} className="text-amber-500" />
+            </span>
             Weekly Spending Trend
           </h3>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5 bg-slate-100 dark:bg-[#0d1c15] p-1 rounded-xl">
             <button
               onClick={() => setActiveChart('bar')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'bar' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium' : 'text-gray-500 hover:bg-gray-100'
+                activeChart === 'bar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-xs' : 'text-gray-500 hover:text-gray-800'
               }`}
             >
               Bar
@@ -131,7 +137,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             <button
               onClick={() => setActiveChart('line')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'line' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-medium' : 'text-gray-500 hover:bg-gray-100'
+                activeChart === 'line' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-xs' : 'text-gray-500 hover:text-gray-800'
               }`}
             >
               Line
@@ -149,22 +155,41 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
           <ResponsiveContainer width="100%" height={280}>
             {activeChart === 'bar' ? (
               <BarChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                <defs>
+                  <linearGradient id="weeklyBarGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" />
+                    <stop offset="55%" stopColor="#06b6d4" />
+                    <stop offset="100%" stopColor="#3b82f6" />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
                 <XAxis dataKey="week" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
-                <Bar dataKey="amount" fill="#09b279" name="Spent" radius={[4, 4, 0, 0]} />
-                {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#e9af31" strokeDasharray="5 5" label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#e9af31' }} />}
+                <Bar dataKey="amount" fill="url(#weeklyBarGrad)" name="Spent" radius={[6, 6, 0, 0]} />
+                {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#f59e0b" strokeDasharray="5 5" strokeWidth={2} label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#f59e0b' }} />}
               </BarChart>
             ) : (
-              <LineChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+              <AreaChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                <defs>
+                  <linearGradient id="weeklyLineStroke" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#06b6d4" />
+                    <stop offset="50%" stopColor="#10b981" />
+                    <stop offset="100%" stopColor="#f59e0b" />
+                  </linearGradient>
+                  <linearGradient id="weeklyAreaFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity={0.32} />
+                    <stop offset="65%" stopColor="#06b6d4" stopOpacity={0.10} />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
                 <XAxis dataKey="week" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
-                <Line type="monotone" dataKey="amount" stroke="#09b279" strokeWidth={2.5} dot={{ fill: '#e9af31', stroke: '#09b279', strokeWidth: 2, r: 4 }} name="Spent" />
-                {weeklyBudget > 0 && <Line type="monotone" dataKey="budget" stroke="#e9af31" strokeDasharray="5 5" strokeWidth={1.5} name="Budget" dot={false} />}
-              </LineChart>
+                <Area type="monotone" dataKey="amount" stroke="url(#weeklyLineStroke)" strokeWidth={3} fill="url(#weeklyAreaFill)" dot={{ fill: '#f59e0b', stroke: '#10b981', strokeWidth: 2, r: 4.5 }} activeDot={{ r: 6, fill: '#f59e0b', stroke: '#ffffff', strokeWidth: 2 }} name="Spent" />
+                {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#f43f5e" strokeDasharray="5 5" strokeWidth={1.75} label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#f43f5e' }} />}
+              </AreaChart>
             )}
           </ResponsiveContainer>
         )}

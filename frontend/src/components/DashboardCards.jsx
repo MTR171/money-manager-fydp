@@ -20,10 +20,11 @@ const RiskBadge = ({ riskLevel, confidence }) => {
   );
 };
 
-const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, trend, prefix = '' }) => (
-  <div className="bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-md transition-all duration-200">
+const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', trend, prefix = '' }) => (
+  <div className="bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-md transition-all duration-200 relative overflow-hidden group">
+    <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${accentClass}`} />
     <div className="flex items-start justify-between mb-4">
-      <div className={`p-3 rounded-xl ${colorClass}`}>
+      <div className={`p-3 rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105 ${colorClass}`}>
         <Icon size={22} className="text-white" />
       </div>
       {trend !== undefined && (
@@ -64,7 +65,8 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: net_balance,
       subtitle: 'Current month',
       icon: Wallet,
-      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-teal-600 ring-2 ring-amber-400/35' : 'bg-red-500',
+      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/35' : 'bg-gradient-to-br from-rose-500 to-red-600',
+      accentClass: net_balance >= 0 ? 'from-emerald-500 via-cyan-500 to-amber-400' : 'from-rose-500 to-red-600',
       prefix: currencySymbol,
     },
     {
@@ -72,7 +74,8 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_income,
       subtitle: 'This month',
       icon: TrendingUp,
-      colorClass: 'bg-emerald-500',
+      colorClass: 'bg-gradient-to-br from-emerald-400 to-green-600',
+      accentClass: 'from-emerald-400 to-green-500',
       prefix: currencySymbol,
     },
     {
@@ -80,7 +83,8 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_expense,
       subtitle: 'This month',
       icon: TrendingDown,
-      colorClass: 'bg-rose-500',
+      colorClass: 'bg-gradient-to-br from-rose-500 to-orange-500',
+      accentClass: 'from-rose-500 to-orange-400',
       prefix: currencySymbol,
     },
     {
@@ -88,7 +92,8 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: `${savings_rate.toFixed(1)}%`,
       subtitle: 'Of income saved',
       icon: PiggyBank,
-      colorClass: savings_rate >= 20 ? 'bg-teal-600' : savings_rate >= 10 ? 'bg-amber-500' : 'bg-rose-500',
+      colorClass: savings_rate >= 20 ? 'bg-gradient-to-br from-teal-500 to-cyan-600' : savings_rate >= 10 ? 'bg-gradient-to-br from-amber-400 to-orange-500' : 'bg-gradient-to-br from-pink-500 to-rose-600',
+      accentClass: savings_rate >= 20 ? 'from-teal-500 to-cyan-500' : savings_rate >= 10 ? 'from-amber-400 to-orange-500' : 'from-pink-500 to-rose-500',
       prefix: '',
     },
     {
@@ -96,9 +101,16 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: risk.risk_level || 'N/A',
       subtitle: `Confidence: ${((risk.confidence_score || 0) * 100).toFixed(0)}%`,
       icon: AlertTriangle,
-      colorClass: risk.risk_level === 'Low' ? 'bg-emerald-500' : risk.risk_level === 'High' ? 'bg-rose-500' : 'bg-amber-500',
+      colorClass: risk.risk_level === 'Low' ? 'bg-gradient-to-br from-emerald-500 to-teal-500' : risk.risk_level === 'High' ? 'bg-gradient-to-br from-red-500 to-rose-600' : 'bg-gradient-to-br from-amber-400 to-orange-500',
+      accentClass: risk.risk_level === 'Low' ? 'from-emerald-400 to-teal-500' : risk.risk_level === 'High' ? 'from-red-500 to-rose-600' : 'from-amber-400 to-orange-500',
       prefix: '',
     },
+  ];
+
+  const driverColors = [
+    'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800/60',
+    'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+    'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
   ];
 
   return (
@@ -110,12 +122,12 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       </div>
       {risk.risk_level && (
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm text-gray-500">AI Assessment:</span>
+          <span className="text-sm text-gray-500 dark:text-slate-400 font-medium">AI Assessment:</span>
           <RiskBadge riskLevel={risk.risk_level} confidence={risk.confidence_score} />
           {risk.key_drivers && risk.key_drivers.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {risk.key_drivers.map((d, i) => (
-                <span key={i} className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full border border-gray-200">{d}</span>
+                <span key={i} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${driverColors[i % driverColors.length]}`}>{d}</span>
               ))}
             </div>
           )}
