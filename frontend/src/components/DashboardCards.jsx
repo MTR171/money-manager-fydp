@@ -58,24 +58,42 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
   }
 
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '৳';
-  const { total_income = 0, total_expense = 0, net_balance = 0, savings_rate = 0, is_filtered = false, month, year } = dashboardData.current_month || {};
+  const {
+    total_income = 0,
+    total_expense = 0,
+    net_balance = 0,
+    all_time_net_balance,
+    savings_rate = 0,
+    is_filtered = false,
+    is_all_time = false,
+    month,
+    year,
+  } = dashboardData.current_month || {};
   const risk = dashboardData.risk_prediction || {};
-  const periodLabel = is_filtered && month && year
+  const periodLabel = is_all_time
+    ? t('all_time')
+    : is_filtered && month && year
     ? `${new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
     : t('this_month');
+
+  const netSubtitle = is_all_time
+    ? t('all_time')
+    : is_filtered && all_time_net_balance !== undefined
+    ? `${periodLabel} · All-time: ${currencySymbol}${Number(all_time_net_balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : t('current_month');
 
   const cards = [
     {
       title: t('net_balance'),
       value: net_balance,
-      subtitle: is_filtered ? periodLabel : t('current_month'),
+      subtitle: netSubtitle,
       icon: Wallet,
       colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/35' : 'bg-gradient-to-br from-rose-500 to-red-600',
       accentClass: net_balance >= 0 ? 'from-emerald-500 via-cyan-500 to-amber-400' : 'from-rose-500 to-red-600',
       prefix: currencySymbol,
     },
     {
-      title: t('monthly_income'),
+      title: is_all_time ? `${t('income')} (${t('all_time')})` : t('monthly_income'),
       value: total_income,
       subtitle: periodLabel,
       icon: TrendingUp,
@@ -84,7 +102,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       prefix: currencySymbol,
     },
     {
-      title: t('total_expenses'),
+      title: is_all_time ? `${t('expense')} (${t('all_time')})` : t('total_expenses'),
       value: total_expense,
       subtitle: periodLabel,
       icon: TrendingDown,

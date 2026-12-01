@@ -10,7 +10,7 @@ const QUICK_PROMPTS = [
   'Add 150 expense coffee',
 ];
 
-export default function AIChat({ onTransactionCreated }) {
+export default function AIChat({ onTransactionCreated, stacked = false }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -59,7 +59,9 @@ export default function AIChat({ onTransactionCreated }) {
         onClick={() => setOpen((o) => !o)}
         aria-label="Toggle AI Assistant"
         title="AI Finance Assistant"
-        className="fixed bottom-36 right-6 md:bottom-24 z-40 w-12 h-12 rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 hover:scale-105 active:scale-95 text-white shadow-lg shadow-amber-500/25 ring-2 ring-white/80 dark:ring-slate-900 flex items-center justify-center transition-all"
+        className={`${
+          stacked ? 'w-12 h-12' : 'fixed bottom-40 right-6 md:bottom-24 z-40 w-12 h-12'
+        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 hover:scale-105 active:scale-95 text-white shadow-lg shadow-amber-500/25 ring-2 ring-white/80 dark:ring-slate-900 flex items-center justify-center transition-all`}
       >
         {open ? <X size={20} /> : <Bot size={21} />}
       </button>

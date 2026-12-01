@@ -25,7 +25,7 @@
   "delete": "Delete",
   "edit": "Edit",
   "search": "Search...",
-  "current_month": "Current month",
+  "current_month": "All-time net balance",
   "this_month": "This month",
   "of_income_saved": "Of income saved",
   "language": "Language",
@@ -46,5 +46,11 @@
   "forecast": "Spending Forecast",
   "anomalies": "Anomaly Alerts",
   "export_pdf": "Export PDF",
-  "no_data": "No data available"
+  "no_data": "No data available",
+  "period_filter": "Period",
+  "all_time": "All Time",
+  "last_month": "Last Month",
+  "expense_breakdown": "Expense Breakdown",
+  "weekly_spending_trend": "Weekly Spending Trend",
+  "no_expense_data": "No expense data yet"
 }

@@ -1052,8 +1052,11 @@ export default function App() {
   const [isOnline, setIsOnline] = useState(() => !isEffectivelyOffline());
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
   const [dashFilterActive, setDashFilterActive] = useState(false);
+  const [dashScope, setDashScope] = useState('month'); // 'month' | 'all'
   const [dashMonth, setDashMonth] = useState(new Date().getMonth() + 1);
   const [dashYear, setDashYear] = useState(new Date().getFullYear());
+  const [autoFallbackMonth, setAutoFallbackMonth] = useState(false);
+  const userPickedPeriodRef = React.useRef(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1096,15 +1099,42 @@ export default function App() {
     try {
       const params = overrideParams !== undefined
         ? overrideParams
-        : (dashFilterActive ? { month: dashMonth, year: dashYear } : undefined);
+        : (dashScope === 'all'
+            ? { scope: 'all' }
+            : (dashFilterActive ? { month: dashMonth, year: dashYear } : undefined));
       const res = await analyticsAPI.getDashboard(params);
-      setDashboardData(res.data);
+      const data = res.data;
+
+      // On initial automatic load, if the new calendar month has 0 entries yet (e.g. 1st of month),
+      // auto-display the user's latest active month so historical dashboard stats appear immediately.
+      const cm = data && data.current_month;
+      if (
+        overrideParams === undefined &&
+        !userPickedPeriodRef.current &&
+        dashScope === 'month' &&
+        !dashFilterActive &&
+        cm &&
+        cm.total_income === 0 &&
+        cm.total_expense === 0 &&
+        cm.latest_active_month &&
+        (cm.latest_active_month.month !== cm.month || cm.latest_active_month.year !== cm.year)
+      ) {
+        const lm = cm.latest_active_month;
+        setDashMonth(lm.month);
+        setDashYear(lm.year);
+        setDashFilterActive(true);
+        setAutoFallbackMonth(true);
+        const fallbackRes = await analyticsAPI.getDashboard({ month: lm.month, year: lm.year });
+        setDashboardData(fallbackRes.data);
+      } else {
+        setDashboardData(data);
+      }
     } catch (err) {
       console.error('Dashboard fetch error:', err);
     } finally {
       setLoadingDashboard(false);
     }
-  }, [user, dashFilterActive, dashMonth, dashYear]);
+  }, [user, dashScope, dashFilterActive, dashMonth, dashYear]);
 
   const saveAuthoritativeLedger = useCallback((list) => {
     try {
@@ -1331,7 +1361,17 @@ export default function App() {
       showNotification('Saved offline! Queued for cloud sync.');
       return;
     }
-    fetchDashboard();
+    if (autoFallbackMonth) {
+      const nowD = new Date();
+      setAutoFallbackMonth(false);
+      setDashFilterActive(false);
+      setDashScope('month');
+      setDashMonth(nowD.getMonth() + 1);
+      setDashYear(nowD.getFullYear());
+      fetchDashboard(null);
+    } else {
+      fetchDashboard();
+    }
     fetchTransactions(true);
     fetchRecommendations();
     showNotification('Transaction added successfully!');
@@ -1513,26 +1553,104 @@ export default function App() {
           <div className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4">
           {activeView === 'dashboard' && (
             <>
-              {/* ── Dashboard Month / Year Filter Bar ── */}
+              {/* ── Dashboard Period Filter Bar ── */}
               <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
-                <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   <Calendar size={15} className="text-emerald-500" />
-                  <span>Period Filter:</span>
-                  {dashFilterActive ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <span>{t('period_filter')}:</span>
+                  {dashScope === 'all' ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {t('all_time')}
+                    </span>
+                  ) : dashFilterActive ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {autoFallbackMonth ? 'Latest Active: ' : ''}
                       {new Date(dashYear, dashMonth - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                      Current Month (All-Time Net Balance)
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                      {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                     </span>
                   )}
                 </div>
+
                 <div className="flex flex-wrap items-center gap-2">
+                  {/* Quick Presets */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nowD = new Date();
+                      userPickedPeriodRef.current = true;
+                      setAutoFallbackMonth(false);
+                      setDashScope('month');
+                      setDashFilterActive(false);
+                      setDashMonth(nowD.getMonth() + 1);
+                      setDashYear(nowD.getFullYear());
+                      fetchDashboard(null);
+                    }}
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                      dashScope === 'month' && !dashFilterActive
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    {t('this_month')}
+                  </button>
+
+                  {dashboardData?.current_month?.latest_active_month && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const lm = dashboardData.current_month.latest_active_month;
+                        userPickedPeriodRef.current = true;
+                        setAutoFallbackMonth(false);
+                        setDashScope('month');
+                        setDashMonth(lm.month);
+                        setDashYear(lm.year);
+                        setDashFilterActive(true);
+                        fetchDashboard({ month: lm.month, year: lm.year });
+                      }}
+                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                        dashScope === 'month' && dashFilterActive &&
+                        dashMonth === dashboardData.current_month.latest_active_month.month &&
+                        dashYear === dashboardData.current_month.latest_active_month.year
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                      }`}
+                    >
+                      {new Date(
+                        dashboardData.current_month.latest_active_month.year,
+                        dashboardData.current_month.latest_active_month.month - 1,
+                        1
+                      ).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      userPickedPeriodRef.current = true;
+                      setAutoFallbackMonth(false);
+                      setDashScope('all');
+                      setDashFilterActive(false);
+                      fetchDashboard({ scope: 'all' });
+                    }}
+                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                      dashScope === 'all'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    {t('all_time')}
+                  </button>
+
                   <select
                     value={dashMonth}
                     onChange={(e) => {
                       const m = Number(e.target.value);
+                      userPickedPeriodRef.current = true;
+                      setAutoFallbackMonth(false);
+                      setDashScope('month');
                       setDashMonth(m);
                       setDashFilterActive(true);
                       fetchDashboard({ month: m, year: dashYear });
@@ -1550,6 +1668,9 @@ export default function App() {
                     value={dashYear}
                     onChange={(e) => {
                       const y = Number(e.target.value);
+                      userPickedPeriodRef.current = true;
+                      setAutoFallbackMonth(false);
+                      setDashScope('month');
                       setDashYear(y);
                       setDashFilterActive(true);
                       fetchDashboard({ month: dashMonth, year: y });
@@ -1560,21 +1681,6 @@ export default function App() {
                       <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
-                  {dashFilterActive && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nowD = new Date();
-                        setDashFilterActive(false);
-                        setDashMonth(nowD.getMonth() + 1);
-                        setDashYear(nowD.getFullYear());
-                        fetchDashboard(null);
-                      }}
-                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 hover:text-emerald-600 transition-colors"
-                    >
-                      Reset
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -1585,7 +1691,11 @@ export default function App() {
               <ExpenseCharts
                 categoryBreakdown={(dashboardData && dashboardData.category_breakdown) || []}
                 weeklyTrend={(dashboardData && dashboardData.weekly_trend) || []}
-                monthlyIncome={user.monthly_income || (dashboardData && dashboardData.current_month && dashboardData.current_month.total_income) || 0}
+                monthlyIncome={
+                  dashScope === 'all'
+                    ? ((dashboardData && dashboardData.current_month && dashboardData.current_month.total_income) || user.monthly_income || 0)
+                    : (user.monthly_income || (dashboardData && dashboardData.current_month && dashboardData.current_month.total_income) || 0)
+                }
                 currency={user.currency || 'USD'}
               />
               <AIRecommendations
@@ -1773,30 +1883,32 @@ export default function App() {
       <InstallBanner />
       {/* Mobile Bottom Navigation */}
       <BottomNav activeView={activeView} onNavigate={setActiveView} />
-      {/* Conversational AI Assistant */}
-      <Suspense fallback={null}>
-        <AIChat
-          onTransactionCreated={() => {
-            fetchDashboard();
-            fetchTransactions(true);
-            fetchRecommendations();
-            showNotification('Transaction added via AI Assistant!');
-          }}
-        />
-      </Suspense>
-      {/* Global FAB — Quick Add Transaction (visible on all views) */}
-      <div className="fixed bottom-20 right-6 z-40 group md:bottom-6">
-        <button
-          onClick={() => setShowTransactionModal(true)}
-          className="w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white rounded-full shadow-xl shadow-emerald-600/30 ring-2 ring-amber-400/50 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
-          aria-label="Add Transaction"
-        >
-          <Plus size={26} strokeWidth={2.5} />
-        </button>
-        {/* Hover tooltip */}
-        <span className="absolute bottom-16 right-0 bg-gray-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
-          Add Transaction
-        </span>
+      {/* Stacked Floating Action Controls: AI Assistant + Quick Add FAB */}
+      <div className="fixed bottom-20 right-4 sm:right-6 z-40 md:bottom-6 flex flex-col items-center gap-3">
+        <Suspense fallback={null}>
+          <AIChat
+            stacked
+            onTransactionCreated={() => {
+              fetchDashboard();
+              fetchTransactions(true);
+              fetchRecommendations();
+              showNotification('Transaction added via AI Assistant!');
+            }}
+          />
+        </Suspense>
+        <div className="relative group">
+          <button
+            onClick={() => setShowTransactionModal(true)}
+            className="w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white rounded-full shadow-xl shadow-emerald-600/30 ring-2 ring-amber-400/50 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
+            aria-label="Add Transaction"
+          >
+            <Plus size={26} strokeWidth={2.5} />
+          </button>
+          {/* Hover tooltip */}
+          <span className="absolute right-16 top-1/2 -translate-y-1/2 bg-gray-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
+            Add Transaction
+          </span>
+        </div>
       </div>
       <ToastContainer />
     </div>

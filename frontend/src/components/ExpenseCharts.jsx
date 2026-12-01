@@ -5,6 +5,7 @@ import {
   AreaChart, Area
 } from 'recharts';
 import { BarChart2, PieChart as PieChartIcon } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 const COLORS = [
   '#f59e0b', '#06b6d4', '#10b981', '#8b5cf6',
@@ -53,6 +54,7 @@ const PieTooltip = ({ active, payload, currencySymbol }) => {
 };
 
 const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome = 0, currency = 'USD' }) => {
+  const { t } = useI18n();
   const [activeChart, setActiveChart] = useState('pie');
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
   
@@ -76,14 +78,14 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60">
               <PieChartIcon size={18} className="text-emerald-500" />
             </span>
-            Expense Breakdown
+            {t('expense_breakdown')}
           </h3>
         </div>
         {pieData.length === 0 ? (
           <div className="flex items-center justify-center h-48 text-gray-400">
             <div className="text-center">
               <PieChartIcon size={48} className="mx-auto mb-2 opacity-30" />
-              <p>No expense data yet</p>
+              <p>{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (
@@ -123,7 +125,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50">
               <BarChart2 size={18} className="text-amber-500" />
             </span>
-            Weekly Spending Trend
+            {t('weekly_spending_trend')}
           </h3>
           <div className="flex gap-1.5 bg-slate-100 dark:bg-[#0d1c15] p-1 rounded-xl">
             <button
@@ -148,7 +150,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
           <div className="flex items-center justify-center h-48 text-gray-400">
             <div className="text-center">
               <BarChart2 size={48} className="mx-auto mb-2 opacity-30" />
-              <p>No spending data yet</p>
+              <p>{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (

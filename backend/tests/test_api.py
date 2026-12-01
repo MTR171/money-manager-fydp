@@ -191,15 +191,26 @@ def test_analytics_autocat_sms_forecast_anomalies_and_chat(client):
     assert anom.status_code == 200
     assert anom.json()["total_flagged"] >= 1
 
-    # Filtered dashboard summary (current month vs previous month)
+    # Filtered dashboard summary (current month vs previous month vs empty month vs all-time)
     dash = client.get(f"/api/analytics/dashboard-summary?month={now.month}&year={now.year}", headers=headers)
     assert dash.status_code == 200
     assert dash.json()["current_month"]["is_filtered"] is True
     assert dash.json()["current_month"]["total_expense"] == 2900.0
+    assert sum(w["amount"] for w in dash.json()["weekly_trend"]) == 2900.0
 
     dash_prev = client.get(f"/api/analytics/dashboard-summary?month={prev_m}&year={prev_y}", headers=headers)
     assert dash_prev.status_code == 200
     assert dash_prev.json()["current_month"]["total_expense"] == 777.0
+
+    dash_empty = client.get("/api/analytics/dashboard-summary?month=1&year=2025", headers=headers)
+    assert dash_empty.status_code == 200
+    assert "Savings Ratio: 0.000" in dash_empty.json()["risk_prediction"]["key_drivers"]
+    assert sum(w["amount"] for w in dash_empty.json()["weekly_trend"]) == 0.0
+
+    dash_all = client.get("/api/analytics/dashboard-summary?scope=all", headers=headers)
+    assert dash_all.status_code == 200
+    assert dash_all.json()["current_month"]["is_all_time"] is True
+    assert dash_all.json()["current_month"]["total_expense"] == 3677.0
 
     # Conversational AI chat: query + quick add
     chat_q = client.post("/api/analytics/chat", json={"message": "How much did I spend on Food?"}, headers=headers)

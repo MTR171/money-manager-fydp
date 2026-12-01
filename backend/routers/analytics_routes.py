@@ -366,17 +366,19 @@ def predict_risk(
 def get_dashboard_summary(
     month: Optional[int] = Query(default=None, ge=1, le=12),
     year: Optional[int] = Query(default=None, ge=2020, le=2100),
+    scope: Optional[str] = Query(default=None),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Dict[str, Any]:
     """
     Dashboard summary using SQL-level aggregation.
-    Accepts optional month & year query parameters for period filtering.
+    Supports optional month/year filter or scope='all' for all-time overview.
     """
     today = date.today()
+    is_all_time = (scope == 'all')
     target_month = month or today.month
     target_year = year or today.year
-    is_filtered = (month is not None or year is not None)
+    is_filtered = (not is_all_time) and (month is not None or year is not None)
     start_dt, end_dt = _month_bounds(target_year, target_month)
 
     # All-time net balance via SQL SUM
@@ -388,29 +390,43 @@ def get_dashboard_summary(
     all_expense = float(all_row.expense or 0.0) if all_row else 0.0
     all_time_net_balance = all_income - all_expense
 
-    # Selected month SQL totals
-    total_income, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
-    net_balance = (total_income - total_expense) if is_filtered else all_time_net_balance
+    latest_tx_row = db.query(Transaction.date).filter(
+        Transaction.user_id == current_user.id
+    ).order_by(Transaction.date.desc()).first()
+    latest_active_month = (
+        {"month": latest_tx_row[0].month, "year": latest_tx_row[0].year}
+        if latest_tx_row and latest_tx_row[0]
+        else None
+    )
+
+    if is_all_time:
+        total_income = all_income
+        total_expense = all_expense
+        period_net = all_time_net_balance
+        net_balance = all_time_net_balance
+        cat_amounts = _sql_category_spend(db, current_user.id, datetime(2000, 1, 1), datetime(2100, 1, 1))
+        days_elapsed = 30
+        days_left = 1
+        anchor_date = latest_tx_row[0].date() if latest_tx_row and latest_tx_row[0] else today
+    else:
+        total_income, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+        period_net = total_income - total_expense
+        net_balance = period_net if is_filtered else all_time_net_balance
+        cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
+        days_in_target = calendar.monthrange(target_year, target_month)[1]
+        if target_year == today.year and target_month == today.month:
+            days_elapsed = max(today.day, 1)
+            days_left = max(days_in_target - today.day, 1)
+        else:
+            days_elapsed = days_in_target
+            days_left = 1
+
     savings_rate = ((total_income - total_expense) / total_income * 100) if total_income > 0 else 0.0
 
     income_ref = current_user.monthly_income if current_user.monthly_income > 0 else (
         total_income if total_income > 0 else 1.0
     )
-    days_in_target = calendar.monthrange(target_year, target_month)[1]
-    if target_year == today.year and target_month == today.month:
-        days_elapsed = max(today.day, 1)
-        days_left = max(days_in_target - today.day, 1)
-        anchor_date = today
-    else:
-        days_elapsed = days_in_target
-        days_left = 1
-        anchor_date = date(target_year, target_month, days_in_target)
 
-    daily_avg = total_expense / days_elapsed
-    spending_velocity = (daily_avg * 30) / income_ref
-
-    # SQL GROUP BY category breakdown
-    cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
     top_cat_amt = max(cat_amounts.values()) if cat_amounts else 0
     top_category_ratio = (top_cat_amt / total_expense) if total_expense > 0 else 0
 
@@ -423,30 +439,66 @@ def get_dashboard_summary(
         for cat, amt in sorted(cat_amounts.items(), key=lambda x: -x[1])
     ]
 
-    risk_features = MLPredictRequest(
-        daily_avg_spend=round(daily_avg, 2),
-        spending_velocity=round(min(spending_velocity, 2.0), 4),
-        savings_ratio=round(max((income_ref - total_expense) / income_ref, -1.0), 4),
-        days_left=days_left,
-        top_category_ratio=round(top_category_ratio, 4)
-    )
-    risk_response = predict_risk(risk_features, current_user)
+    if total_income == 0 and total_expense == 0:
+        risk_response = MLPredictResponse(
+            risk_level="Low",
+            confidence_score=1.0,
+            key_drivers=[
+                "No transactions in selected period",
+                "Spending Velocity: 0.000",
+                "Savings Ratio: 0.000",
+            ],
+        )
+    else:
+        daily_avg = total_expense / max(days_elapsed, 1)
+        eff_income_ref = (total_income if (is_all_time and total_income > 0) else income_ref)
+        spending_velocity = (daily_avg * 30) / eff_income_ref
+        actual_or_ref_savings_ratio = (
+            max((eff_income_ref - total_expense) / eff_income_ref, -1.0)
+            if eff_income_ref > 0 else 0.0
+        )
+        risk_features = MLPredictRequest(
+            daily_avg_spend=round(daily_avg, 2),
+            spending_velocity=round(min(spending_velocity, 2.0), 4),
+            savings_ratio=round(actual_or_ref_savings_ratio, 4),
+            days_left=days_left,
+            top_category_ratio=round(top_category_ratio, 4)
+        )
+        risk_response = predict_risk(risk_features, current_user)
 
-    # Weekly trend: 4 weeks ending on anchor week (SQL SUM per week)
+    # Weekly trend: strictly aligned with displayed scope so charts always match totals
     weekly_trend = []
-    for i in range(3, -1, -1):
-        week_end = anchor_date - timedelta(days=anchor_date.weekday()) + timedelta(days=6) - timedelta(weeks=i)
-        week_start = week_end - timedelta(days=6)
-        w_start_dt = datetime(week_start.year, week_start.month, week_start.day)
-        w_end_dt = datetime(week_end.year, week_end.month, week_end.day) + timedelta(days=1)
-        w_val = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
-            Transaction.user_id == current_user.id,
-            Transaction.type == 'expense',
-            Transaction.date >= w_start_dt,
-            Transaction.date < w_end_dt,
-        ).scalar()
-        label = f"W{4 - i}" if (i > 0 or is_filtered) else "This Week"
-        weekly_trend.append({"week": label, "amount": round(float(w_val or 0.0), 2)})
+    if is_all_time:
+        for i in range(3, -1, -1):
+            week_end = anchor_date - timedelta(days=anchor_date.weekday()) + timedelta(days=6) - timedelta(weeks=i)
+            week_start = week_end - timedelta(days=6)
+            w_start_dt = datetime(week_start.year, week_start.month, week_start.day)
+            w_end_dt = datetime(week_end.year, week_end.month, week_end.day) + timedelta(days=1)
+            w_val = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
+                Transaction.user_id == current_user.id,
+                Transaction.type == 'expense',
+                Transaction.date >= w_start_dt,
+                Transaction.date < w_end_dt,
+            ).scalar()
+            weekly_trend.append({"week": f"W{4 - i}", "amount": round(float(w_val or 0.0), 2)})
+    else:
+        # 4 intra-month buckets: 1-7, 8-14, 15-21, 22-end
+        week_ranges = [
+            ("W1 (1-7)", 1, 8),
+            ("W2 (8-14)", 8, 15),
+            ("W3 (15-21)", 15, 22),
+            ("W4 (22+)", 22, None),
+        ]
+        for label, d_start, d_end in week_ranges:
+            w_start_dt = datetime(target_year, target_month, d_start)
+            w_end_dt = datetime(target_year, target_month, d_end) if d_end else end_dt
+            w_val = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
+                Transaction.user_id == current_user.id,
+                Transaction.type == 'expense',
+                Transaction.date >= w_start_dt,
+                Transaction.date < w_end_dt,
+            ).scalar()
+            weekly_trend.append({"week": label, "amount": round(float(w_val or 0.0), 2)})
 
     # Recent transactions (top 10 from SQL LIMIT)
     recent_query = db.query(Transaction).filter(Transaction.user_id == current_user.id)
@@ -465,11 +517,14 @@ def get_dashboard_summary(
             "total_income": round(total_income, 2),
             "total_expense": round(total_expense, 2),
             "net_balance": round(net_balance, 2),
+            "period_net": round(period_net, 2),
             "all_time_net_balance": round(all_time_net_balance, 2),
             "savings_rate": round(savings_rate, 2),
             "month": target_month,
             "year": target_year,
             "is_filtered": is_filtered,
+            "is_all_time": is_all_time,
+            "latest_active_month": latest_active_month,
         },
         "risk_prediction": risk_response.model_dump(),
         "category_breakdown": category_breakdown,
