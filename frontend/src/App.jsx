@@ -5,6 +5,7 @@ import {
   TrendingUp, Menu, Bell, Sun, Moon, Monitor, Calendar, Languages,
   Target, PiggyBank, Receipt, BarChart3, Wallet, HandCoins
 } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 import { authAPI, transactionsAPI, analyticsAPI, checkBackendHealth, updateCachedTransactions, updateCachedDashboard } from './api/client';
 import DashboardCards from './components/DashboardCards';
 import ExpenseCharts from './components/ExpenseCharts';
@@ -1911,6 +1912,7 @@ export default function App() {
         </div>
       </div>
       <ToastContainer />
+      <Analytics />
     </div>
     </NotificationProvider>
   );
