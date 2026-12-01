@@ -261,6 +261,19 @@ export default function WalletsView({ currency = 'BDT' }) {
         </div>
       )}
 
+      {/* Auto SMS Wallet Sync Tip */}
+      <div className="rounded-2xl p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex items-start gap-3">
+        <span className="text-xl flex-shrink-0">📱</span>
+        <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          <p className="font-semibold text-emerald-700 dark:text-emerald-300 mb-0.5">
+            bKash / Nagad / Rocket Auto-Sync Tip
+          </p>
+          <p>
+            Name your wallet <strong>bKash</strong>, <strong>Nagad</strong>, or <strong>Rocket</strong>. Whenever a transaction SMS is forwarded via your personal Webhook (configure in <strong>Settings → Auto MFS / Bank SMS Sync</strong>) or linked when adding a transaction, this wallet's balance updates automatically!
+          </p>
+        </div>
+      </div>
+
       {/* Transfer Modal */}
       {showTransferModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">

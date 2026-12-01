@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import {
   User, Target, Globe, Lock, Mail, Bell, Database, Download,
   Trash2, AlertTriangle, CheckCircle, AlertCircle, RefreshCw,
-  ShieldCheck, Cloud, X
+  ShieldCheck, Cloud, X, Smartphone, Copy, Eye, EyeOff, Send, KeyRound
 } from 'lucide-react';
-import { authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI } from '../api/client';
+import { authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI, analyticsAPI, API_BASE_URL } from '../api/client';
 import { getQueue, clearQueue, isEffectivelyOffline, isManualOffline, setManualOffline } from '../services/offlineSyncService';
 import { useNotifications } from '../context/NotificationContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -126,11 +126,78 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [resettingData, setResettingData] = useState(false);
 
+  // ── Auto MFS / Bank SMS Webhook States ────────────────────────────────────
+  const [webhookToken, setWebhookToken] = useState('');
+  const [showWebhookToken, setShowWebhookToken] = useState(false);
+  const [rotatingToken, setRotatingToken] = useState(false);
+  const [testSmsSender, setTestSmsSender] = useState('bKash');
+  const [testSmsText, setTestSmsText] = useState('bKash Payment Tk 450.00 to Foodpanda successful. Ref Lunch.');
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [webhookResult, setWebhookResult] = useState(null);
+
   // ── Toast ─────────────────────────────────────────────────────────────────
   const [toast, setToast] = useState(null);
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  useEffect(() => {
+    analyticsAPI.getSmsWebhookConfig()
+      .then((res) => {
+        if (res.data?.token) setWebhookToken(res.data.token);
+      })
+      .catch(() => {});
+  }, []);
+
+  const publicWebhookUrl = `${API_BASE_URL || window.location.origin}/api/analytics/sms-webhook`;
+  const isLocalWebhook = publicWebhookUrl.includes('localhost') || publicWebhookUrl.includes('127.0.0.1');
+
+  const handleCopyText = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`${label} copied to clipboard!`);
+    } catch {
+      showToast('Copy failed — select and copy manually.', 'error');
+    }
+  };
+
+  const handleRotateWebhookToken = async () => {
+    if (!window.confirm('Generate a new Webhook Token? Old phone automation links will stop working until updated.')) return;
+    setRotatingToken(true);
+    try {
+      const res = await analyticsAPI.rotateSmsWebhookToken();
+      if (res.data?.token) setWebhookToken(res.data.token);
+      showToast('Webhook token regenerated!');
+    } catch {
+      showToast('Failed to rotate token.', 'error');
+    } finally {
+      setRotatingToken(false);
+    }
+  };
+
+  const handleTestWebhook = async () => {
+    if (!webhookToken || !testSmsText.trim()) return;
+    setTestingWebhook(true);
+    setWebhookResult(null);
+    try {
+      const res = await analyticsAPI.triggerSmsWebhook({
+        token: webhookToken,
+        sender: testSmsSender,
+        text: testSmsText.trim(),
+      });
+      setWebhookResult(res.data);
+      if (res.data?.imported_count > 0) {
+        showToast(`Synced ${res.data.imported_count} transaction from SMS!`);
+        if (onForceSync) await onForceSync();
+      } else {
+        showToast(res.data?.message || 'SMS processed (no new transaction created).');
+      }
+    } catch (err) {
+      showToast(err.response?.data?.detail || 'Webhook test failed.', 'error');
+    } finally {
+      setTestingWebhook(false);
+    }
   };
 
   useEffect(() => {
@@ -677,7 +744,168 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
             </div>
           </Section>
 
-          {/* 4. Account Security */}
+          {/* 4. Auto bKash / Nagad / Rocket SMS Sync (Webhook) */}
+          <Section
+            icon={Smartphone}
+            title="Auto bKash / Nagad / Rocket SMS Sync"
+            subtitle="Connect Android (MacroDroid / SMS Forwarder) or iOS Shortcuts so incoming MFS & Bank SMS auto-save transactions and update matching Wallets."
+            iconBg="bg-emerald-50 dark:bg-emerald-950/60"
+            iconColor="text-emerald-600 dark:text-emerald-400"
+          >
+            <div className="space-y-4">
+              {isLocalWebhook && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+                  <strong>Phone Tip:</strong> You are viewing localhost. On your phone automation app, replace <code>localhost</code> with your deployed backend URL (e.g. <code>https://money-manager-fydp.onrender.com/api/analytics/sms-webhook</code>) so your phone can reach it over mobile data.
+                </div>
+              )}
+
+              {/* Webhook Endpoint URL */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">Personal Webhook POST URL</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={publicWebhookUrl}
+                    className={`${inputCls} font-mono text-xs bg-slate-50 dark:bg-slate-900`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText(publicWebhookUrl, 'Webhook URL')}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-xs font-semibold whitespace-nowrap"
+                  >
+                    <Copy size={13} /> Copy URL
+                  </button>
+                </div>
+              </div>
+
+              {/* Secret Token */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">Secret Webhook Token</label>
+                <div className="flex flex-wrap gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <KeyRound size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type={showWebhookToken ? 'text' : 'password'}
+                      readOnly
+                      value={webhookToken || 'Loading...'}
+                      className={`${inputCls} pl-9 pr-10 font-mono text-xs bg-slate-50 dark:bg-slate-900`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowWebhookToken(s => !s)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      title={showWebhookToken ? 'Hide token' : 'Show token'}
+                    >
+                      {showWebhookToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!webhookToken}
+                    onClick={() => handleCopyText(webhookToken, 'Webhook Token')}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <Copy size={13} /> Copy Token
+                  </button>
+                  <button
+                    type="button"
+                    disabled={rotatingToken}
+                    onClick={handleRotateWebhookToken}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 text-xs font-semibold disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} className={rotatingToken ? 'animate-spin' : ''} /> Rotate
+                  </button>
+                </div>
+              </div>
+
+              {/* Phone Automation Setup Guide */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <p className="font-bold text-gray-800 dark:text-slate-100">Android Setup (MacroDroid / SMS Forwarder — Free):</p>
+                  <button
+                    type="button"
+                    disabled={!webhookToken}
+                    onClick={() =>
+                      handleCopyText(
+                        JSON.stringify({ token: webhookToken, sender: '[sms_number]', text: '[sms_body]' }, null, 2),
+                        'JSON Payload'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  >
+                    <Copy size={12} /> Copy JSON Template
+                  </button>
+                </div>
+                <ol className="list-decimal list-inside space-y-1 text-gray-600 dark:text-slate-300">
+                  <li>Install <strong>MacroDroid</strong> or <strong>SMS Forwarder</strong> on Android.</li>
+                  <li>Set Trigger: <strong>SMS Received</strong> from <code>bKash</code>, <code>Nagad</code>, <code>16216</code> (Rocket), or your Bank.</li>
+                  <li>Set Action: <strong>HTTP POST</strong> to your Webhook URL above with header <code>Content-Type: application/json</code> and body:</li>
+                </ol>
+                <pre className="p-2.5 rounded-lg bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto">
+{`{"token": "${webhookToken ? webhookToken.slice(0, 8) + '...' : 'YOUR_TOKEN'}", "sender": "[sms_number]", "text": "[sms_body]"}`}
+                </pre>
+                <p className="text-[11px] text-gray-400 dark:text-slate-400">
+                  Name a Wallet <strong>bKash</strong>, <strong>Nagad</strong>, or <strong>Rocket</strong> in Wallets to auto-deduct or credit its balance on every incoming SMS!
+                </p>
+              </div>
+
+              {/* Built-in Live Simulator / Tester */}
+              <div className="p-4 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20 space-y-3">
+                <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Live SMS Auto-Sync Tester</p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { sender: 'bKash',  text: 'bKash Payment Tk 450.00 to Foodpanda successful. Ref Lunch.' },
+                    { sender: 'Nagad',  text: 'Nagad Money Received. Amount: Tk 2,000.00 from 01811000000.' },
+                    { sender: 'Rocket', text: 'DBBL Rocket Cash-Out Tk 500.00 from 01700000000. Bal Tk 390.72.' },
+                  ].map((preset) => (
+                    <button
+                      key={preset.sender}
+                      type="button"
+                      onClick={() => { setTestSmsSender(preset.sender); setTestSmsText(preset.text); }}
+                      className="text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-600 text-gray-700 dark:text-slate-200 hover:border-emerald-500 transition-colors"
+                    >
+                      Sample {preset.sender}
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  value={testSmsText}
+                  onChange={e => setTestSmsText(e.target.value)}
+                  className={`${inputCls} text-xs bg-white dark:bg-slate-900`}
+                  placeholder="Paste a bKash, Nagad, or Rocket SMS to simulate auto-sync..."
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400">
+                    Sender: <strong>{testSmsSender}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={testingWebhook || !webhookToken || !testSmsText.trim()}
+                    onClick={handleTestWebhook}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                  >
+                    <Send size={13} />
+                    {testingWebhook ? 'Syncing SMS...' : 'Test Auto-Sync Now'}
+                  </button>
+                </div>
+                {webhookResult && (
+                  <div className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-xs text-gray-700 dark:text-slate-200">
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">Status: {webhookResult.status}</span>
+                    {' '}— Imported {webhookResult.imported_count || 0} transaction(s).
+                    {webhookResult.matched_wallets?.length > 0 && (
+                      <span className="ml-1">
+                        Updated wallet: <strong>{webhookResult.matched_wallets.map(w => `${w.name} (${w.new_balance})`).join(', ')}</strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Section>
+
+          {/* 5. Account Security */}
           <Section
             icon={Lock}
             title="Account Security"

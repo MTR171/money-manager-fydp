@@ -1,11 +1,12 @@
 import calendar
 import os
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional
 
 import joblib
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import func, case
 from sqlalchemy.orm import Session
@@ -958,4 +959,234 @@ def conversational_assistant(
         ),
         "intent": "help",
         "action_taken": None
+    }
+
+
+# ─── Automatic MFS / Bank SMS Webhook (bKash, Nagad, Rocket, Bank) ──────────
+
+def _ensure_webhook_token(user: User, db: Session) -> str:
+    if not user.sms_webhook_token:
+        user.sms_webhook_token = secrets.token_urlsafe(24)
+        db.commit()
+        db.refresh(user)
+    return user.sms_webhook_token
+
+
+def _match_user_wallet(
+    db: Session,
+    user_id: int,
+    provider: str,
+    sender: str = "",
+    explicit_wallet: str = "",
+) -> Optional[Wallet]:
+    wallets = db.query(Wallet).filter(Wallet.user_id == user_id).all()
+    if not wallets:
+        return None
+
+    hints = [explicit_wallet, provider, sender]
+    joined = " ".join(h for h in hints if h).lower()
+    if not joined:
+        return None
+
+    # Priority 1: Exact name match on explicit_wallet
+    if explicit_wallet:
+        ew = explicit_wallet.strip().lower()
+        for w in wallets:
+            if w.name and w.name.strip().lower() == ew:
+                return w
+
+    # Priority 2: MFS / Bank keyword match against wallet name or type
+    tokens = []
+    if "bkash" in joined or "b-kash" in joined:
+        tokens.extend(["bkash", "b-kash"])
+    if "nagad" in joined:
+        tokens.append("nagad")
+    if "rocket" in joined or "dbbl" in joined or "16216" in joined:
+        tokens.extend(["rocket", "dbbl"])
+    if "bank" in joined:
+        tokens.append("bank")
+    if "cash" in joined and "cash in" not in joined and "cash out" not in joined:
+        tokens.append("cash")
+
+    for w in wallets:
+        w_name = (w.name or "").lower()
+        w_type = (w.type or "").lower()
+        if any(tok in w_name or tok == w_type for tok in tokens):
+            return w
+    return None
+
+
+@router.get('/sms-webhook/config')
+def get_sms_webhook_config(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Get or generate the user's personal SMS auto-sync webhook token and linked wallets."""
+    token = _ensure_webhook_token(current_user, db)
+    wallets = db.query(Wallet).filter(Wallet.user_id == current_user.id).all()
+    return {
+        "token": token,
+        "webhook_path": "/api/analytics/sms-webhook",
+        "wallets": [{"id": w.id, "name": w.name, "type": w.type, "balance": w.balance} for w in wallets],
+        "sample_payload": {
+            "token": token,
+            "sender": "bKash",
+            "text": "[sms_body]",
+        },
+    }
+
+
+@router.post('/sms-webhook/rotate-token')
+def rotate_sms_webhook_token(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Regenerate the personal SMS webhook secret token (invalidates prior phone links)."""
+    current_user.sms_webhook_token = secrets.token_urlsafe(24)
+    db.commit()
+    db.refresh(current_user)
+    return {"token": current_user.sms_webhook_token, "message": "Webhook token rotated successfully"}
+
+
+@router.post('/sms-webhook')
+async def receive_sms_webhook(
+    request: Request,
+    token: Optional[str] = Query(default=None),
+    x_webhook_token: Optional[str] = Header(default=None, alias="X-Webhook-Token"),
+    db: Session = Depends(get_db),
+):
+    """
+    Receive forwarded bKash / Nagad / Rocket / Bank SMS from Android (MacroDroid, Tasker,
+    SMS Forwarder) or iOS Shortcuts, parse amount/type/category, auto-match Wallet & save Transaction.
+    Token can be sent in JSON body ('token'), query (?token=...), or header ('X-Webhook-Token').
+    """
+    body_data: Dict[str, Any] = {}
+    content_type = (request.headers.get("content-type") or "").lower()
+    try:
+        if "application/json" in content_type:
+            parsed_json = await request.json()
+            if isinstance(parsed_json, dict):
+                body_data = parsed_json
+        elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
+            form = await request.form()
+            body_data = dict(form)
+        else:
+            raw_bytes = await request.body()
+            raw_str = raw_bytes.decode("utf-8", errors="ignore").strip()
+            if raw_str.startswith("{"):
+                import json
+                body_data = json.loads(raw_str)
+            elif raw_str:
+                body_data = {"text": raw_str}
+    except Exception:
+        body_data = {}
+
+    auth_token = (
+        x_webhook_token
+        or body_data.get("token")
+        or token
+        or ""
+    ).strip()
+    if not auth_token:
+        raise HTTPException(status_code=401, detail="Missing webhook token")
+
+    user = db.query(User).filter(User.sms_webhook_token == auth_token).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid webhook token")
+
+    sender = str(body_data.get("sender") or body_data.get("from") or "").strip()
+    explicit_wallet = str(body_data.get("wallet_name") or body_data.get("wallet") or "").strip()
+    raw_text = str(
+        body_data.get("text")
+        or body_data.get("message")
+        or body_data.get("sms")
+        or body_data.get("body")
+        or body_data.get("content")
+        or ""
+    ).strip()
+
+    if not raw_text:
+        return {"status": "ignored", "imported_count": 0, "message": "Empty SMS body"}
+
+    # Prepend sender hint if SMS body itself doesn't name the provider (e.g. sender='bKash'/'Nagad'/'16216')
+    text_for_parse = raw_text
+    if sender and sender.lower() not in raw_text.lower():
+        text_for_parse = f"{sender} {raw_text}"
+
+    items = parse_sms_or_receipt(text_for_parse, user_id=user.id, db=db)
+    if not items:
+        return {
+            "status": "ignored",
+            "imported_count": 0,
+            "message": "No monetary transaction detected (OTP or non-transaction SMS ignored)",
+        }
+
+    created_list = []
+    matched_wallets = []
+    dedup_cutoff = datetime.utcnow() - timedelta(minutes=10)
+
+    for item in items:
+        note_val = item["note"]
+        # Prevent double-logging if SMS forwarder fires twice for the same message
+        duplicate = db.query(Transaction).filter(
+            Transaction.user_id == user.id,
+            Transaction.amount == item["amount"],
+            Transaction.type == item["type"],
+            Transaction.note == note_val,
+            Transaction.created_at >= dedup_cutoff,
+        ).first()
+        if duplicate:
+            continue
+
+        matched_wallet = _match_user_wallet(
+            db,
+            user.id,
+            provider=item.get("provider", ""),
+            sender=sender,
+            explicit_wallet=explicit_wallet,
+        )
+        wallet_id = None
+        if matched_wallet:
+            wallet_id = matched_wallet.id
+            delta = item["amount"] if item["type"] == "income" else -item["amount"]
+            matched_wallet.balance = round((matched_wallet.balance or 0.0) + delta, 2)
+            matched_wallets.append({"id": matched_wallet.id, "name": matched_wallet.name, "new_balance": matched_wallet.balance})
+
+        # Parse ISO date safely to naive UTC datetime
+        tx_dt = datetime.utcnow()
+        try:
+            parsed_dt = datetime.fromisoformat(str(item["date"]).replace("Z", "+00:00"))
+            # Use current UTC time on today's date so sorting preserves exact arrival order
+            if parsed_dt.date() != datetime.utcnow().date():
+                tx_dt = parsed_dt.replace(tzinfo=None)
+        except Exception:
+            pass
+
+        new_tx = Transaction(
+            user_id=user.id,
+            wallet_id=wallet_id,
+            amount=item["amount"],
+            type=item["type"],
+            category=item["category"],
+            date=tx_dt,
+            note=note_val,
+        )
+        db.add(new_tx)
+        db.flush()
+        created_list.append({
+            "id": new_tx.id,
+            "amount": new_tx.amount,
+            "type": new_tx.type,
+            "category": new_tx.category,
+            "note": new_tx.note,
+            "wallet_id": wallet_id,
+            "wallet_name": matched_wallet.name if matched_wallet else None,
+        })
+
+    db.commit()
+    return {
+        "status": "synced" if created_list else "duplicate_ignored",
+        "imported_count": len(created_list),
+        "transactions": created_list,
+        "matched_wallets": matched_wallets,
     }

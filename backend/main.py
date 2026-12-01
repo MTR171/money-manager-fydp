@@ -109,6 +109,8 @@ def ensure_database_schema():
                     conn.execute(text("ALTER TABLE users ADD COLUMN otp_code VARCHAR"))
                 if "otp_expiry" not in columns:
                     conn.execute(text("ALTER TABLE users ADD COLUMN otp_expiry TIMESTAMP"))
+                if "sms_webhook_token" not in columns:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN sms_webhook_token VARCHAR"))
 
                 if not os.getenv("SMTP_USER"):
                     conn.execute(text(

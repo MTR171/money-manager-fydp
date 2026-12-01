@@ -221,3 +221,80 @@ def test_analytics_autocat_sms_forecast_anomalies_and_chat(client):
     assert chat_add.status_code == 200
     assert chat_add.json()["action_taken"] == "transaction_created"
     assert chat_add.json()["transaction"]["category"] == "Food/Dining"
+
+
+
+def test_sms_webhook_autosync_and_wallet_matching(client):
+    headers = _auth_headers(client, email="webhook_sync@example.com")
+
+    # Create Rocket & bKash wallets so webhook matches and updates their balances
+    w_rocket = client.post("/api/wallets", json={"name": "Rocket", "type": "other", "balance": 500.0}, headers=headers)
+    assert w_rocket.status_code == 200
+    w_bkash = client.post("/api/wallets", json={"name": "bKash", "type": "bkash", "balance": 1000.0}, headers=headers)
+    assert w_bkash.status_code == 200
+
+    # 1. Fetch generated personal webhook config
+    cfg = client.get("/api/analytics/sms-webhook/config", headers=headers)
+    assert cfg.status_code == 200
+    cfg_data = cfg.json()
+    old_token = cfg_data["token"]
+    assert len(old_token) >= 16
+    assert cfg_data["webhook_path"] == "/api/analytics/sms-webhook"
+    assert len(cfg_data["wallets"]) == 2
+
+    # 2. Rotate secret token and verify old token is rejected
+    rot = client.post("/api/analytics/sms-webhook/rotate-token", headers=headers)
+    assert rot.status_code == 200
+    new_token = rot.json()["token"]
+    assert new_token != old_token
+
+    rejected = client.post("/api/analytics/sms-webhook", json={
+        "token": old_token,
+        "text": "bKash Payment Tk 100.00 to Test",
+    })
+    assert rejected.status_code == 401
+
+    # 3. Non-transaction / OTP SMS is safely ignored
+    ignored = client.post("/api/analytics/sms-webhook", json={
+        "token": new_token,
+        "sender": "bKash",
+        "text": "Your bKash OTP is 123456. Never share it with anyone.",
+    })
+    assert ignored.status_code == 200
+    assert ignored.json()["status"] == "ignored"
+    assert ignored.json()["imported_count"] == 0
+
+    # 4. Rocket SMS auto-creates expense transaction & deducts Rocket wallet balance
+    rocket_payload = {
+        "token": new_token,
+        "sender": "16216",
+        "text": "DBBL Rocket Cash Out Tk 150.00 to 01700000000. Fee Tk 0.00. TrxID ABC123.",
+    }
+    synced_rocket = client.post("/api/analytics/sms-webhook", json=rocket_payload)
+    assert synced_rocket.status_code == 200
+    r_data = synced_rocket.json()
+    assert r_data["status"] == "synced"
+    assert r_data["imported_count"] == 1
+    assert r_data["transactions"][0]["amount"] == 150.0
+    assert r_data["transactions"][0]["type"] == "expense"
+    assert r_data["transactions"][0]["wallet_name"] == "Rocket"
+    assert r_data["matched_wallets"][0]["new_balance"] == 350.0
+
+    # 5. Immediate duplicate forward of same SMS is suppressed
+    dup = client.post("/api/analytics/sms-webhook", json=rocket_payload)
+    assert dup.status_code == 200
+    assert dup.json()["status"] == "duplicate_ignored"
+    assert dup.json()["imported_count"] == 0
+
+    # 6. X-Webhook-Token header works & income SMS credits bKash wallet
+    synced_bkash = client.post(
+        "/api/analytics/sms-webhook",
+        json={"sender": "bKash", "text": "You have received Tk 250.00 from 01711111111 via bKash. TrxID XYZ999."},
+        headers={"X-Webhook-Token": new_token},
+    )
+    assert synced_bkash.status_code == 200
+    b_data = synced_bkash.json()
+    assert b_data["status"] == "synced"
+    assert b_data["transactions"][0]["type"] == "income"
+    assert b_data["transactions"][0]["wallet_name"] == "bKash"
+    assert b_data["matched_wallets"][0]["new_balance"] == 1250.0

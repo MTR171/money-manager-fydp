@@ -135,8 +135,8 @@ def predict_category(
 
 def _extract_amount(text: str) -> Optional[float]:
     patterns = [
-        r"(?:tk|bdt|৳|amount[:\s]*tk|amount[:\s]*bdt|amount[:\s]*|total[:\s]*|net\s+payable[:\s]*|grand\s+total[:\s]*|paid[:\s]*|rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
-        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk|bdt|৳|taka)",
+        r"(?:amount[:\s]*(?:tk\.?|bdt|৳)?|total[:\s]*(?:tk\.?|bdt|৳)?|net\s+payable[:\s]*|grand\s+total[:\s]*|paid[:\s]*(?:tk\.?|bdt|৳)?|tk\.?|bdt|৳|rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
+        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk\.?|bdt|৳|taka)",
     ]
     for pat in patterns:
         m = re.search(pat, text, re.IGNORECASE)

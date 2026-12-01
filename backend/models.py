@@ -19,6 +19,7 @@ class User(Base):
     verification_token = Column(String, nullable=True, index=True)
     otp_code = Column(String, nullable=True)
     otp_expiry = Column(DateTime, nullable=True)
+    sms_webhook_token = Column(String, nullable=True, index=True)
 
     transactions = relationship("Transaction", back_populates="user")
     budgets = relationship("Budget", back_populates="user")
