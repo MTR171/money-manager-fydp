@@ -54,7 +54,10 @@ def get_loans(current_user: User = Depends(get_current_user), db: Session = Depe
 def create_loan(payload: LoanCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     if payload.type not in ("lent", "borrowed"):
         raise HTTPException(status_code=400, detail="type must be 'lent' or 'borrowed'")
-    loan_date = datetime.fromisoformat(payload.date) if payload.date else datetime.utcnow()
+    try:
+        loan_date = datetime.fromisoformat(str(payload.date).replace("Z", "+00:00")).replace(tzinfo=None) if payload.date else datetime.utcnow()
+    except Exception:
+        loan_date = datetime.utcnow()
     loan = LoanEntry(
         user_id=current_user.id,
         person_name=payload.person_name,

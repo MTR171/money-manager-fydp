@@ -94,8 +94,18 @@ export const checkBackendHealth = async () => {
 
 registerHealthCheck(checkBackendHealth);
 
+export const getCurrentUserEmail = () => {
+    try {
+        const u = JSON.parse(localStorage.getItem('user') || 'null');
+        return u && u.email ? String(u.email).trim().toLowerCase() : 'guest';
+    } catch {
+        return 'guest';
+    }
+};
+
 const getCacheKey = (config) => {
     const url = (config && config.url) || '';
+    const scope = getCurrentUserEmail();
     let paramsStr = '';
     if (config && config.params) {
         try {
@@ -104,14 +114,20 @@ const getCacheKey = (config) => {
             paramsStr = '';
         }
     }
-    return `mm_http_cache:${url}:${paramsStr}`;
+    return `mm_http_cache:${scope}:${url}:${paramsStr}`;
 };
 
-const readCachedResponse = (config) => {
+export const readCachedResponse = (configOrUrl, params) => {
     try {
-        const raw = localStorage.getItem(getCacheKey(config));
+        const cfg = typeof configOrUrl === 'string' ? { url: configOrUrl, params } : configOrUrl;
+        const raw = localStorage.getItem(getCacheKey(cfg));
         if (raw !== null) {
             return JSON.parse(raw);
+        }
+        // Fallback read from legacy unscoped key if present
+        if (cfg && !params && cfg.url) {
+            const legacyRaw = localStorage.getItem(`mm_http_cache:${cfg.url}:`);
+            if (legacyRaw !== null) return JSON.parse(legacyRaw);
         }
     } catch {
         // ignore cache parse errors
@@ -119,19 +135,39 @@ const readCachedResponse = (config) => {
     return undefined;
 };
 
-const writeCachedResponse = (config, data) => {
+export const writeCachedResponse = (configOrUrl, dataOrParams, maybeData) => {
     try {
-        localStorage.setItem(getCacheKey(config), JSON.stringify(data));
+        const cfg = typeof configOrUrl === 'string' ? { url: configOrUrl, params: maybeData !== undefined ? dataOrParams : undefined } : configOrUrl;
+        const payload = maybeData !== undefined ? maybeData : dataOrParams;
+        localStorage.setItem(getCacheKey(cfg), JSON.stringify(payload));
     } catch {
         // ignore quota errors
     }
 };
 
+export const clearUserHttpCaches = () => {
+    try {
+        const prefix = `mm_http_cache:${getCurrentUserEmail()}:`;
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.startsWith(prefix) || k.startsWith('mm_http_cache:/'))) {
+                keysToRemove.push(k);
+            }
+        }
+        keysToRemove.forEach(k => localStorage.removeItem(k));
+        localStorage.removeItem('mm_transactions_cache');
+    } catch {
+        // ignore storage errors
+    }
+};
+
 export const updateCachedTransactions = (updater) => {
     try {
+        const txPrefix = `mm_http_cache:${getCurrentUserEmail()}:/api/transactions/`;
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key && key.startsWith('mm_http_cache:/api/transactions/')) {
+            if (key && key.startsWith(txPrefix)) {
                 const current = JSON.parse(localStorage.getItem(key) || '[]');
                 if (Array.isArray(current)) {
                     localStorage.setItem(key, JSON.stringify(updater(current)));
@@ -145,30 +181,43 @@ export const updateCachedTransactions = (updater) => {
 
 export const updateCachedDashboard = (tx, direction = 1) => {
     try {
-        const key = 'mm_http_cache:/api/analytics/dashboard:';
-        const raw = localStorage.getItem(key);
-        if (!raw) return null;
-        const dash = JSON.parse(raw);
-        if (!dash || !dash.current_month) return null;
-        const amt = (Number(tx.amount) || 0) * direction;
-        if (tx.type === 'income') {
-            dash.current_month.total_income = Math.max(0, (Number(dash.current_month.total_income) || 0) + amt);
-        } else {
-            dash.current_month.total_expenses = Math.max(0, (Number(dash.current_month.total_expenses) || 0) + amt);
-            if (Array.isArray(dash.category_breakdown)) {
-                const idx = dash.category_breakdown.findIndex(c => c.category === tx.category);
-                if (idx >= 0) {
-                    dash.category_breakdown[idx].amount = Math.max(0, (Number(dash.category_breakdown[idx].amount) || 0) + amt);
-                } else if (amt > 0) {
-                    dash.category_breakdown.push({ category: tx.category, amount: amt, percentage: 0 });
+        const scope = getCurrentUserEmail();
+        let updatedDash = null;
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith(`mm_http_cache:${scope}:/api/analytics/dashboard`)) continue;
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const dash = JSON.parse(raw);
+            if (!dash || !dash.current_month) continue;
+            const amt = (Number(tx.amount) || 0) * direction;
+            if (tx.type === 'income') {
+                dash.current_month.total_income = Math.max(0, (Number(dash.current_month.total_income) || 0) + amt);
+            } else {
+                const prevExp = dash.current_month.total_expense !== undefined
+                    ? Number(dash.current_month.total_expense)
+                    : Number(dash.current_month.total_expenses || 0);
+                const nextExp = Math.max(0, prevExp + amt);
+                if (dash.current_month.total_expense !== undefined) dash.current_month.total_expense = nextExp;
+                dash.current_month.total_expenses = nextExp;
+                if (Array.isArray(dash.category_breakdown)) {
+                    const idx = dash.category_breakdown.findIndex(c => c.category === tx.category);
+                    if (idx >= 0) {
+                        dash.category_breakdown[idx].amount = Math.max(0, (Number(dash.category_breakdown[idx].amount) || 0) + amt);
+                    } else if (amt > 0) {
+                        dash.category_breakdown.push({ category: tx.category, amount: amt, percentage: 0 });
+                    }
                 }
             }
+            const expNow = dash.current_month.total_expense !== undefined
+                ? Number(dash.current_month.total_expense)
+                : Number(dash.current_month.total_expenses || 0);
+            dash.current_month.net_balance = (Number(dash.current_month.total_income) || 0) - expNow;
+            dash.current_month.transaction_count = Math.max(0, (Number(dash.current_month.transaction_count) || 0) + direction);
+            localStorage.setItem(key, JSON.stringify(dash));
+            if (key.endsWith('dashboard-summary:')) updatedDash = dash;
         }
-        dash.current_month.net_balance =
-            (Number(dash.current_month.total_income) || 0) - (Number(dash.current_month.total_expenses) || 0);
-        dash.current_month.transaction_count = Math.max(0, (Number(dash.current_month.transaction_count) || 0) + direction);
-        localStorage.setItem(key, JSON.stringify(dash));
-        return dash;
+        return updatedDash;
     } catch {
         return null;
     }
@@ -411,6 +460,11 @@ export const billsAPI = {
     togglePaid: (id) => apiClient.patch(`/api/bills/${id}/toggle-paid`),
     pay: (id) => apiClient.post(`/api/bills/${id}/pay`),
     delete: (id) => apiClient.delete(`/api/bills/${id}`),
+};
+
+export const syncAPI = {
+    getVault: () => apiClient.get('/api/sync/vault'),
+    restoreVault: (payload) => apiClient.post('/api/sync/vault/restore', payload),
 };
 
 export default apiClient;

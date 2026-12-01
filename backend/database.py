@@ -16,11 +16,30 @@ if raw_db_url:
         DATABASE_URL = raw_db_url.replace("postgres://", "postgresql://", 1)
     else:
         DATABASE_URL = raw_db_url
+    PERSISTENCE_MODE = "postgresql"
 else:
-    # Ensure SQLite uses a stable absolute path relative to this backend directory
+    # Check optional persistent disk mount paths before falling back to local backend dir
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    sqlite_path = os.getenv("SQLITE_DB_PATH") or os.path.join(BASE_DIR, "moneymanager.db")
+    explicit_sqlite = os.getenv("SQLITE_DB_PATH")
+    persistent_dir = (
+        os.getenv("PERSISTENT_DATA_DIR")
+        or os.getenv("RENDER_DISK_PATH")
+        or ("/var/data" if os.name != "nt" and os.path.isdir("/var/data") and os.access("/var/data", os.W_OK) else None)
+    )
+    if explicit_sqlite:
+        sqlite_path = explicit_sqlite
+        PERSISTENCE_MODE = "custom-sqlite"
+    elif persistent_dir and os.path.isdir(persistent_dir) and os.access(persistent_dir, os.W_OK):
+        sqlite_path = os.path.join(persistent_dir, "moneymanager.db")
+        PERSISTENCE_MODE = "persistent-disk-sqlite"
+    else:
+        sqlite_path = os.path.join(BASE_DIR, "moneymanager.db")
+        PERSISTENCE_MODE = "local-sqlite" if os.name == "nt" else "ephemeral-sqlite"
     DATABASE_URL = f"sqlite:///{sqlite_path}"
+
+
+def get_persistence_mode() -> str:
+    return PERSISTENCE_MODE
 
 # ── Engine Configuration ─────────────────────────────────────────────────────
 engine_kwargs = {

@@ -5,7 +5,10 @@ import {
   TrendingUp, Menu, Bell, Sun, Moon, Monitor, Calendar, Languages,
   Target, PiggyBank, Receipt, BarChart3, Wallet, HandCoins
 } from 'lucide-react';
-import { authAPI, transactionsAPI, analyticsAPI, checkBackendHealth, updateCachedTransactions, updateCachedDashboard } from './api/client';
+import {
+  authAPI, transactionsAPI, analyticsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
+  checkBackendHealth, updateCachedTransactions, updateCachedDashboard, clearUserHttpCaches, readCachedResponse, getCurrentUserEmail
+} from './api/client';
 import DashboardCards from './components/DashboardCards';
 import ExpenseCharts from './components/ExpenseCharts';
 import TransactionModal from './components/TransactionModal';
@@ -16,6 +19,7 @@ import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
+import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync } from './services/vaultService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
 import { useI18n } from './i18n/I18nContext';
@@ -677,14 +681,26 @@ const ProfileModal = ({ isOpen, onClose, user, onUpdate }) => {
 };
 
 // --- Edit Transaction Modal ---
-const CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
+const DEFAULT_CAT_NAMES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
+
+const getMergedCategories = () => {
+  const cached = readCachedResponse({ url: '/api/categories' });
+  const vault = readVaultSync(getCurrentUserEmail());
+  const extra = [
+    ...((cached?.categories || []).map(c => c.name)),
+    ...((vault?.custom_categories || []).map(c => c.name)),
+  ];
+  return Array.from(new Set([...DEFAULT_CAT_NAMES, ...extra].filter(Boolean)));
+};
 
 const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }) => {
   const [form, setForm] = useState({ amount: '', type: 'expense', category: 'Food/Dining', date: '', note: '' });
+  const [categories, setCategories] = useState(DEFAULT_CAT_NAMES);
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
 
   useEffect(() => {
     if (transaction) {
+      setCategories(getMergedCategories());
       setForm({
         amount: transaction.amount,
         type: transaction.type,
@@ -733,7 +749,7 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label>
               <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
-                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                {categories.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>
@@ -870,7 +886,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
           </select>
           <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
             <option value="">All Categories</option>
-            {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+            {getMergedCategories().map(c => <option key={c} value={c}>{c}</option>)}
           </select>
           <select value={filterType} onChange={e => setFilterType(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
             <option value="">All Types</option>
@@ -1136,7 +1152,7 @@ export default function App() {
     }
   }, [user, dashScope, dashFilterActive, dashMonth, dashYear]);
 
-  const saveAuthoritativeLedger = useCallback((list) => {
+  const saveAuthoritativeLedger = useCallback((list, markAuthoritative = true) => {
     try {
       const cleanItems = (list || []).map(t => ({
         amount: Number(t.amount),
@@ -1144,11 +1160,12 @@ export default function App() {
         category: t.category,
         date: t.date,
         note: t.note || null,
+        wallet_id: t.wallet_id || null,
       }));
-      localStorage.setItem('mm_authoritative_ledger_v1', JSON.stringify({
-        active: true,
-        updatedAt: Date.now(),
-        items: cleanItems,
+      patchLocalVault(v => ({
+        ...v,
+        transactions: cleanItems,
+        transactions_authoritative: markAuthoritative ? true : Boolean(v.transactions_authoritative),
       }));
     } catch {
       // ignore storage quota errors
@@ -1172,103 +1189,166 @@ export default function App() {
     if (!user) return;
     setLoadingTransactions(true);
     try {
-      const res = await transactionsAPI.list({ limit: 500 });
+      const res = await transactionsAPI.list({ limit: 5000 });
       const serverList = Array.isArray(res.data) ? res.data : [];
 
-      if (markAuthoritative) {
-        saveAuthoritativeLedger(serverList);
-        setTransactions(serverList);
-        return;
+      if (markAuthoritative && !res._fromOfflineCache) {
+        saveAuthoritativeLedger(serverList, true);
+        scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
       }
-
-      // Check if user has an authoritative ledger (from Clear All / Import / edits)
-      // and the cloud container reset to default seed on redeploy
-      let savedLedger = null;
-      try {
-        savedLedger = JSON.parse(localStorage.getItem('mm_authoritative_ledger_v1') || 'null');
-      } catch {
-        savedLedger = null;
-      }
-
-      const isDefaultSeedCount = serverList.length === 68 || serverList.length === 15;
-      if (
-        savedLedger &&
-        savedLedger.active &&
-        Array.isArray(savedLedger.items) &&
-        serverList.length !== savedLedger.items.length &&
-        isDefaultSeedCount &&
-        !isEffectivelyOffline()
-      ) {
-        await transactionsAPI.deleteAll();
-        if (savedLedger.items.length > 0) {
-          await transactionsAPI.batchCreate(savedLedger.items);
-        }
-        const refreshed = await transactionsAPI.list({ limit: 500 });
-        setTransactions(Array.isArray(refreshed.data) ? refreshed.data : []);
-        fetchDashboard();
-        fetchRecommendations();
-        return;
-      }
-
       setTransactions(serverList);
     } catch (err) {
       console.error('Transactions fetch error:', err);
+      const fallback = readVaultSync(user.email)?.transactions;
+      if (Array.isArray(fallback) && fallback.length > 0) {
+        setTransactions(fallback);
+      }
     } finally {
       setLoadingTransactions(false);
     }
-  }, [user, saveAuthoritativeLedger, fetchDashboard, fetchRecommendations]);
+  }, [user, saveAuthoritativeLedger]);
 
+  // Keep dashboard reactive to period filter changes
   useEffect(() => {
     if (user) {
       fetchDashboard();
+    }
+  }, [user, fetchDashboard]);
+
+  // Keep transactions & AI recommendations synced and listen for background vault restores
+  useEffect(() => {
+    if (!user) return;
+    fetchTransactions();
+    fetchRecommendations();
+    const onSynced = () => {
+      fetchDashboard();
       fetchTransactions();
       fetchRecommendations();
-    }
+    };
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
   }, [user, fetchDashboard, fetchTransactions, fetchRecommendations]);
 
-  // ── Online / offline status + auto-sync queue ─────────────────────────────
+  // ── Online / offline status + auto-sync queue + cloud vault reconciliation ──
   const [syncStatus, setSyncStatus] = useState(null); // null | 'syncing' | 'synced'
 
   const syncPendingQueue = useCallback(async () => {
     const queue = getQueue();
-    if (!queue.length) return;
+    if (!queue.length) return true;
     setSyncStatus('syncing');
     let anyFailed = false;
     for (const entry of queue) {
       try {
-        if (entry.op === 'DELETE') {
-          if (!String(entry.payload.id).startsWith('local_')) {
-            await transactionsAPI.delete(entry.payload.id);
+        const entity = entry.entity || 'transaction';
+        if (entity === 'transaction') {
+          if (entry.op === 'DELETE') {
+            if (!String(entry.payload.id).startsWith('local_')) {
+              await transactionsAPI.delete(entry.payload.id);
+            }
+          } else if (entry.op === 'UPDATE') {
+            if (!String(entry.payload.id).startsWith('local_')) {
+              await transactionsAPI.update(entry.payload.id, entry.payload.data);
+            }
+          } else if (entry.op === 'CREATE') {
+            await transactionsAPI.create(entry.payload);
           }
-        } else if (entry.op === 'UPDATE') {
-          if (!String(entry.payload.id).startsWith('local_')) {
-            await transactionsAPI.update(entry.payload.id, entry.payload.data);
+        } else if (entity === 'bill') {
+          if (entry.op === 'CREATE') await billsAPI.create(entry.payload);
+          else if (entry.op === 'TOGGLE_PAID' && !String(entry.payload.id).startsWith('local_')) await billsAPI.togglePaid(entry.payload.id);
+          else if (entry.op === 'DELETE' && !String(entry.payload.id).startsWith('local_')) await billsAPI.delete(entry.payload.id);
+          else if (entry.op === 'UPDATE' && !String(entry.payload.id).startsWith('local_')) await billsAPI.update(entry.payload.id, entry.payload.data);
+        } else if (entity === 'loan') {
+          if (entry.op === 'CREATE') await loansAPI.create(entry.payload);
+          else if (entry.op === 'SETTLE' && !String(entry.payload.id).startsWith('local_')) await loansAPI.settle(entry.payload.id);
+          else if (entry.op === 'DELETE' && !String(entry.payload.id).startsWith('local_')) await loansAPI.delete(entry.payload.id);
+          else if (entry.op === 'UPDATE' && !String(entry.payload.id).startsWith('local_')) await loansAPI.update(entry.payload.id, entry.payload.data);
+        } else if (entity === 'wallet') {
+          if (entry.op === 'CREATE') await walletsAPI.create(entry.payload);
+          else if (entry.op === 'UPDATE' && !String(entry.payload.id).startsWith('local_')) await walletsAPI.update(entry.payload.id, entry.payload.data);
+          else if (entry.op === 'DELETE' && !String(entry.payload.id).startsWith('local_')) await walletsAPI.delete(entry.payload.id);
+        } else if (entity === 'wallet_transfer') {
+          if (entry.op === 'CREATE') await walletsAPI.transfer(entry.payload);
+        } else if (entity === 'goal') {
+          if (entry.op === 'CREATE') await goalsAPI.create(entry.payload);
+          else if (entry.op === 'UPDATE' && !String(entry.payload.id).startsWith('local_')) await goalsAPI.update(entry.payload.id, entry.payload.data);
+          else if (entry.op === 'DEPOSIT' && !String(entry.payload.id).startsWith('local_')) await goalsAPI.deposit(entry.payload.id, { amount: entry.payload.amount });
+          else if (entry.op === 'DELETE' && !String(entry.payload.id).startsWith('local_')) await goalsAPI.delete(entry.payload.id);
+        } else if (entity === 'budget') {
+          if (entry.op === 'UPSERT') await budgetsAPI.set(entry.payload);
+          else if (entry.op === 'ROLLOVER') await budgetsAPI.rollover(entry.payload.month, entry.payload.year);
+        } else if (entity === 'category') {
+          if (entry.op === 'CREATE') await categoriesAPI.create(entry.payload);
+          else if (entry.op === 'DELETE' && !String(entry.payload.id).startsWith('local_')) await categoriesAPI.delete(entry.payload.id);
+        } else if (entity === 'profile') {
+          if (entry.op === 'UPDATE') {
+            const uRes = await authAPI.updateMe(entry.payload);
+            if (uRes?.data) {
+              setUser(uRes.data);
+              localStorage.setItem('user', JSON.stringify(uRes.data));
+            }
           }
-        } else if (entry.op === 'CREATE') {
-          await transactionsAPI.create(entry.payload);
         }
         removeFromQueue(entry.localId);
-      } catch {
-        anyFailed = true;
+      } catch (err) {
+        const st = err?.response?.status;
+        if (st === 404 || st === 400 || st === 422) {
+          // Drop permanently invalid/already-deleted replay item so queue never blocks forever
+          removeFromQueue(entry.localId);
+        } else {
+          anyFailed = true;
+        }
       }
     }
     if (!anyFailed) {
       setSyncStatus('synced');
+      scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
+      window.dispatchEvent(new CustomEvent('mm-data-synced', { detail: { fromQueue: true } }));
       fetchDashboard();
       fetchTransactions();
       fetchRecommendations();
       setTimeout(() => setSyncStatus(null), 3000);
+      return true;
     } else {
       setSyncStatus(null);
+      return false;
     }
   }, [fetchDashboard, fetchTransactions, fetchRecommendations]);
 
+  // Run full queue flush + ephemeral cloud container recovery once per login/mount & on reconnect
   useEffect(() => {
-    const handleConnectivity = () => {
+    if (!user) return;
+    let cancelled = false;
+    const runBootSync = async () => {
+      await syncPendingQueue();
+      const rec = await reconcileWithServerVault(user);
+      if (cancelled) return;
+      if (rec?.status === 'restored') {
+        const c = rec.restoredCounts || {};
+        const restoredTotal =
+          (c.bills || 0) + (c.loans || 0) + (c.wallets || 0) + (c.wallet_transfers || 0) +
+          (c.goals || 0) + (c.category_budgets || 0) + (c.custom_categories || 0) + (c.transactions || 0);
+        if (rec.vault?.user_profile && rec.vault.user_profile.email) {
+          const mergedUser = { ...user, ...rec.vault.user_profile };
+          setUser(mergedUser);
+          localStorage.setItem('user', JSON.stringify(mergedUser));
+        }
+        if (restoredTotal > 0) {
+          setNotification({ message: 'Cloud update detected — restored all your Bills, Loans, Wallets & data!', type: 'success' });
+          setTimeout(() => setNotification(null), 4000);
+        }
+      }
+    };
+    runBootSync();
+    return () => { cancelled = true; };
+  }, [user?.email]);
+
+  useEffect(() => {
+    const handleConnectivity = async () => {
       const onlineNow = !isEffectivelyOffline();
       setIsOnline(onlineNow);
-      if (onlineNow) {
-        syncPendingQueue();
+      if (onlineNow && user) {
+        await syncPendingQueue();
+        await reconcileWithServerVault(user);
       }
     };
     const handleFocus = () => {
@@ -1286,7 +1366,7 @@ export default function App() {
       window.removeEventListener('mm-connectivity-change', handleConnectivity);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [syncPendingQueue]);
+  }, [syncPendingQueue, user]);
 
   const handleLogin = (userData) => {
     setUser(userData);
@@ -1340,8 +1420,9 @@ export default function App() {
     try {
       await transactionsAPI.deleteAll();
       setTransactions([]);
-      saveAuthoritativeLedger([]);
-      localStorage.removeItem('mm_transactions_cache');
+      saveAuthoritativeLedger([], true);
+      clearUserHttpCaches();
+      scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
       fetchDashboard();
       fetchRecommendations();
       showNotification('All transactions cleared!');
@@ -1845,12 +1926,13 @@ export default function App() {
                 onUpdate={(updated) => { setUser(updated); fetchDashboard(); fetchRecommendations(); }}
                 onForceSync={async () => {
                   await syncPendingQueue();
+                  await reconcileWithServerVault(user);
                   await Promise.all([fetchDashboard(), fetchTransactions(true), fetchRecommendations()]);
                 }}
                 onDataReset={() => {
                   setTransactions([]);
-                  saveAuthoritativeLedger([]);
-                  localStorage.removeItem('mm_transactions_cache');
+                  markVaultReset();
+                  clearUserHttpCaches();
                   fetchDashboard();
                   fetchTransactions();
                   fetchRecommendations();
@@ -1873,7 +1955,12 @@ export default function App() {
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}
         user={user}
-        onUpdate={(updated) => { setUser(updated); showNotification('Profile updated!'); }}
+        onUpdate={(updated) => {
+          setUser(updated);
+          patchLocalVault((v) => ({ ...v, user_profile: { ...(v.user_profile || {}), ...updated } }));
+          scheduleVaultSnapshot();
+          showNotification('Profile updated!');
+        }}
       />
 
       {/* PWA — offline status bar (sticks to top of viewport) */}

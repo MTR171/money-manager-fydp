@@ -41,7 +41,10 @@ def list_bills(current_user: User = Depends(get_current_user), db: Session = Dep
 
 @router.post('/', response_model=BillOut, status_code=201)
 def create_bill(bill_in: BillCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    bill = Bill(user_id=current_user.id, **bill_in.model_dump())
+    data = bill_in.model_dump()
+    if data.get("due_date") is not None:
+        data["due_date"] = data["due_date"].replace(tzinfo=None)
+    bill = Bill(user_id=current_user.id, **data)
     db.add(bill)
     if bill.is_paid:
         _record_bill_payment_transaction(db, current_user.id, bill)
@@ -92,6 +95,8 @@ def patch_bill(bill_id: int, bill_in: BillUpdate, current_user: User = Depends(g
     
     was_paid = bill.is_paid
     update_data = bill_in.model_dump(exclude_unset=True)
+    if update_data.get("due_date") is not None:
+        update_data["due_date"] = update_data["due_date"].replace(tzinfo=None)
     for key, value in update_data.items():
         setattr(bill, key, value)
     

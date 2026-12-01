@@ -162,3 +162,10 @@ class LoanEntry(Base):
     settled_date = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     user = relationship('User', back_populates='loans')
+
+
+class SystemMeta(Base):
+    __tablename__ = 'system_meta'
+    key = Column(String, primary_key=True, index=True)
+    value = Column(String, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

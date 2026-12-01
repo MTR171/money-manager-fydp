@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
-import { walletsAPI } from '../api/client';
+import { walletsAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { Wallet, Plus, ArrowRightLeft, Trash2, Edit3, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
 const WALLET_TYPES = [
   { value: 'cash',   label: 'Cash',    icon: '💵', color: '#f59e0b' },
@@ -30,6 +32,17 @@ export default function WalletsView({ currency = 'BDT' }) {
   const [transferForm, setTransferForm] = useState({ from_wallet_id: '', to_wallet_id: '', amount: '', note: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [banner, setBanner] = useState('');
+
+  const syncLocalWallets = (nextWallets, nextTransfers = transfers) => {
+    const total = nextWallets.reduce((s, w) => s + Number(w.balance || 0), 0);
+    setWallets(nextWallets);
+    setTotalBalance(total);
+    setTransfers(nextTransfers);
+    writeCachedResponse({ url: '/api/wallets' }, { wallets: nextWallets, total_balance: total });
+    writeCachedResponse({ url: '/api/wallets/transfers' }, { transfers: nextTransfers });
+    patchLocalVault((v) => ({ ...v, wallets: nextWallets, wallet_transfers: nextTransfers }));
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -38,29 +51,73 @@ export default function WalletsView({ currency = 'BDT' }) {
         walletsAPI.list(),
         walletsAPI.getTransfers(),
       ]);
-      setWallets(walletRes.data.wallets || []);
-      setTotalBalance(walletRes.data.total_balance || 0);
-      setTransfers(transferRes.data.transfers || []);
+      const wList = walletRes.data?.wallets || [];
+      const tList = transferRes.data?.transfers || [];
+      setWallets(wList);
+      setTotalBalance(walletRes.data?.total_balance ?? wList.reduce((s, w) => s + Number(w.balance || 0), 0));
+      setTransfers(tList);
+      if (!walletRes._fromOfflineCache) {
+        patchLocalVault((v) => ({ ...v, wallets: wList, wallet_transfers: tList }));
+      }
     } catch (e) {
       console.error(e);
+      const v = readVaultSync(getCurrentUserEmail());
+      const wCached = readCachedResponse({ url: '/api/wallets' });
+      const fallbackWallets = wCached?.wallets || v?.wallets;
+      if (Array.isArray(fallbackWallets)) {
+        setWallets(fallbackWallets);
+        setTotalBalance(fallbackWallets.reduce((s, w) => s + Number(w.balance || 0), 0));
+      }
+      const tCached = readCachedResponse({ url: '/api/wallets/transfers' });
+      const fallbackTransfers = tCached?.transfers || v?.wallet_transfers;
+      if (Array.isArray(fallbackTransfers)) setTransfers(fallbackTransfers);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    const onSynced = () => loadData();
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
+  }, [loadData]);
 
   const handleTypeChange = (type) => {
-    const t = WALLET_TYPES.find(t => t.value === type);
-    setForm(f => ({ ...f, type, color: t?.color || '#10b981', icon: t?.icon || '💵' }));
+    const wt = WALLET_TYPES.find(item => item.value === type);
+    setForm(f => ({ ...f, type, color: wt?.color || '#10b981', icon: wt?.icon || '💵' }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setError('');
+    const payload = { name: form.name, type: form.type, balance: parseFloat(form.balance) || 0, color: form.color, icon: form.icon };
+
+    const saveOffline = () => {
+      if (editingWallet) {
+        if (!String(editingWallet.id).startsWith('local_')) {
+          enqueue({ entity: 'wallet', op: 'UPDATE', payload: { id: editingWallet.id, data: payload } });
+        }
+        syncLocalWallets(wallets.map(w => (w.id === editingWallet.id ? { ...w, ...payload } : w)));
+      } else {
+        const entry = enqueue({ entity: 'wallet', op: 'CREATE', payload });
+        syncLocalWallets([...wallets, { id: entry.localId, ...payload, _offlinePending: true }]);
+      }
+      setShowAddModal(false);
+      setEditingWallet(null);
+      setForm({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' });
+      setBanner('Saved locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3500);
+    };
+
+    if (isHardOffline() || (editingWallet && String(editingWallet.id).startsWith('local_'))) {
+      saveOffline();
+      setSubmitting(false);
+      return;
+    }
+
     try {
-      const payload = { name: form.name, type: form.type, balance: parseFloat(form.balance) || 0, color: form.color, icon: form.icon };
       if (editingWallet) {
         await walletsAPI.update(editingWallet.id, payload);
       } else {
@@ -69,9 +126,14 @@ export default function WalletsView({ currency = 'BDT' }) {
       setShowAddModal(false);
       setEditingWallet(null);
       setForm({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' });
-      loadData();
+      await loadData();
+      scheduleVaultSnapshot();
     } catch (e) {
-      setError(e.response?.data?.detail || 'Error saving wallet');
+      if (!e || !e.response || e.isOfflineError) {
+        saveOffline();
+      } else {
+        setError(e.response?.data?.detail || 'Error saving wallet');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -79,26 +141,87 @@ export default function WalletsView({ currency = 'BDT' }) {
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this wallet?')) return;
-    await walletsAPI.delete(id);
-    loadData();
+    const deleteOffline = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'wallet', op: 'DELETE', payload: { id } });
+      }
+      syncLocalWallets(wallets.filter(w => w.id !== id));
+      setBanner('Wallet removed locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3000);
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      deleteOffline();
+      return;
+    }
+    try {
+      await walletsAPI.delete(id);
+      await loadData();
+      scheduleVaultSnapshot();
+    } catch (e) {
+      if (!e || !e.response || e.isOfflineError) {
+        deleteOffline();
+      } else {
+        setBanner(e.response?.data?.detail || 'Failed to delete wallet');
+        setTimeout(() => setBanner(''), 3500);
+      }
+    }
   };
 
   const handleTransfer = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setError('');
-    try {
-      await walletsAPI.transfer({
-        from_wallet_id: parseInt(transferForm.from_wallet_id),
-        to_wallet_id: parseInt(transferForm.to_wallet_id),
-        amount: parseFloat(transferForm.amount),
-        note: transferForm.note || null,
+    const amt = parseFloat(transferForm.amount);
+    const payload = {
+      from_wallet_id: parseInt(transferForm.from_wallet_id, 10),
+      to_wallet_id: parseInt(transferForm.to_wallet_id, 10),
+      amount: amt,
+      note: transferForm.note || null,
+    };
+
+    const transferOffline = () => {
+      enqueue({ entity: 'wallet_transfer', op: 'CREATE', payload });
+      const fromW = wallets.find(w => Number(w.id) === payload.from_wallet_id);
+      const toW = wallets.find(w => Number(w.id) === payload.to_wallet_id);
+      const nextW = wallets.map(w => {
+        if (Number(w.id) === payload.from_wallet_id) return { ...w, balance: Math.round((w.balance - amt) * 100) / 100 };
+        if (Number(w.id) === payload.to_wallet_id) return { ...w, balance: Math.round((w.balance + amt) * 100) / 100 };
+        return w;
       });
+      const nextTr = [{
+        id: `local_tr_${Date.now()}`,
+        from_wallet: fromW?.name || '?',
+        to_wallet: toW?.name || '?',
+        amount: amt,
+        date: new Date().toISOString(),
+        note: payload.note,
+      }, ...transfers];
+      syncLocalWallets(nextW, nextTr);
       setShowTransferModal(false);
       setTransferForm({ from_wallet_id: '', to_wallet_id: '', amount: '', note: '' });
-      loadData();
+      setBanner('Transfer saved locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3500);
+    };
+
+    if (isHardOffline()) {
+      transferOffline();
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      await walletsAPI.transfer(payload);
+      setShowTransferModal(false);
+      setTransferForm({ from_wallet_id: '', to_wallet_id: '', amount: '', note: '' });
+      await loadData();
+      scheduleVaultSnapshot();
     } catch (e) {
-      setError(e.response?.data?.detail || 'Transfer failed');
+      if (!e || !e.response || e.isOfflineError) {
+        transferOffline();
+      } else {
+        setError(e.response?.data?.detail || 'Transfer failed');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -140,6 +263,12 @@ export default function WalletsView({ currency = 'BDT' }) {
           </button>
         </div>
       </div>
+
+      {banner && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+          {banner}
+        </div>
+      )}
 
       {/* Wallet Cards */}
       {wallets.length === 0 ? (

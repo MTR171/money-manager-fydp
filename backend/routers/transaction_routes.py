@@ -13,9 +13,9 @@ router = APIRouter(prefix='/api/transactions', tags=['Transactions'])
 
 
 def _parse_date(date_str: str) -> datetime:
-    """Parse ISO date string safely."""
+    """Parse ISO date string safely as naive UTC datetime (SQLite + PostgreSQL safe)."""
     try:
-        return datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+        return datetime.fromisoformat(date_str.replace("Z", "+00:00")).replace(tzinfo=None)
     except ValueError:
         return datetime.strptime(date_str[:10], "%Y-%m-%d")
 
@@ -159,7 +159,7 @@ def create_transaction(
         amount=trans_in.amount,
         type=trans_in.type,
         category=trans_in.category,
-        date=trans_in.date,
+        date=trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow(),
         note=note_val
     )
     db.add(new_trans)
@@ -185,7 +185,7 @@ def create_transactions_batch(
             amount=trans_in.amount,
             type=trans_in.type,
             category=trans_in.category,
-            date=trans_in.date,
+            date=trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow(),
             note=note_val
         )
         db.add(new_trans)
@@ -264,7 +264,7 @@ def update_transaction(
     if trans_in.category is not None:
         trans.category = trans_in.category
     if trans_in.date is not None:
-        trans.date = trans_in.date
+        trans.date = trans_in.date.replace(tzinfo=None)
     if trans_in.note is not None:
         trans.note = trans_in.note
     elif trans_in.description is not None:

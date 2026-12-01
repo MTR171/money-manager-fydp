@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, Calendar, Target, Pencil, X } from 'lucide-react';
-import apiClient from '../api/client';
+import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
 const fmt = (amount, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
@@ -11,6 +13,7 @@ const fmt = (amount, currency = 'BDT') => {
 export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
   const [goals, setGoals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [statusMsg, setStatusMsg] = useState('');
 
   // Modal visibility
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -23,33 +26,75 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
   const [depositAmount, setDepositAmount] = useState('');
   const [editForm, setEditForm] = useState({ title: '', target_amount: '', deadline: '', icon: '' });
 
-  const fetchGoals = async () => {
+  const notify = (msg) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(''), 3500);
+  };
+
+  const syncLocalGoals = (nextList) => {
+    setGoals(nextList);
+    writeCachedResponse({ url: '/api/goals/' }, nextList);
+    patchLocalVault((v) => ({ ...v, goals: nextList }));
+  };
+
+  const fetchGoals = useCallback(async () => {
     try {
       setLoading(true);
       const res = await apiClient.get('/api/goals/');
-      setGoals(res.data);
+      const list = Array.isArray(res.data) ? res.data : [];
+      setGoals(list);
+      if (!res._fromOfflineCache) {
+        patchLocalVault((v) => ({ ...v, goals: list }));
+      }
     } catch (err) {
       console.error(err);
+      const fallback = readCachedResponse({ url: '/api/goals/' }) || readVaultSync(getCurrentUserEmail())?.goals;
+      if (Array.isArray(fallback)) setGoals(fallback);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { fetchGoals(); }, []);
+  useEffect(() => {
+    fetchGoals();
+    const onSynced = () => fetchGoals();
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
+  }, [fetchGoals]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    try {
-      await apiClient.post('/api/goals/', {
-        ...createForm,
-        target_amount: Number(createForm.target_amount),
-        current_amount: Number(createForm.current_amount) || 0,
-        deadline: createForm.deadline || null,
-      });
+    const payload = {
+      ...createForm,
+      target_amount: Number(createForm.target_amount),
+      current_amount: Number(createForm.current_amount) || 0,
+      deadline: createForm.deadline ? `${createForm.deadline.slice(0, 10)}T12:00:00` : null,
+    };
+    const saveOffline = () => {
+      const entry = enqueue({ entity: 'goal', op: 'CREATE', payload });
+      syncLocalGoals([{ id: entry.localId, ...payload, _offlinePending: true }, ...goals]);
       setIsCreateOpen(false);
       setCreateForm({ title: '', target_amount: '', current_amount: '0', deadline: '', icon: '🎯' });
-      fetchGoals();
-    } catch (err) { console.error(err); }
+      notify('Goal saved locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline()) {
+      saveOffline();
+      return;
+    }
+    try {
+      await apiClient.post('/api/goals/', payload);
+      setIsCreateOpen(false);
+      setCreateForm({ title: '', target_amount: '', current_amount: '0', deadline: '', icon: '🎯' });
+      await fetchGoals();
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        saveOffline();
+      } else {
+        notify(err.response?.data?.detail || 'Failed to create goal.');
+      }
+    }
   };
 
   const openEdit = (goal) => {
@@ -66,39 +111,105 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
   const handleEdit = async (e) => {
     e.preventDefault();
     if (!selectedGoal) return;
-    try {
-      const payload = {
-        title: editForm.title,
-        target_amount: Number(editForm.target_amount),
-        icon: editForm.icon,
-        deadline: editForm.deadline ? new Date(editForm.deadline).toISOString() : null,
-      };
-      const res = await apiClient.put(`/api/goals/${selectedGoal.id}`, payload);
-      setGoals(prev => prev.map(g => g.id === selectedGoal.id ? res.data : g));
+    const payload = {
+      title: editForm.title,
+      target_amount: Number(editForm.target_amount),
+      icon: editForm.icon,
+      deadline: editForm.deadline ? new Date(editForm.deadline).toISOString() : null,
+    };
+    const editOffline = () => {
+      if (!String(selectedGoal.id).startsWith('local_')) {
+        enqueue({ entity: 'goal', op: 'UPDATE', payload: { id: selectedGoal.id, data: payload } });
+      }
+      syncLocalGoals(goals.map(g => (g.id === selectedGoal.id ? { ...g, ...payload } : g)));
       setIsEditOpen(false);
       setSelectedGoal(null);
-    } catch (err) { console.error(err); }
+      notify('Goal updated locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline() || String(selectedGoal.id).startsWith('local_')) {
+      editOffline();
+      return;
+    }
+    try {
+      const res = await apiClient.put(`/api/goals/${selectedGoal.id}`, payload);
+      syncLocalGoals(goals.map(g => (g.id === selectedGoal.id ? res.data : g)));
+      setIsEditOpen(false);
+      setSelectedGoal(null);
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        editOffline();
+      } else {
+        notify(err.response?.data?.detail || 'Failed to update goal.');
+      }
+    }
   };
 
   const handleDeposit = async (e) => {
     e.preventDefault();
     if (!selectedGoal) return;
+    const amt = Number(depositAmount);
+    const depositOffline = () => {
+      if (!String(selectedGoal.id).startsWith('local_')) {
+        enqueue({ entity: 'goal', op: 'DEPOSIT', payload: { id: selectedGoal.id, amount: amt } });
+      }
+      syncLocalGoals(goals.map(g => (
+        g.id === selectedGoal.id
+          ? { ...g, current_amount: Math.min((g.current_amount || 0) + amt, g.target_amount) }
+          : g
+      )));
+      setIsDepositOpen(false);
+      setDepositAmount('');
+      notify('Deposit queued offline — will sync automatically.');
+    };
+
+    if (isHardOffline() || String(selectedGoal.id).startsWith('local_')) {
+      depositOffline();
+      return;
+    }
     try {
-      await apiClient.patch(`/api/goals/${selectedGoal.id}/deposit`, { amount: Number(depositAmount) });
+      await apiClient.patch(`/api/goals/${selectedGoal.id}/deposit`, { amount: amt });
       setIsDepositOpen(false);
       setDepositAmount('');
       await fetchGoals();
+      scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
       onGoalDeposit?.();
       onSync?.();
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        depositOffline();
+      } else {
+        notify(err.response?.data?.detail || 'Failed to deposit to goal.');
+      }
+    }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this goal?')) return;
+    const deleteOffline = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'goal', op: 'DELETE', payload: { id } });
+      }
+      syncLocalGoals(goals.filter(g => g.id !== id));
+      notify('Goal deleted locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      deleteOffline();
+      return;
+    }
     try {
       await apiClient.delete(`/api/goals/${id}`);
-      fetchGoals();
-    } catch (err) { console.error(err); }
+      await fetchGoals();
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        deleteOffline();
+      } else {
+        notify(err.response?.data?.detail || 'Failed to delete goal.');
+      }
+    }
   };
 
   const calculateProgress = (current, target) => {
@@ -136,6 +247,12 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
           <Plus size={16} /> New Goal
         </button>
       </div>
+
+      {statusMsg && (
+        <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+          {statusMsg}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { AlertTriangle, X, Edit2, Plus, Info, CheckCircle, RotateCw, Trash2, Tag } from 'lucide-react';
-import apiClient, { budgetsAPI, categoriesAPI } from '../api/client';
+import apiClient, { budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
 const fmt = (amount, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
@@ -26,7 +28,7 @@ const MONTHS = [
   { val: 10, label: 'October' }, { val: 11, label: 'November' },{ val: 12, label: 'December' },
 ];
 
-const YEARS = [2024, 2025, 2026, 2027];
+const YEARS = Array.from({ length: Math.max(5, new Date().getFullYear() - 2024 + 3) }, (_, i) => 2024 + i);
 
 const ProgressBar = ({ pct }) => {
   const color = pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
@@ -86,12 +88,19 @@ const MyBudgetsTab = ({ currency }) => {
   const fetchStatus = useCallback(async () => {
     try {
       setLoading(true);
+      const cachedCats = readCachedResponse({ url: '/api/categories' });
+      const vault = readVaultSync(getCurrentUserEmail());
+      const vaultCustom = Array.isArray(vault?.custom_categories)
+        ? vault.custom_categories.map(c => ({ ...c, is_custom: true }))
+        : [];
+      const fallbackCatPayload = cachedCats || { categories: [...DEFAULT_CATEGORIES, ...vaultCustom] };
+
       const [statusRes, catRes] = await Promise.all([
         budgetsAPI.status(month, year),
-        categoriesAPI.list().catch(() => ({ data: { categories: DEFAULT_CATEGORIES } })),
+        categoriesAPI.list().catch(() => ({ data: fallbackCatPayload })),
       ]);
 
-      const fetchedCats = catRes.data?.categories || DEFAULT_CATEGORIES;
+      const fetchedCats = catRes.data?.categories || fallbackCatPayload.categories || DEFAULT_CATEGORIES;
       setCategoryList(fetchedCats);
 
       const data = Array.isArray(statusRes.data) ? statusRes.data : [];
@@ -114,14 +123,46 @@ const MyBudgetsTab = ({ currency }) => {
       });
       setBudgets(budgetMap);
       setAlerts(newAlerts);
+      if (catRes.data?.custom_categories && !catRes._fromOfflineCache) {
+        patchLocalVault((v) => ({ ...v, custom_categories: catRes.data.custom_categories }));
+      }
     } catch (err) {
       console.error('[BudgetsView] fetchStatus error:', err);
+      const vault = readVaultSync(getCurrentUserEmail());
+      if (vault) {
+        if (Array.isArray(vault.custom_categories)) {
+          setCategoryList([...DEFAULT_CATEGORIES, ...vault.custom_categories.map(c => ({ ...c, is_custom: true }))]);
+        }
+        if (Array.isArray(vault.category_budgets)) {
+          const budgetMap = {};
+          vault.category_budgets
+            .filter(cb => Number(cb.month) === month && Number(cb.year) === year)
+            .forEach(cb => {
+              const eff = Number(cb.monthly_limit || 0) + (cb.rollover_enabled ? Number(cb.rollover_amount || 0) : 0);
+              budgetMap[cb.category] = {
+                limit: Number(cb.monthly_limit || 0),
+                rolloverEnabled: Boolean(cb.rollover_enabled),
+                rolloverAmount: Number(cb.rollover_amount || 0),
+                effectiveLimit: eff,
+                spent: 0,
+                status: 'safe',
+                pct: 0,
+              };
+            });
+          setBudgets(budgetMap);
+        }
+      }
     } finally {
       setLoading(false);
     }
   }, [month, year]);
 
-  useEffect(() => { fetchStatus(); }, [fetchStatus]);
+  useEffect(() => {
+    fetchStatus();
+    const onSynced = () => fetchStatus();
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
+  }, [fetchStatus]);
 
   const openModal = (catName, currentData = {}) => {
     setSelectedCat(catName);
@@ -136,31 +177,79 @@ const MyBudgetsTab = ({ currency }) => {
     const val = Number(limitInput);
     if (!val || val <= 0) { setModalError('Please enter a valid amount greater than 0.'); return; }
     setSaving(true);
-    try {
-      await budgetsAPI.set({
-        category: selectedCat,
-        monthly_limit: val,
-        month,
-        year,
-        rollover_enabled: rolloverEnabled,
+    const payload = {
+      category: selectedCat,
+      monthly_limit: val,
+      month,
+      year,
+      rollover_enabled: rolloverEnabled,
+    };
+    const saveOffline = () => {
+      enqueue({ entity: 'budget', op: 'UPSERT', payload });
+      setBudgets(prev => ({
+        ...prev,
+        [selectedCat]: {
+          ...(prev[selectedCat] || { spent: 0, rolloverAmount: 0 }),
+          limit: val,
+          effectiveLimit: val,
+          rolloverEnabled,
+        },
+      }));
+      patchLocalVault((v) => {
+        const list = Array.isArray(v.category_budgets) ? [...v.category_budgets] : [];
+        const idx = list.findIndex(cb => cb.category === selectedCat && Number(cb.month) === month && Number(cb.year) === year);
+        const item = { category: selectedCat, monthly_limit: val, month, year, rollover_enabled: rolloverEnabled, rollover_amount: 0 };
+        if (idx >= 0) list[idx] = { ...list[idx], ...item };
+        else list.push(item);
+        return { ...v, category_budgets: list };
       });
       setIsModalOpen(false);
-      fetchStatus();
+      setRolloverBanner('Budget saved locally — queued for cloud sync.');
+      setTimeout(() => setRolloverBanner(''), 3500);
+    };
+
+    if (isHardOffline()) {
+      saveOffline();
+      setSaving(false);
+      return;
+    }
+
+    try {
+      await budgetsAPI.set(payload);
+      setIsModalOpen(false);
+      await fetchStatus();
+      scheduleVaultSnapshot();
     } catch (err) {
-      setModalError(err.response?.data?.detail || 'Failed to save budget. Please try again.');
+      if (!err || !err.response || err.isOfflineError) {
+        saveOffline();
+      } else {
+        setModalError(err.response?.data?.detail || 'Failed to save budget. Please try again.');
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const handleRolloverFromLastMonth = async () => {
+    if (isHardOffline()) {
+      enqueue({ entity: 'budget', op: 'ROLLOVER', payload: { month, year } });
+      setRolloverBanner('Rollover queued locally — will run when back online.');
+      setTimeout(() => setRolloverBanner(''), 3500);
+      return;
+    }
     try {
       const res = await budgetsAPI.rollover(month, year);
       setRolloverBanner(res.data?.message || 'Rollover completed!');
       setTimeout(() => setRolloverBanner(''), 4000);
-      fetchStatus();
-    } catch {
-      setRolloverBanner('Failed to run rollover.');
+      await fetchStatus();
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        enqueue({ entity: 'budget', op: 'ROLLOVER', payload: { month, year } });
+        setRolloverBanner('Rollover queued locally — will sync when online.');
+      } else {
+        setRolloverBanner('Failed to run rollover.');
+      }
     }
   };
 
@@ -169,18 +258,46 @@ const MyBudgetsTab = ({ currency }) => {
     if (!newCatForm.name.trim()) return;
     setCatSaving(true);
     setCatError('');
-    try {
-      await categoriesAPI.create({
-        name: newCatForm.name.trim(),
-        icon: newCatForm.icon || '📌',
-        color: newCatForm.color || '#10b981',
-        type: 'expense',
+    const payload = {
+      name: newCatForm.name.trim(),
+      icon: newCatForm.icon || '📌',
+      color: newCatForm.color || '#10b981',
+      type: 'expense',
+    };
+    const createOffline = () => {
+      const entry = enqueue({ entity: 'category', op: 'CREATE', payload });
+      const item = { id: entry.localId, ...payload, is_custom: true };
+      const nextCats = [...categoryList, item];
+      setCategoryList(nextCats);
+      writeCachedResponse({ url: '/api/categories' }, {
+        categories: nextCats,
+        custom_categories: nextCats.filter(c => c.is_custom),
       });
+      patchLocalVault((v) => ({ ...v, custom_categories: [...(v.custom_categories || []), payload] }));
       setCatModalOpen(false);
       setNewCatForm({ name: '', icon: '📌', color: '#10b981' });
-      fetchStatus();
+      setRolloverBanner('Category saved locally — queued for cloud sync.');
+      setTimeout(() => setRolloverBanner(''), 3500);
+    };
+
+    if (isHardOffline()) {
+      createOffline();
+      setCatSaving(false);
+      return;
+    }
+
+    try {
+      await categoriesAPI.create(payload);
+      setCatModalOpen(false);
+      setNewCatForm({ name: '', icon: '📌', color: '#10b981' });
+      await fetchStatus();
+      scheduleVaultSnapshot();
     } catch (err) {
-      setCatError(err.response?.data?.detail || 'Could not add category');
+      if (!err || !err.response || err.isOfflineError) {
+        createOffline();
+      } else {
+        setCatError(err.response?.data?.detail || 'Could not add category');
+      }
     } finally {
       setCatSaving(false);
     }
@@ -188,8 +305,38 @@ const MyBudgetsTab = ({ currency }) => {
 
   const handleDeleteCustomCategory = async (catId) => {
     if (!window.confirm('Delete this custom category?')) return;
-    await categoriesAPI.delete(catId);
-    fetchStatus();
+    const deleteOffline = () => {
+      if (!String(catId).startsWith('local_')) {
+        enqueue({ entity: 'category', op: 'DELETE', payload: { id: catId } });
+      }
+      const nextCats = categoryList.filter(c => c.id !== catId);
+      setCategoryList(nextCats);
+      writeCachedResponse({ url: '/api/categories' }, {
+        categories: nextCats,
+        custom_categories: nextCats.filter(c => c.is_custom),
+      });
+      patchLocalVault((v) => ({
+        ...v,
+        custom_categories: (v.custom_categories || []).filter(c => c.id !== catId),
+      }));
+    };
+
+    if (isHardOffline() || String(catId).startsWith('local_')) {
+      deleteOffline();
+      return;
+    }
+    try {
+      await categoriesAPI.delete(catId);
+      await fetchStatus();
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        deleteOffline();
+      } else {
+        setRolloverBanner(err.response?.data?.detail || 'Failed to delete category');
+        setTimeout(() => setRolloverBanner(''), 3500);
+      }
+    }
   };
 
   const totalLimit = Object.values(budgets).reduce((s, b) => s + (b.effectiveLimit || b.limit || 0), 0);

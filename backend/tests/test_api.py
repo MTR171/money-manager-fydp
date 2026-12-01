@@ -298,3 +298,138 @@ def test_sms_webhook_autosync_and_wallet_matching(client):
     assert b_data["transactions"][0]["type"] == "income"
     assert b_data["transactions"][0]["wallet_name"] == "bKash"
     assert b_data["matched_wallets"][0]["new_balance"] == 1250.0
+
+
+
+def test_full_account_vault_export_and_container_reset_restore(client):
+    headers = _auth_headers(client, email="vault_recovery@example.com")
+
+    # 1. Populate all entities: profile, custom category, wallets, transfer, loan, bill, goal, budget, tx, webhook token
+    client.put("/api/auth/me", json={
+        "full_name": "Vault Tester",
+        "monthly_income": 45000.0,
+        "target_savings_goal": 12000.0,
+        "currency": "BDT",
+    }, headers=headers)
+
+    cfg = client.get("/api/analytics/sms-webhook/config", headers=headers)
+    assert cfg.status_code == 200
+    saved_hook_token = cfg.json()["token"]
+
+    c_res = client.post("/api/categories", json={"name": "Hostel", "type": "expense", "icon": "🏠", "color": "#10b981"}, headers=headers)
+    assert c_res.status_code == 201
+
+    w1 = client.post("/api/wallets", json={"name": "bKash", "type": "bkash", "balance": 2000.0}, headers=headers).json()["wallet"]
+    w2 = client.post("/api/wallets", json={"name": "Rocket", "type": "other", "balance": 500.0}, headers=headers).json()["wallet"]
+    tr = client.post("/api/wallets/transfer", json={
+        "from_wallet_id": w1["id"],
+        "to_wallet_id": w2["id"],
+        "amount": 300.0,
+        "note": "Rocket top-up",
+    }, headers=headers)
+    assert tr.status_code == 200
+
+    l1 = client.post("/api/loans", json={"person_name": "Imran", "amount": 900.0, "type": "lent", "note": "Lunch"}, headers=headers).json()["loan"]
+    l2 = client.post("/api/loans", json={"person_name": "Meem", "amount": 400.0, "type": "borrowed"}, headers=headers).json()["loan"]
+    client.patch(f"/api/loans/{l2['id']}/settle", headers=headers)
+
+    b1 = client.post("/api/bills/", json={
+        "title": "Fiber Internet",
+        "amount": 1000.0,
+        "due_date": "2026-12-10T12:00:00",
+        "recurring_frequency": "monthly",
+        "category": "Utilities",
+    }, headers=headers)
+    assert b1.status_code == 201
+
+    g1 = client.post("/api/goals/", json={
+        "title": "Laptop Upgrade",
+        "target_amount": 60000.0,
+        "current_amount": 15000.0,
+        "icon": "💻",
+    }, headers=headers)
+    assert g1.status_code == 201
+
+    bud = client.post("/api/budgets/", json={
+        "category": "Hostel",
+        "monthly_limit": 5000.0,
+        "month": 12,
+        "year": 2026,
+        "rollover_enabled": True,
+    }, headers=headers)
+    assert bud.status_code == 200
+
+    tx = client.post("/api/transactions/", json={
+        "amount": 250.0,
+        "type": "expense",
+        "category": "Hostel",
+        "date": "2026-12-01T10:00:00",
+        "note": "Desk lamp",
+        "wallet_id": w2["id"],
+    }, headers=headers)
+    assert tx.status_code == 200
+
+    # 2. Export complete account vault
+    vault_res = client.get("/api/sync/vault", headers=headers)
+    assert vault_res.status_code == 200
+    vault = vault_res.json()
+    assert vault["db_instance_id"]
+    assert vault["entity_counts"]["wallets"] == 2
+    assert vault["entity_counts"]["wallet_transfers"] == 1
+    assert vault["entity_counts"]["loans"] == 2
+    assert vault["entity_counts"]["bills"] == 1
+    assert vault["entity_counts"]["goals"] == 1
+    assert vault["entity_counts"]["category_budgets"] == 1
+    assert vault["entity_counts"]["custom_categories"] == 1
+    assert vault["user_profile"]["sms_webhook_token"] == saved_hook_token
+
+    # 3. Restore snapshot into a fresh empty account (simulating ephemeral container reset + re-login)
+    fresh_headers = _auth_headers(client, email="vault_restored@example.com")
+    restore_payload = {
+        "mode": "merge_missing",
+        "restore_transactions": True,
+        "user_profile": {
+            "full_name": "Vault Tester Restored",
+            "monthly_income": 45000.0,
+            "target_savings_goal": 12000.0,
+            "currency": "BDT",
+            "sms_webhook_token": "custom_restored_hook_tok_999",
+        },
+        "custom_categories": vault["custom_categories"],
+        "wallets": vault["wallets"],
+        "wallet_transfers": vault["wallet_transfers"],
+        "loans": vault["loans"],
+        "bills": vault["bills"],
+        "goals": vault["goals"],
+        "category_budgets": vault["category_budgets"],
+        "transactions": vault["transactions"],
+    }
+    res = client.post("/api/sync/vault/restore", json=restore_payload, headers=fresh_headers)
+    assert res.status_code == 200
+    counts = res.json()["restored"]
+    assert counts["wallets"] == 2
+    assert counts["wallet_transfers"] == 1
+    assert counts["loans"] == 2
+    assert counts["bills"] == 1
+    assert counts["goals"] == 1
+    assert counts["category_budgets"] == 1
+    assert counts["custom_categories"] == 1
+    assert counts["transactions"] == 1
+
+    # Verify restored bills, loans (including settled flag), goals, webhook token & transaction wallet link
+    restored_vault = client.get("/api/sync/vault", headers=fresh_headers).json()
+    assert len(restored_vault["bills"]) == 1
+    assert restored_vault["bills"][0]["title"] == "Fiber Internet"
+    assert len(restored_vault["loans"]) == 2
+    assert any(l["person_name"] == "Meem" and l["is_settled"] is True for l in restored_vault["loans"])
+    assert restored_vault["goals"][0]["current_amount"] == 15000.0
+    assert restored_vault["transactions"][0]["wallet_name"] == "Rocket"
+    assert restored_vault["user_profile"]["sms_webhook_token"] == "custom_restored_hook_tok_999"
+
+    # 4. Verify deleting a wallet with linked transactions & transfers never throws FK error
+    rocket_id = next(w["id"] for w in restored_vault["wallets"] if w["name"] == "Rocket")
+    del_w = client.delete(f"/api/wallets/{rocket_id}", headers=fresh_headers)
+    assert del_w.status_code == 200
+    after_del = client.get("/api/sync/vault", headers=fresh_headers).json()
+    assert len(after_del["wallets"]) == 1
+    assert after_del["transactions"][0]["wallet_id"] is None

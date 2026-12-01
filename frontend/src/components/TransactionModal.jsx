@@ -7,8 +7,12 @@ import {
   walletsAPI,
   updateCachedTransactions,
   updateCachedDashboard,
+  readCachedResponse,
+  writeCachedResponse,
+  getCurrentUserEmail,
 } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { readVaultSync, patchLocalVault } from '../services/vaultService';
 
 const DEFAULT_CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
 
@@ -35,6 +39,18 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
     if (!isOpen) return;
     setUserOverrodeCat(false);
     setAiSuggestion(null);
+    // Immediately hydrate cached/vault categories & wallets so they work offline or on slow cold starts
+    const vault = readVaultSync(getCurrentUserEmail());
+    const cachedCats = readCachedResponse({ url: '/api/categories' });
+    const cachedCatNames = (cachedCats?.categories || []).map(c => c.name);
+    const vaultCatNames = [...DEFAULT_CATEGORIES, ...((vault?.custom_categories || []).map(c => c.name))];
+    const initCats = cachedCatNames.length > 0 ? cachedCatNames : vaultCatNames;
+    if (initCats.length > 0) setCategories(Array.from(new Set(initCats)));
+
+    const cachedWallets = readCachedResponse({ url: '/api/wallets' });
+    const initWallets = cachedWallets?.wallets || vault?.wallets || [];
+    if (initWallets.length > 0) setWallets(initWallets);
+
     if (!isHardOffline()) {
       categoriesAPI.list()
         .then((res) => {
@@ -99,7 +115,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
   };
 
   const saveOffline = (payload) => {
-    const entry = enqueue({ op: 'CREATE', payload });
+    const entry = enqueue({ entity: 'transaction', op: 'CREATE', payload });
     const optimisticTx = {
       id: entry.localId,
       amount: payload.amount,
@@ -112,6 +128,17 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
     };
     updateCachedTransactions((list) => [optimisticTx, ...list]);
     updateCachedDashboard(optimisticTx, 1);
+    if (payload.wallet_id) {
+      const delta = payload.type === 'income' ? Number(payload.amount) : -Number(payload.amount);
+      const nextWallets = wallets.map(w => (
+        Number(w.id) === Number(payload.wallet_id)
+          ? { ...w, balance: Math.round(((Number(w.balance) || 0) + delta) * 100) / 100 }
+          : w
+      ));
+      const totalBal = nextWallets.reduce((s, w) => s + Number(w.balance || 0), 0);
+      writeCachedResponse({ url: '/api/wallets' }, { wallets: nextWallets, total_balance: totalBal });
+      patchLocalVault((v) => ({ ...v, wallets: nextWallets }));
+    }
     resetForm();
     if (onSuccess) onSuccess({ offline: true, transaction: optimisticTx });
     onClose();

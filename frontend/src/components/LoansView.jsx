@@ -1,12 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
-import { loansAPI } from '../api/client';
+import { loansAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { HandCoins, Plus, Check, Trash2, X, User, TrendingUp, TrendingDown } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
 const fmt = (n, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
   const sym = symbols[currency] || '৳';
   return `${sym}${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+const computeSummary = (list) => {
+  const total_lent = list.filter(l => l.type === 'lent' && !l.is_settled).reduce((s, l) => s + Number(l.amount || 0), 0);
+  const total_borrowed = list.filter(l => l.type === 'borrowed' && !l.is_settled).reduce((s, l) => s + Number(l.amount || 0), 0);
+  return { total_lent, total_borrowed, net: total_lent - total_borrowed };
 };
 
 export default function LoansView({ currency = 'BDT' }) {
@@ -20,47 +28,138 @@ export default function LoansView({ currency = 'BDT' }) {
   const [form, setForm] = useState({ person_name: '', amount: '', type: 'lent', note: '', date: new Date().toISOString().split('T')[0] });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [banner, setBanner] = useState('');
+
+  const syncLocalLoans = (nextList) => {
+    const sum = computeSummary(nextList);
+    setLoans(nextList);
+    setSummary(sum);
+    writeCachedResponse({ url: '/api/loans' }, { loans: nextList, summary: sum });
+    patchLocalVault((v) => ({ ...v, loans: nextList }));
+  };
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const res = await loansAPI.list();
-      setLoans(res.data.loans || []);
-      setSummary(res.data.summary || { total_lent: 0, total_borrowed: 0, net: 0 });
+      const list = Array.isArray(res.data?.loans) ? res.data.loans : [];
+      setLoans(list);
+      setSummary(res.data?.summary || computeSummary(list));
+      if (!res._fromOfflineCache) {
+        patchLocalVault((v) => ({ ...v, loans: list }));
+      }
     } catch (e) {
       console.error(e);
+      const cached = readCachedResponse({ url: '/api/loans' });
+      const fallback = cached?.loans || readVaultSync(getCurrentUserEmail())?.loans;
+      if (Array.isArray(fallback)) {
+        setLoans(fallback);
+        setSummary(computeSummary(fallback));
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    loadData();
+    const onSynced = () => loadData();
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
+  }, [loadData]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setError('');
-    try {
-      await loansAPI.create({ ...form, amount: parseFloat(form.amount) });
+    const payload = { ...form, amount: parseFloat(form.amount) };
+
+    const saveOffline = () => {
+      const entry = enqueue({ entity: 'loan', op: 'CREATE', payload });
+      const optimistic = { id: entry.localId, ...payload, is_settled: false, settled_date: null, _offlinePending: true };
+      syncLocalLoans([optimistic, ...loans]);
       setShowModal(false);
       setForm({ person_name: '', amount: '', type: 'lent', note: '', date: new Date().toISOString().split('T')[0] });
-      loadData();
+      setBanner('Saved locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3500);
+    };
+
+    if (isHardOffline()) {
+      saveOffline();
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      await loansAPI.create(payload);
+      setShowModal(false);
+      setForm({ person_name: '', amount: '', type: 'lent', note: '', date: new Date().toISOString().split('T')[0] });
+      await loadData();
+      scheduleVaultSnapshot();
     } catch (e) {
-      setError(e.response?.data?.detail || 'Error saving');
+      if (!e || !e.response || e.isOfflineError) {
+        saveOffline();
+      } else {
+        setError(e.response?.data?.detail || 'Error saving');
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleSettle = async (id) => {
-    await loansAPI.settle(id);
-    loadData();
+    const settleOffline = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'loan', op: 'SETTLE', payload: { id } });
+      }
+      syncLocalLoans(loans.map(l => (l.id === id ? { ...l, is_settled: true, settled_date: new Date().toISOString() } : l)));
+      setBanner('Settled locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3000);
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      settleOffline();
+      return;
+    }
+    try {
+      await loansAPI.settle(id);
+      await loadData();
+      scheduleVaultSnapshot();
+    } catch (e) {
+      if (!e || !e.response || e.isOfflineError) {
+        settleOffline();
+      } else {
+        setError(e.response?.data?.detail || 'Failed to mark loan as settled');
+      }
+    }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this entry?')) return;
-    await loansAPI.delete(id);
-    loadData();
+    const deleteOffline = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'loan', op: 'DELETE', payload: { id } });
+      }
+      syncLocalLoans(loans.filter(l => l.id !== id));
+      setBanner('Removed locally — queued for cloud sync.');
+      setTimeout(() => setBanner(''), 3000);
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      deleteOffline();
+      return;
+    }
+    try {
+      await loansAPI.delete(id);
+      await loadData();
+      scheduleVaultSnapshot();
+    } catch (e) {
+      if (!e || !e.response || e.isOfflineError) {
+        deleteOffline();
+      } else {
+        setError(e.response?.data?.detail || 'Failed to delete loan entry');
+      }
+    }
   };
 
   const filtered = loans.filter(l => l.type === activeTab && (showSettled ? true : !l.is_settled));
@@ -87,6 +186,12 @@ export default function LoansView({ currency = 'BDT' }) {
           <Plus className="w-4 h-4" /> Add Entry
         </button>
       </div>
+
+      {banner && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+          {banner}
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

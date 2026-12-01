@@ -8,6 +8,15 @@
 const QUEUE_KEY = 'mm_pending_sync_queue';
 const MANUAL_OFFLINE_KEY = 'mm_manual_offline_mode';
 
+function _activeUserEmail() {
+    try {
+        const u = JSON.parse(localStorage.getItem('user') || 'null');
+        return u && u.email ? String(u.email).trim().toLowerCase() : null;
+    } catch {
+        return null;
+    }
+}
+
 let _backendReachable = true;
 let _healthCheckFn = null;
 let _recoveryTimer = null;
@@ -122,13 +131,21 @@ export function isEffectivelyOffline() {
     return isHardOffline() || !_backendReachable;
 }
 
-/** @returns {Array} The current pending queue */
-export function getQueue() {
+function _readAllQueue() {
     try {
-        return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+        const parsed = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
     } catch {
         return [];
     }
+}
+
+/** @returns {Array} The current pending queue for the logged-in user */
+export function getQueue() {
+    const email = _activeUserEmail();
+    const all = _readAllQueue();
+    if (!email) return all;
+    return all.filter(e => !e.userEmail || e.userEmail === email);
 }
 
 function _saveQueue(queue) {
@@ -138,16 +155,18 @@ function _saveQueue(queue) {
 
 /**
  * Add an action to the tail of the queue.
- * @param {{ op: 'CREATE'|'UPDATE'|'DELETE', payload: object, localId?: string }} action
+ * @param {{ entity?: string, op: string, payload: object, localId?: string }} action
  * @returns {object} The queued entry (includes generated localId + timestamp)
  */
 export function enqueue(action) {
     const entry = {
         localId: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         enqueuedAt: Date.now(),
+        entity: action.entity || 'transaction',
+        userEmail: _activeUserEmail(),
         ...action,
     };
-    _saveQueue([...getQueue(), entry]);
+    _saveQueue([..._readAllQueue(), entry]);
     return entry;
 }
 
@@ -156,12 +175,22 @@ export function enqueue(action) {
  * @param {string} localId
  */
 export function removeFromQueue(localId) {
-    _saveQueue(getQueue().filter(e => e.localId !== localId));
+    _saveQueue(_readAllQueue().filter(e => e.localId !== localId));
 }
 
-/** Wipe the entire queue (e.g. after full re-sync). */
+/** Wipe pending queue entries for active user (e.g. after full reset). */
 export function clearQueue() {
-    localStorage.removeItem(QUEUE_KEY);
+    const email = _activeUserEmail();
+    if (!email) {
+        localStorage.removeItem(QUEUE_KEY);
+    } else {
+        const remaining = _readAllQueue().filter(e => e.userEmail && e.userEmail !== email);
+        if (remaining.length === 0) {
+            localStorage.removeItem(QUEUE_KEY);
+        } else {
+            localStorage.setItem(QUEUE_KEY, JSON.stringify(remaining));
+        }
+    }
     _notifyQueueChange();
 }
 

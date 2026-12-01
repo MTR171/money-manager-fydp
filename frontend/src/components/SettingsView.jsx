@@ -1,11 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  User, Target, Globe, Lock, Mail, Bell, Database, Download,
+  User, Target, Globe, Lock, Mail, Bell, Database, Download, Upload,
   Trash2, AlertTriangle, CheckCircle, AlertCircle, RefreshCw,
   ShieldCheck, Cloud, X, Smartphone, Copy, Eye, EyeOff, Send, KeyRound
 } from 'lucide-react';
-import { authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI, analyticsAPI, API_BASE_URL } from '../api/client';
-import { getQueue, clearQueue, isEffectivelyOffline, isManualOffline, setManualOffline } from '../services/offlineSyncService';
+import {
+  authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI,
+  walletsAPI, loansAPI, categoriesAPI, analyticsAPI, syncAPI,
+  API_BASE_URL, clearUserHttpCaches
+} from '../api/client';
+import { enqueue, getQueue, clearQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from '../services/offlineSyncService';
+import { markVaultReset, patchLocalVault, readVaultSync, scheduleVaultSnapshot, reconcileWithServerVault } from '../services/vaultService';
 import { useNotifications } from '../context/NotificationContext';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -122,6 +127,15 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   const [manualOfflineState, setManualOfflineState] = useState(() => isManualOffline());
   const [syncingNow, setSyncingNow] = useState(false);
   const [exportingBackup, setExportingBackup] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const restoreInputRef = useRef(null);
+  const [persistenceInfo, setPersistenceInfo] = useState(() => {
+    const v = readVaultSync(user && user.email);
+    return {
+      database: v?.database || 'sqlite',
+      mode: v?.persistence_mode || 'unknown',
+    };
+  });
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
   const [resettingData, setResettingData] = useState(false);
@@ -139,7 +153,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   const [toast, setToast] = useState(null);
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
   useEffect(() => {
@@ -147,8 +161,23 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
       .then((res) => {
         if (res.data?.token) setWebhookToken(res.data.token);
       })
+      .catch(() => {
+        const v = readVaultSync(user && user.email);
+        if (v?.user_profile?.sms_webhook_token) {
+          setWebhookToken(v.user_profile.sms_webhook_token);
+        }
+      });
+    syncAPI.getVault()
+      .then((res) => {
+        if (res?.data && !res._fromOfflineCache) {
+          setPersistenceInfo({
+            database: res.data.database || 'sqlite',
+            mode: res.data.persistence_mode || 'local-sqlite',
+          });
+        }
+      })
       .catch(() => {});
-  }, []);
+  }, [user]);
 
   const publicWebhookUrl = `${API_BASE_URL || window.location.origin}/api/analytics/sms-webhook`;
   const isLocalWebhook = publicWebhookUrl.includes('localhost') || publicWebhookUrl.includes('127.0.0.1');
@@ -167,7 +196,14 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
     setRotatingToken(true);
     try {
       const res = await analyticsAPI.rotateSmsWebhookToken();
-      if (res.data?.token) setWebhookToken(res.data.token);
+      if (res.data?.token) {
+        setWebhookToken(res.data.token);
+        patchLocalVault(v => ({
+          ...v,
+          user_profile: { ...(v.user_profile || {}), sms_webhook_token: res.data.token },
+        }));
+        scheduleVaultSnapshot();
+      }
       showToast('Webhook token regenerated!');
     } catch {
       showToast('Failed to rotate token.', 'error');
@@ -189,6 +225,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
       setWebhookResult(res.data);
       if (res.data?.imported_count > 0) {
         showToast(`Synced ${res.data.imported_count} transaction from SMS!`);
+        scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
         if (onForceSync) await onForceSync();
       } else {
         showToast(res.data?.message || 'SMS processed (no new transaction created).');
@@ -250,19 +287,41 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   const handleProfileSave = async (e) => {
     e.preventDefault();
     setProfileLoading(true);
+    const payload = {
+      full_name:           profile.full_name,
+      monthly_income:      parseFloat(profile.monthly_income)      || 0,
+      target_savings_goal: parseFloat(profile.target_savings_goal) || 0,
+      currency:            profile.currency,
+    };
+    const saveOffline = () => {
+      enqueue({ entity: 'profile', op: 'UPDATE', payload });
+      const merged = { ...(user || {}), ...payload };
+      if (onUpdate) onUpdate(merged);
+      localStorage.setItem('user', JSON.stringify(merged));
+      patchLocalVault(v => ({ ...v, user_profile: { ...(v.user_profile || {}), ...payload } }));
+      showToast('Profile saved locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline()) {
+      saveOffline();
+      setProfileLoading(false);
+      return;
+    }
+
     try {
-      const res = await authAPI.updateMe({
-        full_name:           profile.full_name,
-        monthly_income:      parseFloat(profile.monthly_income)      || 0,
-        target_savings_goal: parseFloat(profile.target_savings_goal) || 0,
-        currency:            profile.currency,
-      });
+      const res = await authAPI.updateMe(payload);
       if (onUpdate) onUpdate(res.data);
       localStorage.setItem('user', JSON.stringify(res.data));
+      patchLocalVault(v => ({ ...v, user_profile: { ...(v.user_profile || {}), ...payload } }));
+      scheduleVaultSnapshot();
       showToast('Profile saved successfully!');
     } catch (err) {
-      const detail = err && err.response && err.response.data && err.response.data.detail;
-      showToast(detail || 'Failed to save profile.', 'error');
+      if (!err || !err.response || err.isOfflineError) {
+        saveOffline();
+      } else {
+        const detail = err && err.response && err.response.data && err.response.data.detail;
+        showToast(detail || 'Failed to save profile.', 'error');
+      }
     } finally {
       setProfileLoading(false);
     }
@@ -275,8 +334,15 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
       showToast('Passwords do not match.', 'error');
       return;
     }
-    if (pwd.new_password.length < 6) {
-      showToast('Password must be at least 6 characters.', 'error');
+    const pw = pwd.new_password || '';
+    if (
+      pw.length < 8 ||
+      !/[A-Z]/.test(pw) ||
+      !/[a-z]/.test(pw) ||
+      !/[0-9]/.test(pw) ||
+      !/[@$!%*?&#]/.test(pw)
+    ) {
+      showToast('Password needs 8+ chars with upper, lower, number & symbol (@$!%*?&#).', 'error');
       return;
     }
     setPwdLoading(true);
@@ -341,29 +407,42 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   const handleExportFullBackup = async () => {
     setExportingBackup(true);
     try {
-      const [txRes, budRes, goalRes, billRes] = await Promise.allSettled([
-        transactionsAPI.list({ limit: 1000 }),
-        budgetsAPI.list(),
-        goalsAPI.list(),
-        billsAPI.list(),
-      ]);
+      let vaultData = null;
+      try {
+        const vRes = await syncAPI.getVault();
+        if (vRes?.data && !vRes._fromOfflineCache) {
+          vaultData = vRes.data;
+        }
+      } catch {
+        // fallback to local vault below
+      }
+
+      const localFallback = readVaultSync(user && user.email) || {};
+      const src = vaultData || localFallback;
 
       const backupPayload = {
         app: 'Money Manager AI',
-        version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.8',
+        backup_version: 2,
+        version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.9',
         exported_at: new Date().toISOString(),
-        user_profile: {
+        user_profile: src.user_profile || {
           full_name: profile.full_name,
           email: (user && user.email) || '',
           currency: profile.currency,
           monthly_income: Number(profile.monthly_income || 0),
           target_savings_goal: Number(profile.target_savings_goal || 0),
+          sms_webhook_token: webhookToken || null,
         },
         data: {
-          transactions: txRes.status === 'fulfilled' && txRes.value ? txRes.value.data : [],
-          budgets:      budRes.status === 'fulfilled' && budRes.value ? budRes.value.data : [],
-          goals:        goalRes.status === 'fulfilled' && goalRes.value ? goalRes.value.data : [],
-          bills:        billRes.status === 'fulfilled' && billRes.value ? billRes.value.data : [],
+          transactions: src.transactions || [],
+          wallets: src.wallets || [],
+          wallet_transfers: src.wallet_transfers || [],
+          loans: src.loans || [],
+          bills: src.bills || [],
+          goals: src.goals || [],
+          category_budgets: src.category_budgets || [],
+          budgets: src.category_budgets || [],
+          custom_categories: src.custom_categories || [],
           offline_queue: getQueue(),
         },
       };
@@ -375,7 +454,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
       a.download = `money_manager_backup_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Full JSON backup downloaded!');
+      showToast('Complete JSON backup (with Bills, Loans & Wallets) downloaded!');
     } catch {
       showToast('Failed to export backup.', 'error');
     } finally {
@@ -383,30 +462,78 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
     }
   };
 
+  // ── Restore Full Backup (JSON) ────────────────────────────────────────────
+  const handleRestoreFullBackup = async (file) => {
+    if (!file) return;
+    setRestoringBackup(true);
+    try {
+      const raw = await file.text();
+      const parsed = JSON.parse(raw);
+      const d = parsed?.data || parsed || {};
+      const payload = {
+        mode: 'replace_all',
+        restore_transactions: Array.isArray(d.transactions),
+        user_profile: parsed?.user_profile || null,
+        custom_categories: Array.isArray(d.custom_categories) ? d.custom_categories : [],
+        wallets: Array.isArray(d.wallets) ? d.wallets : [],
+        wallet_transfers: Array.isArray(d.wallet_transfers) ? d.wallet_transfers : [],
+        loans: Array.isArray(d.loans) ? d.loans : [],
+        bills: Array.isArray(d.bills) ? d.bills : [],
+        goals: Array.isArray(d.goals) ? d.goals : [],
+        category_budgets: Array.isArray(d.category_budgets)
+          ? d.category_budgets
+          : (Array.isArray(d.budgets) ? d.budgets : []),
+        transactions: Array.isArray(d.transactions) ? d.transactions : [],
+      };
+      const res = await syncAPI.restoreVault(payload);
+      await reconcileWithServerVault(user);
+      if (onForceSync) await onForceSync();
+      window.dispatchEvent(new CustomEvent('mm-data-synced', { detail: { restored: true } }));
+      const c = res?.data?.restored || {};
+      showToast(
+        `Restored ${c.bills || 0} bills, ${c.loans || 0} loans, ${c.wallets || 0} wallets, ${c.transactions || 0} transactions!`
+      );
+    } catch (err) {
+      showToast(err?.response?.data?.detail || 'Invalid backup file or restore failed.', 'error');
+    } finally {
+      setRestoringBackup(false);
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
+    }
+  };
+
   // ── Reset Account Data ────────────────────────────────────────────────────
   const handleConfirmResetData = async () => {
     setResettingData(true);
     try {
-      const [txRes, budRes, goalRes, billRes] = await Promise.allSettled([
-        transactionsAPI.list({ limit: 1000 }),
+      const [budRes, goalRes, billRes, walRes, loanRes, catRes] = await Promise.allSettled([
         budgetsAPI.list(),
         goalsAPI.list(),
         billsAPI.list(),
+        walletsAPI.list(),
+        loansAPI.list(),
+        categoriesAPI.list(),
       ]);
 
-      const txs = (txRes.status === 'fulfilled' && txRes.value && txRes.value.data) || [];
-      const buds = (budRes.status === 'fulfilled' && budRes.value && budRes.value.data) || [];
-      const goals = (goalRes.status === 'fulfilled' && goalRes.value && goalRes.value.data) || [];
-      const bills = (billRes.status === 'fulfilled' && billRes.value && billRes.value.data) || [];
+      const buds = (budRes.status === 'fulfilled' && budRes.value?.data) || [];
+      const goals = (goalRes.status === 'fulfilled' && goalRes.value?.data) || [];
+      const bills = (billRes.status === 'fulfilled' && billRes.value?.data) || [];
+      const wallets = (walRes.status === 'fulfilled' && walRes.value?.data?.wallets) || [];
+      const loans = (loanRes.status === 'fulfilled' && loanRes.value?.data?.loans) || [];
+      const customCats = (catRes.status === 'fulfilled' && catRes.value?.data?.custom_categories) || [];
 
+      await transactionsAPI.deleteAll().catch(() => {});
       await Promise.allSettled([
-        ...txs.map(t => transactionsAPI.delete(t.id)),
         ...buds.map(b => budgetsAPI.delete(b.id)),
         ...goals.map(g => goalsAPI.delete(g.id)),
         ...bills.map(bl => billsAPI.delete(bl.id)),
+        ...wallets.map(w => walletsAPI.delete(w.id)),
+        ...loans.map(l => loansAPI.delete(l.id)),
+        ...customCats.map(c => categoriesAPI.delete(c.id)),
       ]);
 
       clearQueue();
+      markVaultReset();
+      clearUserHttpCaches();
       setQueueCount(0);
       setShowResetModal(false);
       setResetConfirmText('');
@@ -697,29 +824,69 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
           {/* 3. Data Management & Privacy */}
           <Section
             icon={Database}
-            title="Data Management & Privacy"
-            subtitle="Export a portable JSON backup of your financial records or reset your account."
+            title="Data Management & Cloud Persistence"
+            subtitle="Auto-Vault protection, full JSON export/restore across updates, and account reset."
             iconBg="bg-emerald-50 dark:bg-emerald-950/60"
             iconColor="text-emerald-600 dark:text-emerald-400"
           >
             <div className="space-y-4">
-              {/* Export Backup Row */}
+              {/* Persistence Mode Status Banner */}
+              <div className={`p-4 rounded-xl border text-xs ${
+                persistenceInfo.mode === 'postgresql' || persistenceInfo.mode === 'persistent-disk-sqlite'
+                  ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                  : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-200'
+              }`}>
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
+                  <span className="font-bold flex items-center gap-1.5">
+                    <ShieldCheck size={14} />
+                    {persistenceInfo.mode === 'postgresql'
+                      ? 'Cloud PostgreSQL Active (Permanent Server Storage)'
+                      : persistenceInfo.mode === 'persistent-disk-sqlite'
+                      ? 'Persistent Disk SQLite Active'
+                      : 'Auto-Vault Recovery Shield Active (Bills, Loans, Wallets & Budgets Protected)'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/70 dark:bg-slate-900/60 font-mono text-[10px]">
+                    {persistenceInfo.database}
+                  </span>
+                </div>
+                <p className="opacity-90 leading-relaxed">
+                  {persistenceInfo.mode === 'postgresql'
+                    ? 'Your data is stored permanently in PostgreSQL across all updates and devices.'
+                    : 'Your browser & IndexedDB keep a synced Vault snapshot of all Bills, Loans, Wallets, Budgets, Goals, Custom Categories & Transactions and automatically restore them if a cloud container restarts. For multi-device permanent storage, attach a free PostgreSQL DATABASE_URL in Render Environment Variables.'}
+                </p>
+              </div>
+
+              {/* Export & Restore Backup Row */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700">
                 <div>
-                  <p className="text-sm font-semibold text-gray-800 dark:text-slate-100">Export Full Backup (JSON)</p>
+                  <p className="text-sm font-semibold text-gray-800 dark:text-slate-100">Full JSON Backup &amp; Restore</p>
                   <p className="text-xs text-gray-400 dark:text-slate-400 mt-0.5">
-                    Downloads a complete JSON dump of your transactions, budgets, saving goals, and bills.
+                    Includes Transactions, Wallets, Loans, Bills, Budgets, Goals &amp; Custom Categories.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleExportFullBackup}
-                  disabled={exportingBackup}
-                  className="flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <Download size={14} />
-                  {exportingBackup ? 'Preparing Backup…' : 'Export Full Backup (JSON)'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportFullBackup}
+                    disabled={exportingBackup}
+                    className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <Download size={14} />
+                    {exportingBackup ? 'Preparing…' : 'Export Backup'}
+                  </button>
+                  <label className="cursor-pointer flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap">
+                    <Upload size={14} />
+                    {restoringBackup ? 'Restoring…' : 'Restore Backup'}
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      className="hidden"
+                      disabled={restoringBackup}
+                      onChange={e => handleRestoreFullBackup(e.target.files && e.target.files[0])}
+                    />
+                  </label>
+                </div>
               </div>
 
               {/* Danger Zone */}
@@ -730,7 +897,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     <p className="text-sm font-bold text-red-700 dark:text-red-300">Danger Zone — Reset Account Data</p>
                   </div>
                   <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-0.5">
-                    Permanently wipe all transactions, budgets, goals, and bills to start fresh.
+                    Permanently wipe all transactions, wallets, loans, budgets, goals, and bills to start fresh.
                   </p>
                 </div>
                 <button
@@ -927,14 +1094,14 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
               </Field>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="New Password" hint="Minimum 6 characters.">
+                <Field label="New Password" hint="Min 8 chars with uppercase, lowercase, number &amp; symbol (@$!%*?&amp;#).">
                   <input
                     type="password"
                     className={inputCls}
                     value={pwd.new_password}
                     onChange={e => setPwd(p => ({ ...p, new_password: e.target.value }))}
                     placeholder="••••••••"
-                    minLength={6}
+                    minLength={8}
                     required
                   />
                 </Field>

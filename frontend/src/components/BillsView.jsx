@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, Calendar, CheckCircle, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
-import apiClient from '../api/client';
+import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
 const fmt = (amount, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
@@ -14,6 +16,7 @@ const FREQUENCIES = ['one-time', 'weekly', 'monthly', 'yearly'];
 export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
   const [bills, setBills] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [statusMsg, setStatusMsg] = useState(null);
   const [isPaidCollapsed, setIsPaidCollapsed] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -21,58 +24,137 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
     title: '', amount: '', due_date: '', recurring_frequency: 'monthly', category: 'Housing/Rent'
   });
 
-  const fetchBills = async () => {
+  const notifyStatus = (text, isError = false) => {
+    setStatusMsg({ text, isError });
+    setTimeout(() => setStatusMsg(null), 3500);
+  };
+
+  const syncLocalBills = (nextList) => {
+    const sorted = [...nextList].sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+    setBills(sorted);
+    writeCachedResponse({ url: '/api/bills/' }, sorted);
+    patchLocalVault((v) => ({ ...v, bills: sorted }));
+  };
+
+  const fetchBills = useCallback(async () => {
     try {
       setLoading(true);
       const res = await apiClient.get('/api/bills/');
-      // Sort by due_date asc
-      const sorted = res.data.sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
+      const list = Array.isArray(res.data) ? res.data : [];
+      const sorted = [...list].sort((a, b) => new Date(a.due_date) - new Date(b.due_date));
       setBills(sorted);
+      if (!res._fromOfflineCache) {
+        patchLocalVault((v) => ({ ...v, bills: sorted }));
+      }
     } catch (err) {
       console.error(err);
+      const fallback = readCachedResponse({ url: '/api/bills/' }) || readVaultSync(getCurrentUserEmail())?.bills;
+      if (Array.isArray(fallback)) {
+        setBills([...fallback].sort((a, b) => new Date(a.due_date) - new Date(b.due_date)));
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchBills();
-  }, []);
+    const onSynced = () => fetchBills();
+    window.addEventListener('mm-data-synced', onSynced);
+    return () => window.removeEventListener('mm-data-synced', onSynced);
+  }, [fetchBills]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    try {
-      await apiClient.post('/api/bills/', {
-        ...form,
-        amount: Number(form.amount)
-      });
+    const payload = {
+      ...form,
+      amount: Number(form.amount),
+      due_date: form.due_date ? `${form.due_date.slice(0, 10)}T12:00:00` : new Date().toISOString(),
+    };
+    const saveOffline = () => {
+      const entry = enqueue({ entity: 'bill', op: 'CREATE', payload });
+      const optimistic = { id: entry.localId, ...payload, is_paid: false, _offlinePending: true };
+      syncLocalBills([...bills, optimistic]);
       setIsModalOpen(false);
       setForm({ title: '', amount: '', due_date: '', recurring_frequency: 'monthly', category: 'Housing/Rent' });
-      fetchBills();
+      notifyStatus('Bill saved locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline()) {
+      saveOffline();
+      return;
+    }
+    try {
+      await apiClient.post('/api/bills/', payload);
+      setIsModalOpen(false);
+      setForm({ title: '', amount: '', due_date: '', recurring_frequency: 'monthly', category: 'Housing/Rent' });
+      await fetchBills();
+      scheduleVaultSnapshot();
       onSync?.();
+      notifyStatus('Bill saved!');
     } catch (err) {
-      console.error(err);
+      if (!err || !err.response || err.isOfflineError) {
+        saveOffline();
+      } else {
+        notifyStatus(err.response?.data?.detail || 'Failed to save bill.', true);
+      }
     }
   };
 
   const handleTogglePaid = async (id) => {
+    const queueOfflineToggle = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'bill', op: 'TOGGLE_PAID', payload: { id } });
+      }
+      const next = bills.map(b => (b.id === id ? { ...b, is_paid: !b.is_paid } : b));
+      syncLocalBills(next);
+      notifyStatus('Updated offline — queued for cloud sync.');
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      queueOfflineToggle();
+      return;
+    }
     try {
       await apiClient.patch(`/api/bills/${id}/toggle-paid`);
       await fetchBills();
+      scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
       onBillPaid?.();
       onSync?.();
     } catch (err) {
-      console.error(err);
+      if (!err || !err.response || err.isOfflineError) {
+        queueOfflineToggle();
+      } else {
+        notifyStatus(err.response?.data?.detail || 'Failed to update bill status.', true);
+      }
     }
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this bill?')) return;
+    const queueOfflineDelete = () => {
+      if (!String(id).startsWith('local_')) {
+        enqueue({ entity: 'bill', op: 'DELETE', payload: { id } });
+      }
+      syncLocalBills(bills.filter(b => b.id !== id));
+      notifyStatus('Bill removed locally — queued for cloud sync.');
+    };
+
+    if (isHardOffline() || String(id).startsWith('local_')) {
+      queueOfflineDelete();
+      return;
+    }
     try {
       await apiClient.delete(`/api/bills/${id}`);
-      fetchBills();
+      await fetchBills();
+      scheduleVaultSnapshot();
+      notifyStatus('Bill deleted.');
     } catch (err) {
-      console.error(err);
+      if (!err || !err.response || err.isOfflineError) {
+        queueOfflineDelete();
+      } else {
+        notifyStatus(err.response?.data?.detail || 'Failed to delete bill.', true);
+      }
     }
   };
 
@@ -145,7 +227,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
   return (
     <div className="p-2 sm:p-4 min-h-screen">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-slate-800">Bills & Subscriptions</h1>
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Bills & Subscriptions</h1>
         <button
           onClick={() => setIsModalOpen(true)}
           className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors shadow-xs"
@@ -153,6 +235,16 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
           <Plus size={18} /> Add Bill
         </button>
       </div>
+
+      {statusMsg && (
+        <div className={`mb-4 px-4 py-2.5 rounded-xl text-xs font-semibold border ${
+          statusMsg.isError
+            ? 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
+            : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+        }`}>
+          {statusMsg.text}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">

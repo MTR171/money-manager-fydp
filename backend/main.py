@@ -3,9 +3,9 @@ import re
 from datetime import datetime
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from database import engine, Base, DATABASE_URL, SessionLocal
-from models import User, Transaction
-from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes
+from database import engine, Base, DATABASE_URL, SessionLocal, get_persistence_mode
+from models import User, Transaction, SystemMeta
+from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes
 
 # ── Create tables if they don't exist (non-destructive) ───────────────────────
 Base.metadata.create_all(bind=engine)
@@ -88,61 +88,59 @@ UP_TO_DATE_TRANSACTIONS = [
 
 def ensure_database_schema():
     """
-    1. Safely adds any missing columns to existing tables.
-    2. Ensures the primary account exists and is unlocked.
-    3. Upgrades the obsolete 15-row Sep 3 seed if present, or initializes a
-       brand-new empty container with the 68 up-to-date transactions.
-       NEVER re-seeds if the user already has custom transactions or cleared them.
+    1. Safely creates missing tables and adds any missing columns (SQLite + PostgreSQL safe).
+    2. Initializes a persistent DB instance UUID inside system_meta so clients can detect
+       ephemeral container resets vs persistent database runs.
+    3. Ensures the primary account exists and is unlocked without overwriting custom user data.
     """
     from sqlalchemy import inspect, text, func
 
+    # Ensure new tables exist first (non-destructive)
     try:
-        inspector = inspect(engine)
-        if "users" in inspector.get_table_names():
-            columns = [c["name"] for c in inspector.get_columns("users")]
-            with engine.begin() as conn:
-                if "is_verified" not in columns:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN is_verified BOOLEAN DEFAULT 0"))
-                if "verification_token" not in columns:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN verification_token VARCHAR"))
-                if "otp_code" not in columns:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN otp_code VARCHAR"))
-                if "otp_expiry" not in columns:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN otp_expiry TIMESTAMP"))
-                if "sms_webhook_token" not in columns:
-                    conn.execute(text("ALTER TABLE users ADD COLUMN sms_webhook_token VARCHAR"))
-
-                if not os.getenv("SMTP_USER"):
-                    conn.execute(text(
-                        "UPDATE users SET is_verified = 1 WHERE is_verified = 0 OR is_verified IS NULL"
-                    ))
-                else:
-                    conn.execute(text(
-                        "UPDATE users SET is_verified = 1, otp_code = NULL, otp_expiry = NULL "
-                        "WHERE LOWER(email) = 'rifat2305101290@diu.edu.bd'"
-                    ))
-        # Migrate existing tables safely (SQLite + PostgreSQL compatible)
-        table_names = inspector.get_table_names()
-        if "transactions" in table_names:
-            tx_cols = [c["name"] for c in inspector.get_columns("transactions")]
-            with engine.begin() as conn:
-                if "wallet_id" not in tx_cols:
-                    conn.execute(text("ALTER TABLE transactions ADD COLUMN wallet_id INTEGER"))
-        if "category_budgets" in table_names:
-            cb_cols = [c["name"] for c in inspector.get_columns("category_budgets")]
-            with engine.begin() as conn:
-                if "rollover_enabled" not in cb_cols:
-                    conn.execute(text("ALTER TABLE category_budgets ADD COLUMN rollover_enabled BOOLEAN DEFAULT FALSE"))
-                if "rollover_amount" not in cb_cols:
-                    conn.execute(text("ALTER TABLE category_budgets ADD COLUMN rollover_amount FLOAT DEFAULT 0.0"))
-
-        # Create new tables if not exist
         Base.metadata.create_all(bind=engine)
     except Exception as e:
-        print(f"[Database] Schema migration notice: {e}")
+        print(f"[Database] create_all notice: {e}")
+
+    def _safe_add_col(table_name: str, col_name: str, col_ddl: str):
+        try:
+            inspector = inspect(engine)
+            if table_name not in inspector.get_table_names():
+                return
+            cols = [c["name"] for c in inspector.get_columns(table_name)]
+            if col_name not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+        except Exception as exc:
+            print(f"[Database] Column migration notice ({table_name}.{col_name}): {exc}")
+
+    # Cross-dialect migrations (each isolated so one never aborts others on Postgres)
+    _safe_add_col("users", "is_verified", "BOOLEAN DEFAULT FALSE")
+    _safe_add_col("users", "verification_token", "VARCHAR")
+    _safe_add_col("users", "otp_code", "VARCHAR")
+    _safe_add_col("users", "otp_expiry", "TIMESTAMP")
+    _safe_add_col("users", "sms_webhook_token", "VARCHAR")
+    _safe_add_col("transactions", "wallet_id", "INTEGER")
+    _safe_add_col("category_budgets", "rollover_enabled", "BOOLEAN DEFAULT FALSE")
+    _safe_add_col("category_budgets", "rollover_amount", "FLOAT DEFAULT 0.0")
 
     db = SessionLocal()
     try:
+        # Ensure persistent db_instance_id inside database
+        sync_routes.get_or_create_db_instance_id(db)
+
+        # Unlock users cleanly via ORM (safe on BOTH SQLite BOOLEAN 0/1 and PostgreSQL BOOLEAN false/true)
+        if not os.getenv("SMTP_USER"):
+            db.query(User).filter(
+                (User.is_verified == False) | (User.is_verified.is_(None))
+            ).update({User.is_verified: True}, synchronize_session=False)
+            db.commit()
+        else:
+            db.query(User).filter(func.lower(User.email) == PRIMARY_DEMO_EMAIL).update(
+                {User.is_verified: True, User.otp_code: None, User.otp_expiry: None},
+                synchronize_session=False,
+            )
+            db.commit()
+
         demo_user = db.query(User).filter(func.lower(User.email) == PRIMARY_DEMO_EMAIL).first()
         is_brand_new_user = False
         if not demo_user:
@@ -194,6 +192,12 @@ def ensure_database_schema():
                 ))
             db.commit()
             print(f"[Database] Loaded {len(UP_TO_DATE_TRANSACTIONS)} up-to-date transactions for {PRIMARY_DEMO_EMAIL}")
+
+        if get_persistence_mode() == "ephemeral-sqlite":
+            print(
+                "[Database] WARNING: Running ephemeral SQLite without DATABASE_URL or persistent disk. "
+                "Attach PostgreSQL (DATABASE_URL) or enable persistent disk so cloud updates never reset server data."
+            )
     except Exception as e:
         db.rollback()
         print(f"[Database] Initialization notice: {e}")
@@ -241,7 +245,7 @@ app.add_middleware(
     allow_origin_regex=DEV_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "ngrok-skip-browser-warning"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "X-Webhook-Token", "ngrok-skip-browser-warning"],
     expose_headers=["*"],
 )
 
@@ -272,7 +276,7 @@ async def cors_headers(request: Request, call_next):
         response.headers["Access-Control-Allow-Credentials"] = "true"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
         response.headers["Access-Control-Allow-Headers"] = (
-            "Authorization, Content-Type, Accept, Origin, X-Requested-With, ngrok-skip-browser-warning"
+            "Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Webhook-Token, ngrok-skip-browser-warning"
         )
     if not IS_PRODUCTION:
         response.headers["Access-Control-Allow-Private-Network"] = "true"
@@ -289,19 +293,37 @@ app.include_router(bills_routes.router)
 app.include_router(wallets_routes.router)
 app.include_router(loans_routes.router)
 app.include_router(categories_routes.router)
+app.include_router(sync_routes.router)
 
 
 # ── Root & Health ─────────────────────────────────────────────────────────────
 @app.get("/")
 def root():
     db_type = "postgresql" if "postgresql" in DATABASE_URL else "sqlite"
-    return {"message": "Money Manager API v1.2.9", "status": "running", "database": db_type}
+    return {
+        "message": "Money Manager API v1.2.9",
+        "status": "running",
+        "database": db_type,
+        "persistence_mode": get_persistence_mode(),
+    }
 
 
 @app.get("/health")
 def health_check():
     db_type = "postgresql" if "postgresql" in DATABASE_URL else "sqlite"
-    return {"status": "healthy", "database": db_type}
+    db = SessionLocal()
+    try:
+        db_instance_id = sync_routes.get_or_create_db_instance_id(db)
+    except Exception:
+        db_instance_id = None
+    finally:
+        db.close()
+    return {
+        "status": "healthy",
+        "database": db_type,
+        "persistence_mode": get_persistence_mode(),
+        "db_instance_id": db_instance_id,
+    }
 
 
 if __name__ == "__main__":

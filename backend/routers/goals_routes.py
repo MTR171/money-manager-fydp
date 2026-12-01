@@ -17,7 +17,10 @@ def list_goals(current_user: User = Depends(get_current_user), db: Any = Depends
 
 @router.post('/', response_model=GoalOut, status_code=201)
 def create_goal(goal_in: GoalCreate, current_user: User = Depends(get_current_user), db: Any = Depends(get_db)):
-    goal = Goal(user_id=current_user.id, **goal_in.model_dump())
+    data = goal_in.model_dump()
+    if data.get("deadline") is not None:
+        data["deadline"] = data["deadline"].replace(tzinfo=None)
+    goal = Goal(user_id=current_user.id, **data)
     db.add(goal)
     db.commit()
     db.refresh(goal)
@@ -66,7 +69,10 @@ def update_goal(goal_id: int, goal_in: GoalUpdate, current_user: User = Depends(
     goal = db.query(Goal).filter(Goal.id == goal_id, Goal.user_id == current_user.id).first()
     if not goal:
         raise HTTPException(status_code=404, detail='Goal not found')
-    for field, value in goal_in.model_dump(exclude_unset=True).items():
+    update_data = goal_in.model_dump(exclude_unset=True)
+    if update_data.get("deadline") is not None:
+        update_data["deadline"] = update_data["deadline"].replace(tzinfo=None)
+    for field, value in update_data.items():
         setattr(goal, field, value)
     db.commit()
     db.refresh(goal)

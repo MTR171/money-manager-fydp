@@ -6,7 +6,7 @@ from typing import Optional
 from datetime import datetime
 from database import get_db
 from auth import get_current_user
-from models import Wallet, WalletTransfer, User
+from models import Wallet, WalletTransfer, Transaction, User
 
 router = APIRouter(prefix="/api/wallets", tags=["wallets"])
 
@@ -101,6 +101,15 @@ def delete_wallet(wallet_id: int, current_user: User = Depends(get_current_user)
     wallet = db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
     if not wallet:
         raise HTTPException(status_code=404, detail="Wallet not found")
+    # Unlink transactions and remove referencing transfers cleanly (FK-safe on PostgreSQL)
+    db.query(Transaction).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.wallet_id == wallet_id,
+    ).update({Transaction.wallet_id: None}, synchronize_session=False)
+    db.query(WalletTransfer).filter(
+        WalletTransfer.user_id == current_user.id,
+        (WalletTransfer.from_wallet_id == wallet_id) | (WalletTransfer.to_wallet_id == wallet_id),
+    ).delete(synchronize_session=False)
     db.delete(wallet)
     db.commit()
     return {"message": "Wallet deleted"}
@@ -116,7 +125,10 @@ def transfer_between_wallets(payload: TransferCreate, current_user: User = Depen
         raise HTTPException(status_code=400, detail="Insufficient balance")
     from_w.balance -= payload.amount
     to_w.balance   += payload.amount
-    transfer_date = datetime.fromisoformat(payload.date) if payload.date else datetime.utcnow()
+    try:
+        transfer_date = datetime.fromisoformat(str(payload.date).replace("Z", "+00:00")).replace(tzinfo=None) if payload.date else datetime.utcnow()
+    except Exception:
+        transfer_date = datetime.utcnow()
     transfer = WalletTransfer(
         user_id=current_user.id,
         from_wallet_id=payload.from_wallet_id,
