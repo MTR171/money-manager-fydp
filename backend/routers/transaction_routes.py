@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import func, case
 from typing import List, Optional
 from datetime import datetime, date, timedelta
 
 from database import get_db
-from models import User, Transaction
+from models import User, Transaction, Wallet
 from auth import get_current_user
 from schemas import TransactionCreate, TransactionUpdate, TransactionOut, SummaryResponse, CategoryBreakdown
 
@@ -19,9 +20,27 @@ def _parse_date(date_str: str) -> datetime:
         return datetime.strptime(date_str[:10], "%Y-%m-%d")
 
 
-def _compute_summary(transactions: List[Transaction], period_name: str) -> SummaryResponse:
-    total_income = sum(t.amount for t in transactions if t.type == 'income')
-    total_expense = sum(t.amount for t in transactions if t.type == 'expense')
+def _month_bounds(year: int, month: int):
+    start = datetime(year, month, 1)
+    if month == 12:
+        end = datetime(year + 1, 1, 1)
+    else:
+        end = datetime(year, month + 1, 1)
+    return start, end
+
+
+def _sql_summary(db: Session, user_id: int, start_dt: datetime, end_dt: datetime, period_name: str) -> SummaryResponse:
+    """SQL-level SUM aggregation for income & expense inside [start_dt, end_dt)."""
+    row = db.query(
+        func.coalesce(func.sum(case((Transaction.type == 'income', Transaction.amount), else_=0.0)), 0.0).label("income"),
+        func.coalesce(func.sum(case((Transaction.type == 'expense', Transaction.amount), else_=0.0)), 0.0).label("expense"),
+    ).filter(
+        Transaction.user_id == user_id,
+        Transaction.date >= start_dt,
+        Transaction.date < end_dt,
+    ).first()
+    total_income = float(row.income or 0.0) if row else 0.0
+    total_expense = float(row.expense or 0.0) if row else 0.0
     net = total_income - total_expense
     savings_rate = (net / total_income * 100) if total_income > 0 else 0.0
     return SummaryResponse(
@@ -33,6 +52,17 @@ def _compute_summary(transactions: List[Transaction], period_name: str) -> Summa
     )
 
 
+def _apply_wallet_delta(db: Session, user_id: int, wallet_id: Optional[int], tx_type: str, amount: float, sign: int = 1):
+    """Adjust linked wallet balance when transaction is created (+1) or reversed (-1)."""
+    if not wallet_id:
+        return
+    wallet = db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == user_id).first()
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Selected wallet not found")
+    delta = amount * (1 if tx_type == 'income' else -1) * sign
+    wallet.balance = round((wallet.balance or 0.0) + delta, 2)
+
+
 # ─── Summary endpoints MUST come BEFORE /{transaction_id} to avoid routing conflict ───
 
 @router.get('/summary/daily', response_model=SummaryResponse)
@@ -42,11 +72,9 @@ def get_daily_summary(
     current_user: User = Depends(get_current_user)
 ):
     target_date = _parse_date(date_str).date() if date_str else date.today()
-    transactions = db.query(Transaction).filter(
-        Transaction.user_id == current_user.id
-    ).all()
-    daily_trans = [t for t in transactions if t.date.date() == target_date]
-    return _compute_summary(daily_trans, str(target_date))
+    start_dt = datetime(target_date.year, target_date.month, target_date.day)
+    end_dt = start_dt + timedelta(days=1)
+    return _sql_summary(db, current_user.id, start_dt, end_dt, str(target_date))
 
 
 @router.get('/summary/weekly', response_model=SummaryResponse)
@@ -59,14 +87,11 @@ def get_weekly_summary(
         start = _parse_date(week_start).date()
     else:
         today = date.today()
-        start = today - timedelta(days=today.weekday())  # Monday of this week
+        start = today - timedelta(days=today.weekday())
     end = start + timedelta(days=6)
-
-    transactions = db.query(Transaction).filter(
-        Transaction.user_id == current_user.id
-    ).all()
-    weekly_trans = [t for t in transactions if start <= t.date.date() <= end]
-    return _compute_summary(weekly_trans, f"{start} to {end}")
+    start_dt = datetime(start.year, start.month, start.day)
+    end_dt = datetime(end.year, end.month, end.day) + timedelta(days=1)
+    return _sql_summary(db, current_user.id, start_dt, end_dt, f"{start} to {end}")
 
 
 @router.get('/summary/monthly', response_model=SummaryResponse)
@@ -79,9 +104,8 @@ def get_monthly_summary(
     today = date.today()
     target_year = year or today.year
     target_month = month or today.month
-    transactions = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
-    monthly_trans = [t for t in transactions if t.date.year == target_year and t.date.month == target_month]
-    return _compute_summary(monthly_trans, f"{target_year}-{target_month:02d}")
+    start_dt, end_dt = _month_bounds(target_year, target_month)
+    return _sql_summary(db, current_user.id, start_dt, end_dt, f"{target_year}-{target_month:02d}")
 
 
 @router.get('/summary/category-breakdown', response_model=List[CategoryBreakdown])
@@ -94,24 +118,26 @@ def get_category_breakdown(
     today = date.today()
     target_year = year or today.year
     target_month = month or today.month
-    transactions = db.query(Transaction).filter(
+    start_dt, end_dt = _month_bounds(target_year, target_month)
+
+    rows = db.query(
+        Transaction.category,
+        func.coalesce(func.sum(Transaction.amount), 0.0).label("total"),
+    ).filter(
         Transaction.user_id == current_user.id,
-        Transaction.type == 'expense'
-    ).all()
-    monthly_trans = [t for t in transactions if t.date.year == target_year and t.date.month == target_month]
+        Transaction.type == 'expense',
+        Transaction.date >= start_dt,
+        Transaction.date < end_dt,
+    ).group_by(Transaction.category).all()
 
-    total_expense = sum(t.amount for t in monthly_trans)
-    cat_amounts: dict = {}
-    for t in monthly_trans:
-        cat_amounts[t.category] = cat_amounts.get(t.category, 0) + t.amount
-
+    total_expense = sum(float(r.total or 0.0) for r in rows)
     return [
         CategoryBreakdown(
-            category=cat,
-            amount=amt,
-            percentage=(amt / total_expense * 100) if total_expense > 0 else 0
+            category=r.category,
+            amount=float(r.total or 0.0),
+            percentage=(float(r.total or 0.0) / total_expense * 100) if total_expense > 0 else 0
         )
-        for cat, amt in cat_amounts.items()
+        for r in rows
     ]
 
 
@@ -124,8 +150,12 @@ def create_transaction(
     current_user: User = Depends(get_current_user)
 ):
     note_val = trans_in.note if trans_in.note is not None else trans_in.description
+    if trans_in.wallet_id:
+        _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
+
     new_trans = Transaction(
         user_id=current_user.id,
+        wallet_id=trans_in.wallet_id,
         amount=trans_in.amount,
         type=trans_in.type,
         category=trans_in.category,
@@ -147,8 +177,11 @@ def create_transactions_batch(
     created: List[Transaction] = []
     for trans_in in items:
         note_val = trans_in.note if trans_in.note is not None else trans_in.description
+        if trans_in.wallet_id:
+            _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
         new_trans = Transaction(
             user_id=current_user.id,
+            wallet_id=trans_in.wallet_id,
             amount=trans_in.amount,
             type=trans_in.type,
             category=trans_in.category,
@@ -169,6 +202,7 @@ def list_transactions(
     end_date: Optional[str] = None,
     category: Optional[str] = None,
     type: Optional[str] = None,
+    wallet_id: Optional[int] = None,
     limit: int = 100,
     skip: int = 0,
     db: Session = Depends(get_db),
@@ -184,6 +218,8 @@ def list_transactions(
         query = query.filter(Transaction.category == category)
     if type:
         query = query.filter(Transaction.type == type)
+    if wallet_id is not None:
+        query = query.filter(Transaction.wallet_id == wallet_id)
 
     return query.order_by(Transaction.date.desc()).offset(skip).limit(limit).all()
 
@@ -217,6 +253,10 @@ def update_transaction(
     if not trans:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
+    # Reverse prior wallet adjustment before applying updated fields
+    if trans.wallet_id:
+        _apply_wallet_delta(db, current_user.id, trans.wallet_id, trans.type, trans.amount, sign=-1)
+
     if trans_in.amount is not None:
         trans.amount = trans_in.amount
     if trans_in.type is not None:
@@ -229,6 +269,11 @@ def update_transaction(
         trans.note = trans_in.note
     elif trans_in.description is not None:
         trans.note = trans_in.description
+    if trans_in.wallet_id is not None:
+        trans.wallet_id = trans_in.wallet_id if trans_in.wallet_id > 0 else None
+
+    if trans.wallet_id:
+        _apply_wallet_delta(db, current_user.id, trans.wallet_id, trans.type, trans.amount, sign=1)
 
     db.commit()
     db.refresh(trans)
@@ -259,7 +304,9 @@ def delete_transaction(
     if not trans:
         raise HTTPException(status_code=404, detail="Transaction not found")
 
+    if trans.wallet_id:
+        _apply_wallet_delta(db, current_user.id, trans.wallet_id, trans.type, trans.amount, sign=-1)
+
     db.delete(trans)
     db.commit()
     return {"message": "Transaction deleted successfully"}
-

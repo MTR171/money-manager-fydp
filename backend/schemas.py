@@ -100,6 +100,7 @@ class TransactionCreate(BaseModel):
     date: datetime
     note: Optional[str] = None
     description: Optional[str] = None
+    wallet_id: Optional[int] = None
 
 class TransactionUpdate(BaseModel):
     amount: Optional[float] = None
@@ -108,10 +109,12 @@ class TransactionUpdate(BaseModel):
     date: Optional[datetime] = None
     note: Optional[str] = None
     description: Optional[str] = None
+    wallet_id: Optional[int] = None
 
 class TransactionOut(BaseModel):
     id: int
     user_id: int
+    wallet_id: Optional[int] = None
     amount: float
     type: str
     category: str
@@ -242,6 +245,7 @@ class CategoryBudgetCreate(BaseModel):
     monthly_limit: float = Field(gt=0)
     month: int = Field(ge=1, le=12)
     year: int
+    rollover_enabled: bool = False
 
 class CategoryBudgetOut(BaseModel):
     id: int
@@ -250,16 +254,38 @@ class CategoryBudgetOut(BaseModel):
     monthly_limit: float
     month: int
     year: int
+    rollover_enabled: bool = False
+    rollover_amount: float = 0.0
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
 class BudgetStatusItem(BaseModel):
     category: str
     monthly_limit: float
+    rollover_enabled: bool = False
+    rollover_amount: float = 0.0
+    effective_limit: float = 0.0
     spent: float
     remaining: float
     percentage: float
     status: Literal['safe', 'warning', 'over']
+
+# CustomCategory schemas
+class CustomCategoryCreate(BaseModel):
+    name: str
+    type: Literal['expense', 'income', 'both'] = 'expense'
+    icon: str = '📌'
+    color: str = '#10b981'
+
+class CustomCategoryOut(BaseModel):
+    id: int
+    user_id: int
+    name: str
+    type: str
+    icon: str
+    color: str
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 # Bill schemas
 class BillCreate(BaseModel):

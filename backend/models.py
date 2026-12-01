@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, Boolean, DateTime, ForeignKey, Enum
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -25,20 +25,25 @@ class User(Base):
     goals = relationship('Goal', back_populates='user')
     category_budgets = relationship('CategoryBudget', back_populates='user')
     bills = relationship('Bill', back_populates='user')
+    wallets = relationship('Wallet', back_populates='user')
+    loans = relationship('LoanEntry', back_populates='user')
+    custom_categories = relationship('CustomCategory', back_populates='user')
 
 class Transaction(Base):
     __tablename__ = "transactions"
 
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"))
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+    wallet_id = Column(Integer, ForeignKey("wallets.id"), nullable=True, index=True)
     amount = Column(Float)
     type = Column(String) # 'income' | 'expense'
     category = Column(String)
-    date = Column(DateTime)
+    date = Column(DateTime, index=True)
     note = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="transactions")
+    wallet = relationship("Wallet", back_populates="transactions")
 
     @property
     def description(self):
@@ -82,10 +87,12 @@ class CategoryBudget(Base):
     __tablename__ = 'category_budgets'
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey('users.id'), index=True)
-    category = Column(String)  # one of the 8 categories
+    category = Column(String)  # canonical or user custom category
     monthly_limit = Column(Float)
     month = Column(Integer)  # 1-12
     year = Column(Integer)
+    rollover_enabled = Column(Boolean, default=False)
+    rollover_amount = Column(Float, default=0.0)
     created_at = Column(DateTime, default=datetime.utcnow)
     user = relationship('User', back_populates='category_budgets')
 
@@ -101,3 +108,56 @@ class Bill(Base):
     category = Column(String, default='Utilities')
     created_at = Column(DateTime, default=datetime.utcnow)
     user = relationship('User', back_populates='bills')
+
+class Wallet(Base):
+    __tablename__ = 'wallets'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True)
+    name = Column(String)           # e.g. 'My bKash', 'Cash Wallet'
+    type = Column(String, default='cash')  # cash | bkash | nagad | bank | other
+    balance = Column(Float, default=0.0)
+    color = Column(String, default='#10b981')   # hex color
+    icon = Column(String, default='💵')          # emoji icon
+    created_at = Column(DateTime, default=datetime.utcnow)
+    user = relationship('User', back_populates='wallets')
+    transactions = relationship('Transaction', back_populates='wallet')
+    transfers_from = relationship('WalletTransfer', foreign_keys='WalletTransfer.from_wallet_id', back_populates='from_wallet')
+    transfers_to   = relationship('WalletTransfer', foreign_keys='WalletTransfer.to_wallet_id',   back_populates='to_wallet')
+
+class CustomCategory(Base):
+    __tablename__ = 'custom_categories'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True)
+    name = Column(String)
+    type = Column(String, default='expense')  # 'expense' | 'income' | 'both'
+    icon = Column(String, default='📌')
+    color = Column(String, default='#10b981')
+    created_at = Column(DateTime, default=datetime.utcnow)
+    user = relationship('User', back_populates='custom_categories')
+
+class WalletTransfer(Base):
+    __tablename__ = 'wallet_transfers'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True)
+    from_wallet_id = Column(Integer, ForeignKey('wallets.id'))
+    to_wallet_id   = Column(Integer, ForeignKey('wallets.id'))
+    amount = Column(Float)
+    date = Column(DateTime, default=datetime.utcnow)
+    note = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    from_wallet = relationship('Wallet', foreign_keys=[from_wallet_id], back_populates='transfers_from')
+    to_wallet   = relationship('Wallet', foreign_keys=[to_wallet_id],   back_populates='transfers_to')
+
+class LoanEntry(Base):
+    __tablename__ = 'loan_entries'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True)
+    person_name = Column(String)
+    amount = Column(Float)
+    type = Column(String)   # 'lent' | 'borrowed'
+    date = Column(DateTime, default=datetime.utcnow)
+    note = Column(String, nullable=True)
+    is_settled = Column(Boolean, default=False)
+    settled_date = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    user = relationship('User', back_populates='loans')

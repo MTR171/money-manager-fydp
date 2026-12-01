@@ -1,10 +1,11 @@
 import os
+import re
 from datetime import datetime
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base, DATABASE_URL, SessionLocal
 from models import User, Transaction
-from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes
+from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes
 
 # ── Create tables if they don't exist (non-destructive) ───────────────────────
 Base.metadata.create_all(bind=engine)
@@ -118,6 +119,23 @@ def ensure_database_schema():
                         "UPDATE users SET is_verified = 1, otp_code = NULL, otp_expiry = NULL "
                         "WHERE LOWER(email) = 'rifat2305101290@diu.edu.bd'"
                     ))
+        # Migrate existing tables safely (SQLite + PostgreSQL compatible)
+        table_names = inspector.get_table_names()
+        if "transactions" in table_names:
+            tx_cols = [c["name"] for c in inspector.get_columns("transactions")]
+            with engine.begin() as conn:
+                if "wallet_id" not in tx_cols:
+                    conn.execute(text("ALTER TABLE transactions ADD COLUMN wallet_id INTEGER"))
+        if "category_budgets" in table_names:
+            cb_cols = [c["name"] for c in inspector.get_columns("category_budgets")]
+            with engine.begin() as conn:
+                if "rollover_enabled" not in cb_cols:
+                    conn.execute(text("ALTER TABLE category_budgets ADD COLUMN rollover_enabled BOOLEAN DEFAULT FALSE"))
+                if "rollover_amount" not in cb_cols:
+                    conn.execute(text("ALTER TABLE category_budgets ADD COLUMN rollover_amount FLOAT DEFAULT 0.0"))
+
+        # Create new tables if not exist
+        Base.metadata.create_all(bind=engine)
     except Exception as e:
         print(f"[Database] Schema migration notice: {e}")
 
@@ -189,31 +207,62 @@ app = FastAPI(
     version="1.2.9",
 )
 
-# ── CORS (open for multi-device / mobile LAN / tunnel / Render) ───────────────
+# ── CORS Configuration (Strict in Production, Localhost/LAN in Dev) ────────────
+_default_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "https://money-manager-fydp.vercel.app",
+]
+_env_frontend = (os.getenv("FRONTEND_URL") or "").strip().rstrip("/")
+_env_allowed = [
+    o.strip().rstrip("/")
+    for o in (os.getenv("ALLOWED_ORIGINS") or "").split(",")
+    if o.strip()
+]
+ALLOWED_ORIGINS = list(dict.fromkeys(
+    ([_env_frontend] if _env_frontend else []) + _env_allowed + _default_origins
+))
+IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+DEV_ORIGIN_REGEX = (
+    None
+    if IS_PRODUCTION
+    else r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|.*\.ngrok-free\.app|.*\.ngrok\.io)(:\d+)?$"
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_origin_regex=".*",
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=DEV_ORIGIN_REGEX,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With", "ngrok-skip-browser-warning"],
     expose_headers=["*"],
 )
 
 
-# ── LAN / ngrok / Render CORS header middleware ───────────────────────────────
+def _is_origin_allowed(origin: str) -> bool:
+    if not origin:
+        return False
+    if origin in ALLOWED_ORIGINS:
+        return True
+    if DEV_ORIGIN_REGEX and re.match(DEV_ORIGIN_REGEX, origin):
+        return True
+    return False
+
+
+# ── Verified Origin & Private Network Headers ─────────────────────────────────
 @app.middleware("http")
 async def cors_headers(request: Request, call_next):
     response = await call_next(request)
-    origin = request.headers.get("origin") or "*"
+    origin = request.headers.get("origin")
     response.headers["ngrok-skip-browser-warning"] = "1"
-    response.headers["Access-Control-Allow-Origin"] = origin
-    response.headers["Access-Control-Allow-Credentials"] = "true"
-    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = (
-        "Authorization, Content-Type, Accept, Origin, X-Requested-With, ngrok-skip-browser-warning"
-    )
-    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    if origin and _is_origin_allowed(origin):
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+    if not IS_PRODUCTION:
+        response.headers["Access-Control-Allow-Private-Network"] = "true"
     return response
 
 
@@ -224,6 +273,9 @@ app.include_router(analytics_routes.router)
 app.include_router(goals_routes.router)
 app.include_router(budgets_routes.router)
 app.include_router(bills_routes.router)
+app.include_router(wallets_routes.router)
+app.include_router(loans_routes.router)
+app.include_router(categories_routes.router)
 
 
 # ── Root & Health ─────────────────────────────────────────────────────────────

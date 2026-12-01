@@ -1,0 +1,146 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+from pydantic import BaseModel
+from typing import Optional
+from datetime import datetime
+from database import get_db
+from auth import get_current_user
+from models import Wallet, WalletTransfer, User
+
+router = APIRouter(prefix="/api/wallets", tags=["wallets"])
+
+# ── Pydantic schemas ──────────────────────────────────────────────────────────
+class WalletCreate(BaseModel):
+    name: str
+    type: str = "cash"
+    balance: float = 0.0
+    color: str = "#10b981"
+    icon: str = "💵"
+
+class WalletUpdate(BaseModel):
+    name: Optional[str] = None
+    type: Optional[str] = None
+    balance: Optional[float] = None
+    color: Optional[str] = None
+    icon: Optional[str] = None
+
+class TransferCreate(BaseModel):
+    from_wallet_id: int
+    to_wallet_id: int
+    amount: float
+    note: Optional[str] = None
+    date: Optional[str] = None
+
+# ── ICON MAP ─────────────────────────────────────────────────────────────────
+WALLET_ICONS = {"cash": "💵", "bkash": "📱", "nagad": "🟠", "bank": "🏦", "other": "👛"}
+WALLET_COLORS = {"cash": "#f59e0b", "bkash": "#e11d48", "nagad": "#f97316", "bank": "#3b82f6", "other": "#8b5cf6"}
+
+# ── GET all wallets ───────────────────────────────────────────────────────────
+@router.get("")
+def get_wallets(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    wallets = db.query(Wallet).filter(Wallet.user_id == current_user.id).all()
+    result = []
+    for w in wallets:
+        # Calculate total transfer in/out
+        transfers_out = sum(t.amount for t in w.transfers_from)
+        transfers_in  = sum(t.amount for t in w.transfers_to)
+        result.append({
+            "id": w.id,
+            "name": w.name,
+            "type": w.type,
+            "balance": w.balance,
+            "color": w.color,
+            "icon": w.icon,
+            "created_at": w.created_at.isoformat() if w.created_at else None,
+        })
+    total = sum(w["balance"] for w in result)
+    return {"wallets": result, "total_balance": total}
+
+# ── POST create wallet ────────────────────────────────────────────────────────
+@router.post("")
+def create_wallet(payload: WalletCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    icon = payload.icon or WALLET_ICONS.get(payload.type, "👛")
+    color = payload.color or WALLET_COLORS.get(payload.type, "#10b981")
+    wallet = Wallet(
+        user_id=current_user.id,
+        name=payload.name,
+        type=payload.type,
+        balance=payload.balance,
+        color=color,
+        icon=icon,
+    )
+    db.add(wallet)
+    db.commit()
+    db.refresh(wallet)
+    return {"message": "Wallet created", "wallet": {"id": wallet.id, "name": wallet.name, "type": wallet.type, "balance": wallet.balance, "color": wallet.color, "icon": wallet.icon}}
+
+# ── PUT update wallet ─────────────────────────────────────────────────────────
+@router.put("/{wallet_id}")
+def update_wallet(wallet_id: int, payload: WalletUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    wallet = db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Wallet not found")
+    if payload.name is not None:
+        wallet.name = payload.name
+    if payload.type is not None:
+        wallet.type = payload.type
+    if payload.balance is not None:
+        wallet.balance = payload.balance
+    if payload.color is not None:
+        wallet.color = payload.color
+    if payload.icon is not None:
+        wallet.icon = payload.icon
+    db.commit()
+    db.refresh(wallet)
+    return {"message": "Wallet updated", "wallet": {"id": wallet.id, "name": wallet.name, "balance": wallet.balance}}
+
+# ── DELETE wallet ─────────────────────────────────────────────────────────────
+@router.delete("/{wallet_id}")
+def delete_wallet(wallet_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    wallet = db.query(Wallet).filter(Wallet.id == wallet_id, Wallet.user_id == current_user.id).first()
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Wallet not found")
+    db.delete(wallet)
+    db.commit()
+    return {"message": "Wallet deleted"}
+
+# ── POST transfer between wallets ─────────────────────────────────────────────
+@router.post("/transfer")
+def transfer_between_wallets(payload: TransferCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from_w = db.query(Wallet).filter(Wallet.id == payload.from_wallet_id, Wallet.user_id == current_user.id).first()
+    to_w   = db.query(Wallet).filter(Wallet.id == payload.to_wallet_id,   Wallet.user_id == current_user.id).first()
+    if not from_w or not to_w:
+        raise HTTPException(status_code=404, detail="Wallet not found")
+    if from_w.balance < payload.amount:
+        raise HTTPException(status_code=400, detail="Insufficient balance")
+    from_w.balance -= payload.amount
+    to_w.balance   += payload.amount
+    transfer_date = datetime.fromisoformat(payload.date) if payload.date else datetime.utcnow()
+    transfer = WalletTransfer(
+        user_id=current_user.id,
+        from_wallet_id=payload.from_wallet_id,
+        to_wallet_id=payload.to_wallet_id,
+        amount=payload.amount,
+        date=transfer_date,
+        note=payload.note,
+    )
+    db.add(transfer)
+    db.commit()
+    return {"message": "Transfer successful", "from_balance": from_w.balance, "to_balance": to_w.balance}
+
+# ── GET transfer history ──────────────────────────────────────────────────────
+@router.get("/transfers")
+def get_transfers(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    transfers = db.query(WalletTransfer).filter(WalletTransfer.user_id == current_user.id).order_by(WalletTransfer.date.desc()).limit(50).all()
+    result = []
+    for t in transfers:
+        result.append({
+            "id": t.id,
+            "from_wallet": t.from_wallet.name if t.from_wallet else "?",
+            "to_wallet": t.to_wallet.name if t.to_wallet else "?",
+            "amount": t.amount,
+            "date": t.date.isoformat() if t.date else None,
+            "note": t.note,
+        })
+    return {"transfers": result}

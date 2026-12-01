@@ -1,16 +1,22 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from datetime import date, timedelta
+import calendar
 import os
-import joblib
-from typing import Dict, Any, List
+import re
+from datetime import date, datetime, timedelta
+from typing import Dict, Any, List, Optional
 
-from database import get_db
-from models import User, Transaction, Budget, CategoryBudget
+import joblib
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
+from sqlalchemy import func, case
+from sqlalchemy.orm import Session
+
 from auth import get_current_user
+from database import get_db
+from ml.auto_categorizer import predict_category, parse_sms_or_receipt
+from models import User, Transaction, Budget, CategoryBudget, Wallet, LoanEntry, Goal, Bill
 from schemas import (
     RuleBasedAnalysis, RecommendationAlert, MLPredictRequest, MLPredictResponse,
-    CategoryBreakdown, CashflowMonth, BudgetBenchmark, BudgetBenchmarkCategory
+    CashflowMonth, BudgetBenchmark, BudgetBenchmarkCategory
 )
 
 router = APIRouter(prefix='/api/analytics', tags=['Analytics'])
@@ -40,6 +46,42 @@ def load_ml_model():
         print(f"[ML] Failed to load model: {e}. Using rule-based fallback.")
     _ML_MODEL_LOADED = True
     return _ML_MODEL_CACHE
+
+
+# ─── Helpers ────────────────────────────────────────────────────────────────────
+
+def _month_bounds(year: int, month: int):
+    start_dt = datetime(year, month, 1)
+    if month == 12:
+        end_dt = datetime(year + 1, 1, 1)
+    else:
+        end_dt = datetime(year, month + 1, 1)
+    return start_dt, end_dt
+
+
+def _sql_period_totals(db: Session, user_id: int, start_dt: datetime, end_dt: datetime):
+    row = db.query(
+        func.coalesce(func.sum(case((Transaction.type == 'income', Transaction.amount), else_=0.0)), 0.0).label("income"),
+        func.coalesce(func.sum(case((Transaction.type == 'expense', Transaction.amount), else_=0.0)), 0.0).label("expense"),
+    ).filter(
+        Transaction.user_id == user_id,
+        Transaction.date >= start_dt,
+        Transaction.date < end_dt,
+    ).first()
+    return float(row.income or 0.0), float(row.expense or 0.0)
+
+
+def _sql_category_spend(db: Session, user_id: int, start_dt: datetime, end_dt: datetime) -> Dict[str, float]:
+    rows = db.query(
+        Transaction.category,
+        func.coalesce(func.sum(Transaction.amount), 0.0).label("total"),
+    ).filter(
+        Transaction.user_id == user_id,
+        Transaction.type == 'expense',
+        Transaction.date >= start_dt,
+        Transaction.date < end_dt,
+    ).group_by(Transaction.category).all()
+    return {r.category: float(r.total or 0.0) for r in rows}
 
 
 # ─── Rule-Based Fallback ────────────────────────────────────────────────────────
@@ -91,45 +133,32 @@ def get_recommendations(
 ):
     """
     Returns spending alerts and recommendations evaluated against the user's
-    OWN custom CategoryBudget limits (set in the Budgets page).
-
-    The 50/30/20 rule is NOT used here as a hard constraint — it lives
-    separately in GET /api/analytics/budget-benchmark as an optional advisor.
+    OWN custom CategoryBudget limits using SQL-level aggregation.
     """
     today = date.today()
-    all_trans = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
-    monthly_trans = [
-        t for t in all_trans
-        if t.date.year == today.year and t.date.month == today.month
-    ]
+    start_dt, end_dt = _month_bounds(today.year, today.month)
 
-    total_expense = sum(t.amount for t in monthly_trans if t.type == 'expense')
-    total_income_trans = sum(t.amount for t in monthly_trans if t.type == 'income')
+    total_income_trans, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+    cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
 
     income = current_user.monthly_income if current_user.monthly_income > 0 else (
         total_income_trans if total_income_trans > 0 else 1.0
     )
 
-    # Per-category actual spend this month
-    cat_amounts: Dict[str, float] = {}
-    for t in monthly_trans:
-        if t.type == 'expense':
-            cat_amounts[t.category] = cat_amounts.get(t.category, 0) + t.amount
-
-    # ── Load user-defined custom budgets for this month/year ─────────────────
     custom_budgets = db.query(CategoryBudget).filter(
         CategoryBudget.user_id == current_user.id,
         CategoryBudget.month == today.month,
         CategoryBudget.year == today.year,
     ).all()
-    custom_limit_map: Dict[str, float] = {cb.category: cb.monthly_limit for cb in custom_budgets}
+    custom_limit_map: Dict[str, float] = {
+        cb.category: cb.monthly_limit + (cb.rollover_amount if getattr(cb, "rollover_enabled", False) else 0.0)
+        for cb in custom_budgets
+    }
 
-    # ── Spending velocity ─────────────────────────────────────────────────────
     days_elapsed = max(today.day, 1)
     projected_monthly_spend = (total_expense / days_elapsed) * 30
     actual_savings = income - total_expense
 
-    # ── Budget metrics (kept for UI display; now uses custom limits) ──────────
     budget_metrics: Dict[str, Any] = {
         "income_ref": round(income, 2),
         "total_expense": round(total_expense, 2),
@@ -141,7 +170,6 @@ def get_recommendations(
     alerts: List[RecommendationAlert] = []
     recommendations: List[str] = []
 
-    # ── 1. Alerts from custom category budgets (primary rule engine) ──────────
     if custom_limit_map:
         for cat, limit in custom_limit_map.items():
             spent = cat_amounts.get(cat, 0)
@@ -159,12 +187,10 @@ def get_recommendations(
                     message=f"You've used {pct:.0f}% of your {cat} budget ({spent:.0f} / {limit:.0f}). Only {limit - spent:.0f} remaining."
                 ))
     else:
-        # No custom budgets — friendly nudge instead of a hard alert
         recommendations.append(
             "💡 No custom category budgets are set yet. Visit the Budgets page to set your own monthly spending limits per category."
         )
 
-    # ── 2. Spending velocity alert (always active) ────────────────────────────
     if projected_monthly_spend > income:
         overshoot = projected_monthly_spend - income
         alerts.append(RecommendationAlert(
@@ -173,7 +199,6 @@ def get_recommendations(
             message=f"At your current daily rate, you'll overspend by {overshoot:.0f} this month. Try to cut back immediately."
         ))
 
-    # ── 3. Savings health alerts (always active) ──────────────────────────────
     if actual_savings < 0:
         alerts.append(RecommendationAlert(
             type="danger",
@@ -187,7 +212,6 @@ def get_recommendations(
             message=f"Your savings rate is only {(actual_savings/income*100):.0f}% this month. Consider reducing discretionary spending."
         ))
 
-    # ── 4. Positive recommendations ───────────────────────────────────────────
     if actual_savings >= income * 0.20:
         recommendations.append(f"✅ Excellent! You're saving {(actual_savings/income*100):.0f}% of your income this month. Consider investing the surplus.")
     if not alerts:
@@ -211,7 +235,6 @@ def get_recommendations(
 
 # ── 50/30/20 Financial Health Benchmark (optional advisor) ────────────────────
 
-# Canonical 50/30/20 allocation per category (derived from standard guidance)
 NEEDS_CATEGORIES = ['Housing/Rent', 'Transport', 'Utilities', 'Healthcare']
 WANTS_CATEGORIES = ['Food/Dining', 'Entertainment', 'Shopping']
 CATEGORY_50_30_20_PCT = {
@@ -233,31 +256,18 @@ def get_budget_benchmark(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """
-    50/30/20 Financial Health Benchmark — ADVISORY ONLY.
-    Shows how the user's spending compares against the standard 50/30/20 rule.
-    Does NOT generate blocking alerts; provides educational context only.
-    """
+    """50/30/20 Financial Health Benchmark — computed via SQL aggregation."""
     today = date.today()
     m = month or today.month
     y = year or today.year
+    start_dt, end_dt = _month_bounds(y, m)
 
-    monthly_trans = db.query(Transaction).filter(
-        Transaction.user_id == current_user.id
-    ).all()
-    monthly_trans = [t for t in monthly_trans if t.date.year == y and t.date.month == m]
-
-    total_expense = sum(t.amount for t in monthly_trans if t.type == 'expense')
-    total_income_trans = sum(t.amount for t in monthly_trans if t.type == 'income')
+    total_income_trans, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+    cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
 
     income = current_user.monthly_income if current_user.monthly_income > 0 else (
         total_income_trans if total_income_trans > 0 else 1.0
     )
-
-    cat_amounts: Dict[str, float] = {}
-    for t in monthly_trans:
-        if t.type == 'expense':
-            cat_amounts[t.category] = cat_amounts.get(t.category, 0) + t.amount
 
     needs_spent = sum(cat_amounts.get(c, 0) for c in NEEDS_CATEGORIES)
     wants_spent = sum(cat_amounts.get(c, 0) for c in WANTS_CATEGORIES)
@@ -267,10 +277,9 @@ def get_budget_benchmark(
     wants_target = income * 0.30
     savings_target = income * 0.20
 
-    days_elapsed = max(today.day, 1)
+    days_elapsed = max(today.day if (y == today.year and m == today.month) else calendar.monthrange(y, m)[1], 1)
     projected = (total_expense / days_elapsed) * 30
 
-    # Per-category benchmark breakdown
     breakdown = []
     for cat, pct in CATEGORY_50_30_20_PCT.items():
         spent = cat_amounts.get(cat, 0)
@@ -334,7 +343,6 @@ def predict_risk(
             classes = list(model.classes_)
             confidence = float(proba[classes.index(pred)])
 
-            # Feature importance → key drivers
             importances = model.feature_importances_
             feat_imp = sorted(zip(feature_names, importances), key=lambda x: -x[1])
             key_drivers = [
@@ -350,49 +358,59 @@ def predict_risk(
         except Exception as e:
             print(f"[ML] Inference failed: {e}. Falling back to rule-based.")
 
-    # Rule-based fallback
     res = rule_based_predict(request.model_dump())
     return MLPredictResponse(**res)
 
 
 @router.get('/dashboard-summary')
 def get_dashboard_summary(
+    month: Optional[int] = Query(default=None, ge=1, le=12),
+    year: Optional[int] = Query(default=None, ge=2020, le=2100),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Dict[str, Any]:
+    """
+    Dashboard summary using SQL-level aggregation.
+    Accepts optional month & year query parameters for period filtering.
+    """
     today = date.today()
-    all_trans = db.query(Transaction).filter(
-        Transaction.user_id == current_user.id
-    ).order_by(Transaction.date.desc()).all()
+    target_month = month or today.month
+    target_year = year or today.year
+    is_filtered = (month is not None or year is not None)
+    start_dt, end_dt = _month_bounds(target_year, target_month)
 
-    # Dynamic Net Balance: strictly sum(all income transactions) - sum(all expense transactions)
-    all_income = sum(t.amount for t in all_trans if t.type == 'income')
-    all_expense = sum(t.amount for t in all_trans if t.type == 'expense')
-    net_balance = all_income - all_expense
+    # All-time net balance via SQL SUM
+    all_row = db.query(
+        func.coalesce(func.sum(case((Transaction.type == 'income', Transaction.amount), else_=0.0)), 0.0).label("income"),
+        func.coalesce(func.sum(case((Transaction.type == 'expense', Transaction.amount), else_=0.0)), 0.0).label("expense"),
+    ).filter(Transaction.user_id == current_user.id).first()
+    all_income = float(all_row.income or 0.0) if all_row else 0.0
+    all_expense = float(all_row.expense or 0.0) if all_row else 0.0
+    all_time_net_balance = all_income - all_expense
 
-    monthly_trans = [
-        t for t in all_trans
-        if t.date.year == today.year and t.date.month == today.month
-    ]
-
-    total_expense = sum(t.amount for t in monthly_trans if t.type == 'expense')
-    total_income = sum(t.amount for t in monthly_trans if t.type == 'income')
+    # Selected month SQL totals
+    total_income, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+    net_balance = (total_income - total_expense) if is_filtered else all_time_net_balance
     savings_rate = ((total_income - total_expense) / total_income * 100) if total_income > 0 else 0.0
 
     income_ref = current_user.monthly_income if current_user.monthly_income > 0 else (
         total_income if total_income > 0 else 1.0
     )
-    days_elapsed = max(today.day, 1)
-    days_left = max(30 - today.day, 1)
+    days_in_target = calendar.monthrange(target_year, target_month)[1]
+    if target_year == today.year and target_month == today.month:
+        days_elapsed = max(today.day, 1)
+        days_left = max(days_in_target - today.day, 1)
+        anchor_date = today
+    else:
+        days_elapsed = days_in_target
+        days_left = 1
+        anchor_date = date(target_year, target_month, days_in_target)
+
     daily_avg = total_expense / days_elapsed
     spending_velocity = (daily_avg * 30) / income_ref
 
-    # Category breakdown
-    cat_amounts: Dict[str, float] = {}
-    for t in monthly_trans:
-        if t.type == 'expense':
-            cat_amounts[t.category] = cat_amounts.get(t.category, 0) + t.amount
-
+    # SQL GROUP BY category breakdown
+    cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
     top_cat_amt = max(cat_amounts.values()) if cat_amounts else 0
     top_category_ratio = (top_cat_amt / total_expense) if total_expense > 0 else 0
 
@@ -405,7 +423,6 @@ def get_dashboard_summary(
         for cat, amt in sorted(cat_amounts.items(), key=lambda x: -x[1])
     ]
 
-    # Risk prediction inline
     risk_features = MLPredictRequest(
         daily_avg_spend=round(daily_avg, 2),
         spending_velocity=round(min(spending_velocity, 2.0), 4),
@@ -415,19 +432,28 @@ def get_dashboard_summary(
     )
     risk_response = predict_risk(risk_features, current_user)
 
-    # Weekly trend: last 4 complete weeks
+    # Weekly trend: 4 weeks ending on anchor week (SQL SUM per week)
     weekly_trend = []
     for i in range(3, -1, -1):
-        week_end = today - timedelta(days=today.weekday()) + timedelta(days=6) - timedelta(weeks=i)
+        week_end = anchor_date - timedelta(days=anchor_date.weekday()) + timedelta(days=6) - timedelta(weeks=i)
         week_start = week_end - timedelta(days=6)
-        week_expense = sum(
-            t.amount for t in all_trans
-            if t.type == 'expense' and week_start <= t.date.date() <= week_end
-        )
-        label = f"W{4 - i}" if i > 0 else "This Week"
-        weekly_trend.append({"week": label, "amount": round(week_expense, 2)})
+        w_start_dt = datetime(week_start.year, week_start.month, week_start.day)
+        w_end_dt = datetime(week_end.year, week_end.month, week_end.day) + timedelta(days=1)
+        w_val = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
+            Transaction.user_id == current_user.id,
+            Transaction.type == 'expense',
+            Transaction.date >= w_start_dt,
+            Transaction.date < w_end_dt,
+        ).scalar()
+        label = f"W{4 - i}" if (i > 0 or is_filtered) else "This Week"
+        weekly_trend.append({"week": label, "amount": round(float(w_val or 0.0), 2)})
 
-    # Budget info
+    # Recent transactions (top 10 from SQL LIMIT)
+    recent_query = db.query(Transaction).filter(Transaction.user_id == current_user.id)
+    if is_filtered:
+        recent_query = recent_query.filter(Transaction.date >= start_dt, Transaction.date < end_dt)
+    recent_tx = recent_query.order_by(Transaction.date.desc()).limit(10).all()
+
     budget = db.query(Budget).filter(Budget.user_id == current_user.id).first()
     budget_info = {
         "monthly_limit": budget.monthly_limit if budget else income_ref,
@@ -439,7 +465,11 @@ def get_dashboard_summary(
             "total_income": round(total_income, 2),
             "total_expense": round(total_expense, 2),
             "net_balance": round(net_balance, 2),
-            "savings_rate": round(savings_rate, 2)
+            "all_time_net_balance": round(all_time_net_balance, 2),
+            "savings_rate": round(savings_rate, 2),
+            "month": target_month,
+            "year": target_year,
+            "is_filtered": is_filtered,
         },
         "risk_prediction": risk_response.model_dump(),
         "category_breakdown": category_breakdown,
@@ -452,7 +482,7 @@ def get_dashboard_summary(
                 "date": t.date.isoformat(),
                 "note": t.note
             }
-            for t in all_trans[:10]
+            for t in recent_tx
         ],
         "weekly_trend": weekly_trend,
         "budget": budget_info,
@@ -463,6 +493,7 @@ def get_dashboard_summary(
         }
     }
 
+
 @router.get('/cashflow-trend', response_model=List[CashflowMonth])
 def get_cashflow_trend(
     months: int = 6,
@@ -471,23 +502,405 @@ def get_cashflow_trend(
 ):
     months = min(max(months, 1), 12)
     today = date.today()
-    
-    all_trans = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
-    
     result = []
-    import calendar
+
     for i in range(months - 1, -1, -1):
         m = today.month - i
         y = today.year
         while m <= 0:
             m += 12
             y -= 1
-            
-        month_trans = [t for t in all_trans if t.date.year == y and t.date.month == m]
-        income = sum(t.amount for t in month_trans if t.type == 'income')
-        expense = sum(t.amount for t in month_trans if t.type == 'expense')
-        
+        start_dt, end_dt = _month_bounds(y, m)
+        income, expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
         month_str = calendar.month_abbr[m]
         result.append(CashflowMonth(month=month_str, income=income, expense=expense))
-        
+
     return result
+
+
+# ─── Auto-Category Prediction ─────────────────────────────────────────────────
+
+class PredictCategoryRequest(BaseModel):
+    note: str
+    amount: Optional[float] = 0.0
+
+
+@router.post('/predict-category')
+def predict_category_endpoint(
+    payload: PredictCategoryRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Predict transaction category using user's history + keyword engine."""
+    return predict_category(payload.note, payload.amount or 0.0, user_id=current_user.id, db=db)
+
+
+# ─── bKash / Nagad / Bank SMS & Receipt Parser ────────────────────────────────
+
+class ParseSMSRequest(BaseModel):
+    text: str
+
+
+@router.post('/parse-sms')
+def parse_sms_endpoint(
+    payload: ParseSMSRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Parse bKash, Nagad, Rocket, Bank SMS or OCR receipt text into transaction drafts."""
+    items = parse_sms_or_receipt(payload.text, user_id=current_user.id, db=db)
+    return {"items": items, "count": len(items)}
+
+
+# ─── Spending Forecast (Personal-data-based) ──────────────────────────────────
+
+@router.get('/forecast')
+def spending_forecast(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Forecast current-month end-of-month spend per category via SQL aggregation
+    using the user's last 90 days (or personal historical average if older).
+    """
+    today = datetime.utcnow()
+    days_in_month = calendar.monthrange(today.year, today.month)[1]
+    three_months_ago = today - timedelta(days=90)
+
+    cat_rows = db.query(
+        Transaction.category,
+        func.coalesce(func.sum(Transaction.amount), 0.0).label("total")
+    ).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.type == 'expense',
+        Transaction.date >= three_months_ago
+    ).group_by(Transaction.category).all()
+
+    window_days = 90
+    if not cat_rows:
+        # Fallback to personal historical average across active days if user only has older data
+        span = db.query(
+            func.min(Transaction.date),
+            func.max(Transaction.date)
+        ).filter(Transaction.user_id == current_user.id, Transaction.type == 'expense').first()
+        if span and span[0] and span[1]:
+            window_days = max((span[1] - span[0]).days + 1, 30)
+            cat_rows = db.query(
+                Transaction.category,
+                func.coalesce(func.sum(Transaction.amount), 0.0).label("total")
+            ).filter(
+                Transaction.user_id == current_user.id,
+                Transaction.type == 'expense',
+            ).group_by(Transaction.category).all()
+
+    forecast = {
+        r.category: round((float(r.total or 0.0) / window_days) * days_in_month, 2)
+        for r in cat_rows
+    }
+
+    start_dt, end_dt = _month_bounds(today.year, today.month)
+    actual = _sql_category_spend(db, current_user.id, start_dt, end_dt)
+
+    result = []
+    for cat in set(list(forecast.keys()) + list(actual.keys())):
+        projected = forecast.get(cat, 0.0)
+        spent_so_far = actual.get(cat, 0.0)
+        remaining_projected = max(0.0, projected - spent_so_far)
+        result.append({
+            "category": cat,
+            "projected_total": projected,
+            "spent_so_far": round(spent_so_far, 2),
+            "remaining_budget_forecast": round(remaining_projected, 2),
+            "pct_used": round((spent_so_far / projected * 100) if projected > 0 else 0, 1),
+        })
+    result.sort(key=lambda x: x["projected_total"], reverse=True)
+    return {
+        "forecast": result,
+        "total_projected": round(sum(r["projected_total"] for r in result), 2),
+        "total_spent_so_far": round(sum(r["spent_so_far"] for r in result), 2),
+        "forecast_day": today.day,
+        "forecast_month": today.strftime("%B %Y")
+    }
+
+
+# ─── Anomaly Detection ────────────────────────────────────────────────────────
+
+@router.get('/anomalies')
+def detect_anomalies(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Flag transactions >= 3x the category's 30-day rolling average (SQL AVG + GROUP BY).
+    Falls back to overall historical category averages when 30-day window has no expenses.
+    """
+    today = datetime.utcnow()
+    thirty_days_ago = today - timedelta(days=30)
+
+    avg_rows = db.query(
+        Transaction.category,
+        func.avg(Transaction.amount).label("avg_amt"),
+        func.count(Transaction.id).label("cnt")
+    ).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.type == 'expense',
+        Transaction.date >= thirty_days_ago
+    ).group_by(Transaction.category).all()
+
+    tx_filter_since = thirty_days_ago
+    if not avg_rows:
+        avg_rows = db.query(
+            Transaction.category,
+            func.avg(Transaction.amount).label("avg_amt"),
+            func.count(Transaction.id).label("cnt")
+        ).filter(
+            Transaction.user_id == current_user.id,
+            Transaction.type == 'expense'
+        ).group_by(Transaction.category).all()
+        tx_filter_since = None
+
+    cat_avg = {r.category: float(r.avg_amt or 0.0) for r in avg_rows if (r.cnt or 0) >= 2}
+
+    tx_q = db.query(Transaction).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.type == 'expense'
+    )
+    if tx_filter_since is not None:
+        tx_q = tx_q.filter(Transaction.date >= tx_filter_since)
+    candidates = tx_q.order_by(Transaction.date.desc()).limit(200).all()
+
+    anomalies = []
+    for t in candidates:
+        avg = cat_avg.get(t.category, 0)
+        if avg > 0 and t.amount >= avg * 3:
+            anomalies.append({
+                "id": t.id,
+                "amount": t.amount,
+                "category": t.category,
+                "date": t.date.isoformat(),
+                "note": t.note,
+                "category_avg": round(avg, 2),
+                "multiplier": round(t.amount / avg, 1),
+                "severity": "high" if t.amount >= avg * 5 else "medium",
+            })
+    anomalies.sort(key=lambda x: x["multiplier"], reverse=True)
+    return {"anomalies": anomalies, "total_flagged": len(anomalies)}
+
+
+# ─── Dashboard with Month Filter (alias) ──────────────────────────────────────
+
+@router.get('/dashboard-filtered')
+def dashboard_filtered(
+    month: Optional[int] = Query(None, ge=1, le=12),
+    year: Optional[int] = Query(None, ge=2020, le=2100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Dashboard summary filtered by month/year using SQL aggregation."""
+    today = datetime.utcnow()
+    filter_month = month or today.month
+    filter_year = year or today.year
+    start_dt, end_dt = _month_bounds(filter_year, filter_month)
+
+    income, expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+    by_cat = _sql_category_spend(db, current_user.id, start_dt, end_dt)
+
+    return {
+        "month": filter_month,
+        "year": filter_year,
+        "income": round(income, 2),
+        "expense": round(expense, 2),
+        "net": round(income - expense, 2),
+        "savings_rate": round((income - expense) / income * 100, 1) if income > 0 else 0,
+        "by_category": [{"category": k, "amount": round(v, 2)} for k, v in sorted(by_cat.items(), key=lambda x: -x[1])],
+    }
+
+
+# ─── Conversational AI Finance Assistant ──────────────────────────────────────
+
+class ChatRequest(BaseModel):
+    message: str
+
+
+@router.post('/chat')
+def conversational_assistant(
+    payload: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Conversational AI Finance Assistant backed by SQL queries over user data.
+    Can answer questions (balance, category spending, wallets, loans, bills, forecast)
+    and create transactions from natural commands like 'add 250 expense burger'.
+    """
+    raw_msg = (payload.message or "").strip()
+    if not raw_msg:
+        return {"reply": "Please type a question or command (e.g. 'What is my balance?' or 'Add 200 expense coffee').", "intent": "empty", "action_taken": None}
+
+    msg = raw_msg.lower()
+    sym = {"USD": "$", "EUR": "€", "GBP": "£", "BDT": "৳", "PKR": "₨"}.get(current_user.currency or "BDT", "৳")
+
+    # 1. Quick Add Transaction Intent ("add 250 expense lunch", "spent 500 on pathao", "received 2000 salary")
+    add_match = re.search(
+        r"\b(add|log|spent|spend|paid|pay|expense|received|earned|income|খরচ|আয়)\b.*?(\d+(?:\.\d{1,2})?)",
+        msg
+    ) or re.search(
+        r"(\d+(?:\.\d{1,2})?)\s*(?:tk|bdt|টাকা)?\s*(?:for|on|expense|income|খরচ|আয়)",
+        msg
+    )
+    if add_match and any(w in msg for w in ["add", "log", "spent", "spend", "paid", "received", "earned", "খরচ", "আয়"]):
+        amt_match = re.search(r"(\d+(?:,\d{3})*(?:\.\d{1,2})?)", raw_msg)
+        if amt_match:
+            amount = float(amt_match.group(1).replace(",", ""))
+            if amount > 0:
+                tx_type = "income" if any(w in msg for w in ["income", "received", "earned", "salary", "আয়"]) else "expense"
+                # Clean note text
+                cleaned_note = re.sub(
+                    r"\b(add|log|spent|spend|paid|pay|expense|income|received|earned|for|on|tk|bdt)\b",
+                    "",
+                    raw_msg,
+                    flags=re.IGNORECASE
+                )
+                cleaned_note = re.sub(r"\d+(?:,\d{3})*(?:\.\d{1,2})?", "", cleaned_note).strip(" :-")
+                note_val = cleaned_note or ("Chat Income" if tx_type == "income" else "Chat Expense")
+                pred = predict_category(note_val, amount, user_id=current_user.id, db=db)
+
+                new_tx = Transaction(
+                    user_id=current_user.id,
+                    amount=amount,
+                    type=tx_type,
+                    category=pred["category"],
+                    date=datetime.utcnow(),
+                    note=note_val,
+                )
+                db.add(new_tx)
+                db.commit()
+                db.refresh(new_tx)
+                return {
+                    "reply": f"Recorded {tx_type}: {sym}{amount:,.2f} under {pred['category']} ({note_val}).",
+                    "intent": "create_transaction",
+                    "action_taken": "transaction_created",
+                    "transaction": {
+                        "id": new_tx.id,
+                        "amount": new_tx.amount,
+                        "type": new_tx.type,
+                        "category": new_tx.category,
+                        "note": new_tx.note,
+                    }
+                }
+
+    # 2. Loans / Borrow / Lent query
+    if any(w in msg for w in ["loan", "owe", "lent", "borrow", "পাওনা", "দেনা", "ধার"]):
+        loans = db.query(LoanEntry).filter(LoanEntry.user_id == current_user.id, LoanEntry.is_settled == False).all()
+        lent = sum(l.amount for l in loans if l.type == "lent")
+        borrowed = sum(l.amount for l in loans if l.type == "borrowed")
+        if not loans:
+            return {"reply": "You have no unsettled loans or পাওনা-দেনা entries right now.", "intent": "loans", "action_taken": None}
+        top_names = ", ".join(f"{l.person_name} ({sym}{l.amount:,.0f})" for l in loans[:3])
+        return {
+            "reply": f"Unsettled Loans — People owe you: {sym}{lent:,.2f} | You owe: {sym}{borrowed:,.2f} | Net: {sym}{lent - borrowed:,.2f}. Active entries: {top_names}.",
+            "intent": "loans",
+            "action_taken": None
+        }
+
+    # 3. Wallets query
+    if any(w in msg for w in ["wallet", "bkash", "nagad", "bank", "cash", "ওয়ালেট"]):
+        wallets = db.query(Wallet).filter(Wallet.user_id == current_user.id).all()
+        if not wallets:
+            return {"reply": "You haven't added any wallets yet. Open the Wallets tab to add Cash, bKash, Nagad, or Bank accounts.", "intent": "wallets", "action_taken": None}
+        total_w = sum(w.balance or 0 for w in wallets)
+        breakdown = ", ".join(f"{w.name}: {sym}{w.balance:,.0f}" for w in wallets)
+        return {
+            "reply": f"Total across {len(wallets)} wallet(s): {sym}{total_w:,.2f} ({breakdown}).",
+            "intent": "wallets",
+            "action_taken": None
+        }
+
+    # 4. Forecast / Anomalies
+    if any(w in msg for w in ["forecast", "predict", "anomal", "unusual", "alert", "পূর্বাভাস"]):
+        fc = spending_forecast(current_user=current_user, db=db)
+        anom = detect_anomalies(current_user=current_user, db=db)
+        top_fc = fc["forecast"][0] if fc["forecast"] else None
+        fc_text = f"Projected monthly spend is {sym}{fc['total_projected']:,.0f} (top category: {top_fc['category']} at {sym}{top_fc['projected_total']:,.0f})." if top_fc else "Not enough data for forecast yet."
+        return {
+            "reply": f"{fc_text} Flagged spending anomalies: {anom['total_flagged']}.",
+            "intent": "forecast",
+            "action_taken": None
+        }
+
+    # 5. Category-specific spending query
+    categories = ["food", "dining", "rent", "housing", "transport", "entertainment", "utilities", "health", "shopping", "other"]
+    matched_cat_kw = next((c for c in categories if c in msg), None)
+    if matched_cat_kw:
+        cat_map = {
+            "food": "Food/Dining", "dining": "Food/Dining",
+            "rent": "Housing/Rent", "housing": "Housing/Rent",
+            "transport": "Transport", "entertainment": "Entertainment",
+            "utilities": "Utilities", "health": "Healthcare",
+            "shopping": "Shopping", "other": "Other"
+        }
+        target_cat = cat_map[matched_cat_kw]
+        today = date.today()
+        start_dt, end_dt = _month_bounds(today.year, today.month)
+        month_amt = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
+            Transaction.user_id == current_user.id,
+            Transaction.type == 'expense',
+            Transaction.category == target_cat,
+            Transaction.date >= start_dt,
+            Transaction.date < end_dt,
+        ).scalar() or 0.0
+        all_amt = db.query(func.coalesce(func.sum(Transaction.amount), 0.0)).filter(
+            Transaction.user_id == current_user.id,
+            Transaction.type == 'expense',
+            Transaction.category == target_cat,
+        ).scalar() or 0.0
+        return {
+            "reply": f"{target_cat} spending: {sym}{month_amt:,.2f} this month ({sym}{all_amt:,.2f} all-time total).",
+            "intent": "category_spend",
+            "action_taken": None
+        }
+
+    # 6. Bills / Goals
+    if any(w in msg for w in ["bill", "due", "goal", "saving goal", "বিল", "লক্ষ্য"]):
+        unpaid_bills = db.query(Bill).filter(Bill.user_id == current_user.id, Bill.is_paid == False).all()
+        goals = db.query(Goal).filter(Goal.user_id == current_user.id).all()
+        bills_sum = sum(b.amount for b in unpaid_bills)
+        goals_str = f"{len(goals)} active goal(s)" if goals else "no savings goals yet"
+        return {
+            "reply": f"You have {len(unpaid_bills)} unpaid bill(s) totaling {sym}{bills_sum:,.2f}, and {goals_str}.",
+            "intent": "bills_goals",
+            "action_taken": None
+        }
+
+    # 7. General Balance / Summary / Advice
+    today = date.today()
+    start_dt, end_dt = _month_bounds(today.year, today.month)
+    all_row = db.query(
+        func.coalesce(func.sum(case((Transaction.type == 'income', Transaction.amount), else_=0.0)), 0.0).label("inc"),
+        func.coalesce(func.sum(case((Transaction.type == 'expense', Transaction.amount), else_=0.0)), 0.0).label("exp"),
+    ).filter(Transaction.user_id == current_user.id).first()
+    all_net = float((all_row.inc or 0.0) - (all_row.exp or 0.0)) if all_row else 0.0
+    m_inc, m_exp = _sql_period_totals(db, current_user.id, start_dt, end_dt)
+    cat_map = _sql_category_spend(db, current_user.id, start_dt, end_dt)
+    top_cat = max(cat_map.items(), key=lambda x: x[1]) if cat_map else None
+
+    if any(w in msg for w in ["balance", "income", "spend", "expense", "summary", "how much", "top", "advice", "save", "ব্যালেন্স", "খরচ", "আয়"]):
+        top_str = f" Top category this month: {top_cat[0]} ({sym}{top_cat[1]:,.0f})." if top_cat else ""
+        return {
+            "reply": f"Net Balance: {sym}{all_net:,.2f}. This month: Income {sym}{m_inc:,.2f}, Expenses {sym}{m_exp:,.2f}.{top_str}",
+            "intent": "summary",
+            "action_taken": None
+        }
+
+    return {
+        "reply": (
+            f"Hi! Your current Net Balance is {sym}{all_net:,.2f}. Try asking me:\n"
+            f"• 'What is my balance?'\n"
+            f"• 'How much did I spend on Food?'\n"
+            f"• 'Who owes me money?'\n"
+            f"• 'Show spending forecast'\n"
+            f"• 'Add 180 expense coffee'"
+        ),
+        "intent": "help",
+        "action_taken": None
+    }
