@@ -856,7 +856,12 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
   };
 
   return (
-    <div className="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="mm-neon-card bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden"
+    >
       <div className="p-5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100">Transaction History</h3>
@@ -1006,7 +1011,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
       {/* ── Clear All Transactions Confirmation Modal ── */}
       {showClearConfirm && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-red-900/50">
+          <div className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-red-900/50">
             <div className="p-6 text-center space-y-4">
               <div className="w-16 h-16 bg-red-100 dark:bg-red-950/60 rounded-full flex items-center justify-center mx-auto">
                 <Trash2 size={28} className="text-red-600 dark:text-red-400" />
@@ -1047,7 +1052,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
           </div>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 };
 
@@ -1502,7 +1507,7 @@ export default function App() {
       syncStatus={syncStatus}
       onNavigate={setActiveView}
     >
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex transition-colors duration-200">
+    <div className="min-h-screen mm-blueprint-grid bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex transition-colors duration-200 relative">
       {/* Sidebar Component */}
       <Sidebar
         activeView={activeView}
@@ -1518,8 +1523,8 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative">
-          <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400" />
+        <header className="bg-white/90 dark:bg-slate-900/85 backdrop-blur-xl border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative shadow-[0_4px_24px_-12px_rgba(16,185,129,0.2)]">
+          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg flex-shrink-0">
               <Menu size={20} className="text-gray-600 dark:text-slate-300" />
@@ -1631,7 +1636,7 @@ export default function App() {
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
             <button
               onClick={() => setShowTransactionModal(true)}
-              className="hidden md:flex items-center gap-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0 shadow-md shadow-emerald-600/20"
+              className="mm-neon-btn hidden md:flex items-center gap-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0"
             >
               <Plus size={16} />
               <span>Add Transaction</span>
@@ -1660,7 +1665,7 @@ export default function App() {
           {activeView === 'dashboard' && (
             <>
               {/* ── Dashboard Period Filter Bar ── */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
+              <div className="mm-neon-card flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   <Calendar size={15} className="text-emerald-500" />
                   <span>{t('period_filter')}:</span>
@@ -2009,13 +2014,15 @@ export default function App() {
           />
         </Suspense>
         <div className="relative group">
-          <button
+          <motion.button
+            whileHover={{ scale: 1.09 }}
+            whileTap={{ scale: 0.93 }}
             onClick={() => setShowTransactionModal(true)}
-            className="w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white rounded-full shadow-xl shadow-emerald-600/30 ring-2 ring-amber-400/50 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
+            className="mm-neon-btn w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 text-white rounded-full ring-2 ring-amber-400/65 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-emerald-300"
             aria-label="Add Transaction"
           >
             <Plus size={26} strokeWidth={2.5} />
-          </button>
+          </motion.button>
           {/* Hover tooltip */}
           <span className="absolute right-16 top-1/2 -translate-y-1/2 bg-gray-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
             Add Transaction

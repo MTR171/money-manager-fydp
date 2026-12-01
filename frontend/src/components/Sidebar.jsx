@@ -63,11 +63,11 @@ export default function Sidebar({
         } lg:translate-x-0 lg:static`}
       >
         {/* ── Brand Logo Header ────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-slate-800">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-slate-800 relative">
           <img
             src="/logo.png"
             alt="Money Manager AI"
-            className="w-11 h-11 rounded-xl object-cover shadow-sm ring-1 ring-emerald-500/30 dark:ring-amber-400/30 flex-shrink-0"
+            className="w-11 h-11 rounded-xl object-cover shadow-[0_0_20px_rgba(16,185,129,0.3)] ring-1 ring-emerald-400/50 dark:ring-amber-400/40 flex-shrink-0"
           />
           <div className="min-w-0">
             <h1 className="font-bold text-gray-800 dark:text-slate-100 text-sm leading-tight tracking-tight flex items-center gap-1">
@@ -100,14 +100,21 @@ export default function Sidebar({
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-700/40 shadow-[0_0_16px_rgba(16,185,129,0.12)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-transparent dark:from-emerald-500/20 dark:via-cyan-500/10 dark:to-transparent border border-emerald-400/45 shadow-[0_0_22px_rgba(16,185,129,0.24)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full z-10"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_10px_#34d399] z-10"
+                  />
+                )}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-dot"
+                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
                 <Icon
@@ -177,14 +184,21 @@ export default function Sidebar({
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-700/40 shadow-[0_0_16px_rgba(16,185,129,0.12)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-transparent dark:from-emerald-500/20 dark:via-cyan-500/10 dark:to-transparent border border-emerald-400/45 shadow-[0_0_22px_rgba(16,185,129,0.24)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full z-10"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_10px_#34d399] z-10"
+                  />
+                )}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-dot"
+                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
                 <Icon

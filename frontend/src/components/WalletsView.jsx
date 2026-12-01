@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { walletsAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { Wallet, Plus, ArrowRightLeft, Trash2, Edit3, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
@@ -258,7 +259,7 @@ export default function WalletsView({ currency = 'BDT' }) {
             <ArrowRightLeft className="w-4 h-4" /> {t('transfer')}
           </button>
           <button onClick={() => { setShowAddModal(true); setEditingWallet(null); setForm({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' }); setError(''); }}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white transition text-sm font-medium shadow">
+            className="mm-neon-btn flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white transition text-sm font-medium">
             <Plus className="w-4 h-4" /> {t('add_wallet')}
           </button>
         </div>
@@ -272,17 +273,31 @@ export default function WalletsView({ currency = 'BDT' }) {
 
       {/* Wallet Cards */}
       {wallets.length === 0 ? (
-        <div className="text-center py-16 text-gray-400 dark:text-slate-500">
+        <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-slate-500 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700">
           <Wallet className="w-14 h-14 mx-auto mb-3 opacity-30" />
           <p className="text-lg font-medium">No wallets yet</p>
           <p className="text-sm">Add your Cash, bKash, Nagad, or Bank account</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {wallets.map(w => (
-            <div key={w.id} className="relative rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden group">
-              <div className="absolute top-0 left-0 right-0 h-1 rounded-t-2xl" style={{ background: w.color }} />
-              <div className="flex items-start justify-between">
+          {wallets.map((w, idx) => (
+            <motion.div
+              key={w.id}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.25, delay: idx * 0.05 }}
+              whileHover={{ y: -5, scale: 1.015 }}
+              className="mm-neon-card relative rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden group"
+            >
+              <div
+                className="absolute top-0 left-0 right-0 h-[3px] rounded-t-2xl"
+                style={{ background: w.color, boxShadow: `0 0 14px ${w.color}` }}
+              />
+              <div
+                className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full blur-2xl opacity-15 group-hover:opacity-35 transition-opacity duration-300"
+                style={{ background: w.color }}
+              />
+              <div className="flex items-start justify-between relative z-10">
                 <div className="flex items-center gap-3">
                   <span className="text-3xl">{w.icon}</span>
                   <div>
@@ -299,18 +314,18 @@ export default function WalletsView({ currency = 'BDT' }) {
                   </button>
                 </div>
               </div>
-              <div className="mt-4">
+              <div className="mt-4 relative z-10">
                 <p className="text-xs text-gray-400 dark:text-slate-400 uppercase tracking-wider">{t('balance')}</p>
-                <p className="text-2xl font-bold mt-1" style={{ color: w.color }}>{fmt(w.balance, currency)}</p>
+                <p className="text-2xl font-bold mt-1" style={{ color: w.color, textShadow: `0 0 16px ${w.color}33` }}>{fmt(w.balance, currency)}</p>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}
 
       {/* Recent Transfers */}
       {transfers.length > 0 && (
-        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
+        <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
           <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-4 flex items-center gap-2">
             <ArrowRightLeft className="w-4 h-4 text-emerald-500" /> Recent Transfers
           </h3>
@@ -391,7 +406,7 @@ export default function WalletsView({ currency = 'BDT' }) {
       )}
 
       {/* Auto SMS Wallet Sync Tip */}
-      <div className="rounded-2xl p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex items-start gap-3">
+      <div className="mm-neon-card rounded-2xl p-4 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 flex items-start gap-3">
         <span className="text-xl flex-shrink-0">📱</span>
         <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           <p className="font-semibold text-emerald-700 dark:text-emerald-300 mb-0.5">

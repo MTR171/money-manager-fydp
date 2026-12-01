@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { Plus, Trash2, Calendar, CheckCircle, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
 import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
@@ -179,16 +180,24 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
 
   const renderBillRow = (bill) => {
     const daysInfo = getDaysInfo(bill.due_date);
+    const isUrgent = !bill.is_paid && (daysInfo.text === 'Overdue' || daysInfo.text === 'Due Today');
     return (
-      <div key={bill.id} className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 rounded-xl border border-slate-100 shadow-sm mb-3 gap-4">
+      <motion.div
+        key={bill.id}
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        whileHover={{ x: 4, y: -2 }}
+        transition={{ duration: 0.2 }}
+        className={`mm-neon-card ${isUrgent ? 'mm-neon-rose' : bill.is_paid ? '' : 'mm-neon-amber'} flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm mb-3 gap-4`}
+      >
         <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-semibold text-slate-800">{bill.title}</h3>
-            <span className="text-xs px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full">{bill.category}</span>
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
+            <h3 className="font-semibold text-slate-800 dark:text-slate-100">{bill.title}</h3>
+            <span className="text-xs px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-full">{bill.category}</span>
             <span className="text-xs px-2 py-0.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/50 rounded-full capitalize">{bill.recurring_frequency.replace('-', ' ')}</span>
           </div>
-          <div className="flex items-center gap-4 text-sm text-slate-500">
-            <span className="font-medium text-slate-900">{fmt(bill.amount, currency)}</span>
+          <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
+            <span className="font-medium text-slate-900 dark:text-slate-100">{fmt(bill.amount, currency)}</span>
             <div className="flex items-center gap-1">
               <Calendar size={14} />
               <span>{new Date(bill.due_date).toLocaleDateString()}</span>
@@ -206,8 +215,8 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
             onClick={() => handleTogglePaid(bill.id)}
             className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${
               bill.is_paid 
-                ? 'bg-green-100 text-green-700 hover:bg-green-200' 
-                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                ? 'bg-green-100 dark:bg-green-950/50 text-green-700 dark:text-green-300 hover:bg-green-200' 
+                : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
             }`}
           >
             <CheckCircle size={18} />
@@ -215,12 +224,12 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
           </button>
           <button 
             onClick={() => handleDelete(bill.id)}
-            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
           >
             <Trash2 size={18} />
           </button>
         </div>
-      </div>
+      </motion.div>
     );
   };
 
@@ -230,7 +239,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Bills & Subscriptions</h1>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors shadow-xs"
+          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors"
         >
           <Plus size={18} /> Add Bill
         </button>
@@ -247,39 +256,41 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center ring-1 ring-amber-400/25">
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-4 relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
+          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center ring-1 ring-amber-400/25 shadow-[0_0_16px_rgba(16,185,129,0.25)]">
             <Calendar size={24} />
           </div>
           <div>
-            <p className="text-sm text-slate-500 font-medium">Total Upcoming</p>
-            <p className="text-2xl font-bold text-slate-800">{fmt(totalUpcoming, currency)}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total Upcoming</p>
+            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{fmt(totalUpcoming, currency)}</p>
           </div>
-        </div>
-        <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4">
-          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${overdueCount > 0 ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-400'}`}>
+        </motion.div>
+        <motion.div whileHover={{ y: -4 }} className={`mm-neon-card ${overdueCount > 0 ? 'mm-neon-rose' : 'mm-neon-amber'} bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-4 relative overflow-hidden`}>
+          <div className={`absolute top-0 inset-x-0 h-[3px] ${overdueCount > 0 ? 'bg-gradient-to-r from-rose-500 to-amber-500 shadow-[0_0_12px_rgba(244,63,94,0.6)]' : 'bg-gradient-to-r from-amber-400 to-emerald-400'}`} />
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${overdueCount > 0 ? 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400' : 'bg-slate-50 dark:bg-slate-900 text-slate-400'}`}>
             <AlertCircle size={24} />
           </div>
           <div>
-            <p className="text-sm text-slate-500 font-medium">Overdue Bills</p>
-            <p className={`text-2xl font-bold ${overdueCount > 0 ? 'text-red-600' : 'text-slate-800'}`}>
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Overdue Bills</p>
+            <p className={`text-2xl font-bold ${overdueCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100'}`}>
               {overdueCount}
             </p>
           </div>
-        </div>
+        </motion.div>
       </div>
 
       <div className="mb-8">
-        <h2 className="text-lg font-semibold text-slate-800 mb-4">Upcoming Bills</h2>
+        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4">Upcoming Bills</h2>
         {loading ? (
           <div className="space-y-3">
-            {[1,2,3].map(i => <div key={i} className="h-20 bg-white border border-slate-100 rounded-xl animate-pulse"></div>)}
+            {[1,2,3].map(i => <div key={i} className="h-20 bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-xl animate-pulse"></div>)}
           </div>
         ) : upcomingBills.length > 0 ? (
           <div>{upcomingBills.map(renderBillRow)}</div>
         ) : (
-          <div className="text-center py-10 bg-white rounded-xl border border-dashed border-slate-300">
-            <p className="text-slate-500">No upcoming bills!</p>
+          <div className="mm-neon-card text-center py-10 bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+            <p className="text-slate-500 dark:text-slate-400">No upcoming bills!</p>
           </div>
         )}
       </div>
@@ -287,7 +298,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
       <div>
         <button 
           onClick={() => setIsPaidCollapsed(!isPaidCollapsed)}
-          className="flex items-center gap-2 text-lg font-semibold text-slate-800 mb-4 hover:text-slate-600"
+          className="flex items-center gap-2 text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4 hover:text-emerald-500 transition-colors"
         >
           {isPaidCollapsed ? <ChevronRight size={20} /> : <ChevronDown size={20} />}
           Paid Bills ({paidBills.length})
@@ -296,10 +307,10 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
         {!isPaidCollapsed && (
           <div>
             {paidBills.length > 0 ? (
-              <div className="opacity-75">{paidBills.map(renderBillRow)}</div>
+              <div className="opacity-85">{paidBills.map(renderBillRow)}</div>
             ) : (
-              <div className="text-center py-10 bg-white rounded-xl border border-dashed border-slate-300">
-                <p className="text-slate-500">No paid bills yet.</p>
+              <div className="mm-neon-card text-center py-10 bg-white dark:bg-slate-800 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">
+                <p className="text-slate-500 dark:text-slate-400">No paid bills yet.</p>
               </div>
             )}
           </div>
@@ -307,9 +318,9 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-            <h2 className="text-xl font-bold mb-4">Add New Bill</h2>
+        <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => setIsModalOpen(false)}>
+          <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-100 dark:border-slate-700" onClick={e => e.stopPropagation()}>
+            <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-4">Add New Bill</h2>
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Title</label>

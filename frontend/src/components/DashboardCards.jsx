@@ -27,16 +27,16 @@ const RiskBadge = ({ riskLevel, confidence }) => {
   );
 };
 
-const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', trend, prefix = '', index = 0 }) => (
+const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', neonVariant = '', trend, prefix = '', index = 0 }) => (
   <motion.div
     initial={{ opacity: 0, y: 14 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: 0.28, delay: index * 0.05, ease: 'easeOut' }}
-    whileHover={{ y: -4, transition: { duration: 0.16 } }}
-    className="bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg hover:border-emerald-300/60 dark:hover:border-emerald-500/40 transition-colors duration-200 relative overflow-hidden group"
+    whileHover={{ y: -5, scale: 1.015, transition: { duration: 0.16 } }}
+    className={`mm-neon-card ${neonVariant} bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group`}
   >
-    <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${accentClass}`} />
-    <div className="pointer-events-none absolute -top-12 -right-12 w-28 h-28 rounded-full bg-emerald-400/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+    <div className={`absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r ${accentClass} shadow-[0_0_12px_rgba(16,185,129,0.6)]`} />
+    <div className="pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full bg-emerald-400/15 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
     <div className="flex items-start justify-between mb-4 relative z-10">
       <div className={`p-3 rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-110 ${colorClass}`}>
         <Icon size={22} className="text-white" />
@@ -101,8 +101,9 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: net_balance,
       subtitle: netSubtitle,
       icon: Wallet,
-      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/35' : 'bg-gradient-to-br from-rose-500 to-red-600',
-      accentClass: net_balance >= 0 ? 'from-emerald-500 via-cyan-500 to-amber-400' : 'from-rose-500 to-red-600',
+      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/45 shadow-[0_0_18px_rgba(16,185,129,0.45)]' : 'bg-gradient-to-br from-rose-500 to-red-600',
+      accentClass: net_balance >= 0 ? 'from-emerald-500 via-cyan-400 to-amber-400' : 'from-rose-500 to-red-600',
+      neonVariant: net_balance >= 0 ? 'mm-neon-cyan' : 'mm-neon-rose',
       prefix: currencySymbol,
     },
     {
@@ -110,8 +111,9 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_income,
       subtitle: periodLabel,
       icon: TrendingUp,
-      colorClass: 'bg-gradient-to-br from-emerald-400 to-green-600',
+      colorClass: 'bg-gradient-to-br from-emerald-400 to-green-600 shadow-[0_0_16px_rgba(16,185,129,0.4)]',
       accentClass: 'from-emerald-400 to-green-500',
+      neonVariant: '',
       prefix: currencySymbol,
     },
     {
@@ -119,8 +121,9 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: total_expense,
       subtitle: periodLabel,
       icon: TrendingDown,
-      colorClass: 'bg-gradient-to-br from-rose-500 to-orange-500',
+      colorClass: 'bg-gradient-to-br from-rose-500 to-orange-500 shadow-[0_0_16px_rgba(244,63,94,0.4)]',
       accentClass: 'from-rose-500 to-orange-400',
+      neonVariant: 'mm-neon-rose',
       prefix: currencySymbol,
     },
     {
@@ -128,8 +131,9 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: `${savings_rate.toFixed(1)}%`,
       subtitle: t('of_income_saved'),
       icon: PiggyBank,
-      colorClass: savings_rate >= 20 ? 'bg-gradient-to-br from-teal-500 to-cyan-600' : savings_rate >= 10 ? 'bg-gradient-to-br from-amber-400 to-orange-500' : 'bg-gradient-to-br from-pink-500 to-rose-600',
-      accentClass: savings_rate >= 20 ? 'from-teal-500 to-cyan-500' : savings_rate >= 10 ? 'from-amber-400 to-orange-500' : 'from-pink-500 to-rose-500',
+      colorClass: savings_rate >= 20 ? 'bg-gradient-to-br from-teal-500 to-cyan-600 shadow-[0_0_16px_rgba(34,211,238,0.4)]' : savings_rate >= 10 ? 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-[0_0_16px_rgba(245,158,11,0.4)]' : 'bg-gradient-to-br from-pink-500 to-rose-600 shadow-[0_0_16px_rgba(244,63,94,0.4)]',
+      accentClass: savings_rate >= 20 ? 'from-teal-500 to-cyan-400' : savings_rate >= 10 ? 'from-amber-400 to-orange-500' : 'from-pink-500 to-rose-500',
+      neonVariant: savings_rate >= 20 ? 'mm-neon-cyan' : savings_rate >= 10 ? 'mm-neon-amber' : 'mm-neon-rose',
       prefix: '',
     },
     {
@@ -137,8 +141,9 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       value: risk.risk_level || 'N/A',
       subtitle: `Confidence: ${((risk.confidence_score || 0) * 100).toFixed(0)}%`,
       icon: AlertTriangle,
-      colorClass: risk.risk_level === 'Low' ? 'bg-gradient-to-br from-emerald-500 to-teal-500' : risk.risk_level === 'High' ? 'bg-gradient-to-br from-red-500 to-rose-600' : 'bg-gradient-to-br from-amber-400 to-orange-500',
+      colorClass: risk.risk_level === 'Low' ? 'bg-gradient-to-br from-emerald-500 to-teal-500 shadow-[0_0_16px_rgba(16,185,129,0.4)]' : risk.risk_level === 'High' ? 'bg-gradient-to-br from-red-500 to-rose-600 shadow-[0_0_16px_rgba(244,63,94,0.45)]' : 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-[0_0_16px_rgba(245,158,11,0.45)]',
       accentClass: risk.risk_level === 'Low' ? 'from-emerald-400 to-teal-500' : risk.risk_level === 'High' ? 'from-red-500 to-rose-600' : 'from-amber-400 to-orange-500',
+      neonVariant: risk.risk_level === 'Low' ? '' : risk.risk_level === 'High' ? 'mm-neon-rose' : 'mm-neon-amber',
       prefix: '',
     },
   ];

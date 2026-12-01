@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutDashboard, ArrowUpDown, Wallet, HandCoins, MoreHorizontal, Target, Receipt, BarChart3, PiggyBank, Settings, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -24,13 +25,21 @@ export default function BottomNav({ activeView, onNavigate }) {
 
   return (
     <>
+      <AnimatePresence>
       {moreOpen && (
-        <div
-          className="fixed inset-0 z-40 md:hidden bg-black/40 backdrop-blur-xs"
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-40 md:hidden bg-black/50 backdrop-blur-sm"
           onClick={() => setMoreOpen(false)}
         >
-          <div
-            className="absolute bottom-16 left-3 right-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="mm-neon-card absolute bottom-16 left-3 right-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -48,21 +57,22 @@ export default function BottomNav({ activeView, onNavigate }) {
                     onClick={() => { onNavigate(key); setMoreOpen(false); }}
                     className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
                       active
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400/70 text-emerald-700 dark:text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
                         : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    <Icon size={18} className={active ? 'text-emerald-500' : color} />
+                    <Icon size={18} className={active ? 'text-emerald-400' : color} />
                     <span>{t(i18nKey)}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 shadow-2xl">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/90 dark:bg-[#08130f]/90 backdrop-blur-xl border-t border-emerald-200/50 dark:border-emerald-500/25 shadow-[0_-8px_30px_rgba(0,0,0,0.25)]">
         <div className="flex items-center justify-around px-1 py-1">
           {PRIMARY_ITEMS.map(({ key, i18nKey, icon: Icon }) => {
             const isActive = activeView === key;
@@ -70,16 +80,23 @@ export default function BottomNav({ activeView, onNavigate }) {
               <button
                 key={key}
                 onClick={() => { onNavigate(key); setMoreOpen(false); }}
-                className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
+                className={`relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
                   isActive
-                    ? 'text-emerald-500'
+                    ? 'text-emerald-500 dark:text-emerald-300'
                     : 'text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300'
                 }`}
               >
-                <div className={`p-1.5 rounded-xl transition-all ${isActive ? 'bg-emerald-50 dark:bg-emerald-950/50' : ''}`}>
-                  <Icon className={`w-5 h-5 transition-all ${isActive ? 'scale-110' : ''}`} />
+                <div className="relative p-1.5 rounded-xl">
+                  {isActive && (
+                    <motion.span
+                      layoutId="bottomnav-neon-pill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                      className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.35)]"
+                    />
+                  )}
+                  <Icon className={`relative z-10 w-5 h-5 transition-all ${isActive ? 'scale-110' : ''}`} />
                 </div>
-                <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-500' : ''}`}>
+                <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-500 dark:text-emerald-300 font-semibold' : ''}`}>
                   {t(i18nKey)}
                 </span>
               </button>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { Plus, Trash2, Calendar, Target, Pencil, X } from 'lucide-react';
 import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
@@ -242,7 +243,7 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Saving Goals</h1>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold shadow-xs"
+          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold"
         >
           <Plus size={16} /> New Goal
         </button>
@@ -265,23 +266,31 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
           ))}
         </div>
       ) : goals.length === 0 ? (
-        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-slate-700">
-          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/50 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/30">
+        <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-slate-700">
+          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/50 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/30 shadow-[0_0_24px_rgba(16,185,129,0.25)]">
             <Target className="w-12 h-12 text-emerald-600 dark:text-emerald-400" />
           </div>
           <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">No goals yet</h2>
           <p className="text-slate-500 dark:text-slate-400 mb-6">Create your first savings goal!</p>
-          <button onClick={() => setIsCreateOpen(true)} className="flex items-center gap-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm font-semibold">
+          <button onClick={() => setIsCreateOpen(true)} className="mm-neon-btn flex items-center gap-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm font-semibold">
             <Plus size={16} /> Create Goal
           </button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {goals.map((goal) => {
+          {goals.map((goal, idx) => {
             const progress = calculateProgress(goal.current_amount, goal.target_amount);
             const colorClass = getProgressBarColor(progress, goal.deadline, goal.current_amount, goal.target_amount);
             return (
-              <div key={goal.id} className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-6 border border-slate-100 dark:border-slate-700 hover:shadow-md transition-all duration-200">
+              <motion.div
+                key={goal.id}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: idx * 0.05 }}
+                whileHover={{ y: -5, scale: 1.015 }}
+                className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-6 border border-slate-100 dark:border-slate-700 relative overflow-hidden group"
+              >
+                <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
                     <span className="text-3xl">{goal.icon}</span>
@@ -316,15 +325,20 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
                   <span className="font-semibold text-slate-800 dark:text-slate-200">{progress}%</span>
                 </div>
 
-                <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 mb-4">
-                  <div className={`${colorClass} h-2.5 rounded-full transition-all duration-500`} style={{ width: `${progress}%` }} />
+                <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 mb-4 overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${progress}%` }}
+                    transition={{ duration: 0.55, ease: 'easeOut' }}
+                    className={`${colorClass} h-2.5 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.65)]`}
+                  />
                 </div>
 
                 <div className="flex items-center text-xs text-slate-500 dark:text-slate-400 gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-700">
                   <Calendar size={13} />
                   <span>{getDaysUntil(goal.deadline)}</span>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>

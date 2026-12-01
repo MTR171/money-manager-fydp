@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion } from 'framer-motion';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell } from 'recharts';
 import apiClient, { analyticsAPI, transactionsAPI } from '../api/client';
 import { Download, TrendingUp, AlertTriangle } from 'lucide-react';
@@ -250,7 +251,7 @@ export default function ReportsView({ currency = 'BDT' }) {
             type="button"
             onClick={handleExportPDF}
             disabled={exportingPdf}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow-sm transition-all disabled:opacity-60"
+            className="mm-neon-btn flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white transition-all disabled:opacity-60"
           >
             <Download size={14} /> {exportingPdf ? 'Generating PDF...' : t('export_pdf')}
           </button>
@@ -259,7 +260,11 @@ export default function ReportsView({ currency = 'BDT' }) {
 
       {/* Spending Forecast Panel */}
       {showForecast && (
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-emerald-200/70 dark:border-emerald-800/50 space-y-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-emerald-200/70 dark:border-emerald-800/50 space-y-4"
+        >
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
@@ -290,12 +295,16 @@ export default function ReportsView({ currency = 'BDT' }) {
               ))}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       {/* Anomaly Alerts Panel */}
       {showAnomalies && (
-        <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-amber-200/70 dark:border-amber-800/50 space-y-3">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mm-neon-card mm-neon-amber bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-amber-200/70 dark:border-amber-800/50 space-y-3"
+        >
           <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
             <AlertTriangle size={17} className="text-amber-500" /> Anomaly Detection (3x Above Category Average)
           </h2>
@@ -320,11 +329,15 @@ export default function ReportsView({ currency = 'BDT' }) {
               ))}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       {/* Section A: Cashflow Trend */}
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+      <motion.div
+        whileHover={{ y: -3 }}
+        className="mm-neon-card bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 relative overflow-hidden"
+      >
+        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Cashflow Trend</h2>
           <div className="flex bg-slate-100 dark:bg-slate-900 rounded-lg p-1">
@@ -332,11 +345,15 @@ export default function ReportsView({ currency = 'BDT' }) {
               <button
                 key={m}
                 onClick={() => setTrendMonths(m)}
-                className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                  trendMonths === m ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                className={`relative px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                  trendMonths === m ? 'text-emerald-600 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
                 }`}
               >
-                {m}M
+                {trendMonths === m && (
+                  <motion.span layoutId="reports-months-pill" transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    className="absolute inset-0 rounded-md bg-white dark:bg-[#1a3428] border border-emerald-400/40 shadow-[0_0_12px_rgba(16,185,129,0.25)]" />
+                )}
+                <span className="relative z-10">{m}M</span>
               </button>
             ))}
           </div>
@@ -360,10 +377,14 @@ export default function ReportsView({ currency = 'BDT' }) {
             </ResponsiveContainer>
           )}
         </div>
-      </div>
+      </motion.div>
 
       {/* Section B: Category Spending */}
-      <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700">
+      <motion.div
+        whileHover={{ y: -3 }}
+        className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 relative overflow-hidden"
+      >
+        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-cyan-400 via-violet-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">Category Spending</h2>
           <div className="flex gap-2">
@@ -437,7 +458,7 @@ export default function ReportsView({ currency = 'BDT' }) {
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Brain, AlertTriangle, Info, CheckCircle, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
 
 const TYPE_CONFIG = {
@@ -57,15 +58,21 @@ const AIRecommendations = ({ recommendations, onRefresh, loading = false }) => {
     typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : v;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: 0.1 }}
+      className="mm-neon-card mm-neon-amber bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative"
+    >
+      <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-400 shadow-[0_0_12px_rgba(245,158,11,0.5)]" />
 
       {/* ── Compact Header ───────────────────────────────────────────── */}
       <div
-        className="flex items-center justify-between px-4 py-2.5 cursor-pointer select-none"
+        className="flex items-center justify-between px-4 py-3 cursor-pointer select-none"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-2">
-          <div className="p-1.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-700/40 rounded-lg">
+          <div className="p-1.5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-700/40 rounded-lg shadow-[0_0_12px_rgba(245,158,11,0.25)]">
             <Brain size={15} className="text-amber-500 dark:text-amber-400" />
           </div>
           <div>
@@ -88,8 +95,15 @@ const AIRecommendations = ({ recommendations, onRefresh, loading = false }) => {
       </div>
 
       {/* ── Expanded Body ────────────────────────────────────────────── */}
+      <AnimatePresence initial={false}>
       {expanded && (
-        <div className="px-4 pb-6 space-y-3 border-t border-gray-50">
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.22 }}
+          className="px-4 pb-6 space-y-3 border-t border-gray-50 overflow-hidden"
+        >
 
           {/* Spending Overview */}
           {hasMetrics && (
@@ -169,9 +183,10 @@ const AIRecommendations = ({ recommendations, onRefresh, loading = false }) => {
               <span className="text-xs">Analysing your finances…</span>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
-    </div>
+      </AnimatePresence>
+    </motion.div>
   );
 };
 

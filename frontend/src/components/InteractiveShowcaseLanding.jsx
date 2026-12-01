@@ -116,6 +116,7 @@ export default function InteractiveShowcaseLanding({ children }) {
   const [activeStep, setActiveStep] = useState('02');
   const [feedIdx, setFeedIdx] = useState(0);
 
+  const containerRef = useRef(null);
   const timelineRef = useRef(null);
   const { scrollYProgress } = useScroll({
     target: timelineRef,
@@ -126,7 +127,14 @@ export default function InteractiveShowcaseLanding({ children }) {
     damping: 22,
     restDelta: 0.001,
   });
-  const glowOpacity = useTransform(smoothProgress, [0, 0.08, 1], [0.25, 0.95, 1]);
+  const glowOpacity = useTransform(smoothProgress, [0, 0.08, 1], [0.35, 1, 1]);
+
+  const handleMouseMove = (e) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    containerRef.current.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    containerRef.current.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  };
 
   // Cycle simulated SMS feed card gently in Overview
   useEffect(() => {
@@ -166,14 +174,27 @@ export default function InteractiveShowcaseLanding({ children }) {
 
   return (
     <div
+      ref={containerRef}
+      onMouseMove={handleMouseMove}
       className="relative min-h-screen overflow-x-clip text-slate-100 select-none sm:select-auto"
       style={{
+        '--mx': '50%',
+        '--my': '20%',
         background:
-          'radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.16), transparent 42%), radial-gradient(circle at 84% 34%, rgba(56, 189, 248, 0.13), transparent 45%), radial-gradient(circle at 30% 72%, rgba(168, 85, 247, 0.12), transparent 48%), linear-gradient(160deg, #060d0a 0%, #091712 45%, #071018 100%)',
+          'radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.22), transparent 42%), radial-gradient(circle at 84% 34%, rgba(56, 189, 248, 0.18), transparent 45%), radial-gradient(circle at 30% 72%, rgba(168, 85, 247, 0.16), transparent 48%), linear-gradient(160deg, #040a08 0%, #081511 45%, #060e16 100%)',
       }}
     >
+      {/* Interactive Cursor Neon Spotlight */}
+      <div
+        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-300"
+        style={{
+          background:
+            'radial-gradient(520px circle at var(--mx) var(--my), rgba(34, 211, 238, 0.13), rgba(16, 185, 129, 0.07) 40%, transparent 72%)',
+        }}
+      />
+
       {/* Blueprint Grid Overlay */}
-      <div className="pointer-events-none fixed inset-0 mm-blueprint-grid opacity-55" />
+      <div className="pointer-events-none fixed inset-0 mm-blueprint-grid opacity-65" />
 
       {/* Top Sticky Quick Header */}
       <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060f0c]/75 backdrop-blur-xl">
@@ -431,24 +452,37 @@ export default function InteractiveShowcaseLanding({ children }) {
               strokeDasharray="7 9"
             />
 
-            {/* Soft outer neon glow drawn on scroll */}
+            {/* Ultra-wide ambient neon outer bloom */}
             <motion.path
               d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
               fill="none"
               stroke="url(#mmNeonPathGrad)"
-              strokeWidth="7"
+              strokeWidth="16"
+              strokeLinecap="round"
+              filter="url(#mmLaserGlow)"
+              opacity={0.38}
+              style={{ pathLength: smoothProgress }}
+            />
+
+            {/* Bright inner neon glow drawn on scroll */}
+            <motion.path
+              d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
+              fill="none"
+              stroke="url(#mmNeonPathGrad)"
+              strokeWidth="7.5"
               strokeLinecap="round"
               filter="url(#mmLaserGlow)"
               style={{ pathLength: smoothProgress, opacity: glowOpacity }}
             />
 
-            {/* Crisp bright core spline drawn on scroll */}
+            {/* Crisp luminous white-cyan laser core */}
             <motion.path
               d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
               fill="none"
-              stroke="url(#mmNeonPathGrad)"
-              strokeWidth="2.75"
+              stroke="#ecfeff"
+              strokeWidth="2.2"
               strokeLinecap="round"
+              opacity={0.92}
               style={{ pathLength: smoothProgress }}
             />
           </svg>

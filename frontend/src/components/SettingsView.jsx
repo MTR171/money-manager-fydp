@@ -23,8 +23,8 @@ const CURRENCY_SYMBOLS = {
 };
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
-const Section = ({ icon: Icon, title, subtitle, children, iconBg = 'bg-emerald-50 dark:bg-emerald-950/60', iconColor = 'text-emerald-600 dark:text-emerald-400' }) => (
-  <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm overflow-hidden">
+const Section = ({ icon: Icon, title, subtitle, children, iconBg = 'bg-emerald-50 dark:bg-emerald-950/60', iconColor = 'text-emerald-600 dark:text-emerald-400', neon = '' }) => (
+  <div className={`mm-neon-card ${neon} bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm overflow-hidden`}>
     <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-slate-700">
       <div className={`p-2 rounded-xl ${iconBg}`}>
         <Icon size={18} className={iconColor} />
@@ -566,7 +566,8 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
         {/* ── Left Column: Avatar Card & Offline Sync Status Widget ───────── */}
         <div className="lg:col-span-1 space-y-6">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-6 text-center">
+          <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-6 text-center relative overflow-hidden">
+            <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
             <div className="w-20 h-20 rounded-full bg-gradient-to-br from-emerald-600 via-teal-500 to-amber-400 flex items-center justify-center mx-auto mb-4 shadow-md">
               <span className="text-white text-3xl font-bold">
                 {((user && user.full_name && user.full_name[0]) || 'U').toUpperCase()}
@@ -595,7 +596,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
           </div>
 
           {/* ── Offline Sync Status Widget ─────────────────────────────────── */}
-          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-5">
+          <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-5">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2.5">
                 <div className={`p-2 rounded-xl ${

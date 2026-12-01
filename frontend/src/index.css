@@ -160,13 +160,99 @@ html.dark .recharts-text {
 }
 
 
-/* ── Blueprint Grid & Neon Showcase Utilities ───────────────────────────────── */
+/* ── Blueprint Grid & App-Wide Neon Glass System ────────────────────────────── */
 
 .mm-blueprint-grid {
     background-image:
-        linear-gradient(to right, rgba(16, 185, 129, 0.06) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(16, 185, 129, 0.06) 1px, transparent 1px);
-    background-size: 44px 44px;
+        linear-gradient(to right, rgba(16, 185, 129, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(16, 185, 129, 0.055) 1px, transparent 1px);
+    background-size: 42px 42px;
+}
+
+html.dark .mm-blueprint-grid {
+    background-image:
+        linear-gradient(to right, rgba(16, 185, 129, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px);
+}
+
+/* Global Interactive Neon Glass Card */
+.mm-neon-card {
+    position: relative;
+    transition: transform 0.22s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    box-shadow: 0 4px 20px -6px rgba(16, 185, 129, 0.14);
+}
+
+.mm-neon-card:hover {
+    border-color: rgba(16, 185, 129, 0.55) !important;
+    box-shadow: 0 0 28px -4px rgba(16, 185, 129, 0.28), 0 8px 24px -8px rgba(6, 182, 212, 0.18);
+}
+
+html.dark .mm-neon-card {
+    background-color: rgba(16, 33, 25, 0.86) !important;
+    backdrop-filter: blur(14px);
+    border-color: rgba(16, 185, 129, 0.26) !important;
+    box-shadow:
+        0 0 24px -8px rgba(16, 185, 129, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+html.dark .mm-neon-card:hover {
+    border-color: rgba(52, 211, 153, 0.65) !important;
+    box-shadow:
+        0 0 36px -4px rgba(16, 185, 129, 0.42),
+        0 0 16px -4px rgba(34, 211, 238, 0.22),
+        inset 0 1px 0 rgba(110, 231, 183, 0.14);
+}
+
+/* Color-tuned Neon Card Accents */
+.mm-neon-cyan:hover,
+html.dark .mm-neon-cyan:hover {
+    border-color: rgba(34, 211, 238, 0.72) !important;
+    box-shadow: 0 0 34px -4px rgba(34, 211, 238, 0.36), inset 0 1px 0 rgba(165, 243, 252, 0.14) !important;
+}
+html.dark .mm-neon-cyan {
+    border-color: rgba(34, 211, 238, 0.28) !important;
+    box-shadow: 0 0 22px -8px rgba(34, 211, 238, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.mm-neon-amber:hover,
+html.dark .mm-neon-amber:hover {
+    border-color: rgba(245, 158, 11, 0.72) !important;
+    box-shadow: 0 0 34px -4px rgba(245, 158, 11, 0.34), inset 0 1px 0 rgba(253, 230, 138, 0.14) !important;
+}
+html.dark .mm-neon-amber {
+    border-color: rgba(245, 158, 11, 0.28) !important;
+    box-shadow: 0 0 22px -8px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.mm-neon-violet:hover,
+html.dark .mm-neon-violet:hover {
+    border-color: rgba(167, 139, 250, 0.72) !important;
+    box-shadow: 0 0 34px -4px rgba(167, 139, 250, 0.34), inset 0 1px 0 rgba(221, 214, 254, 0.14) !important;
+}
+html.dark .mm-neon-violet {
+    border-color: rgba(167, 139, 250, 0.28) !important;
+    box-shadow: 0 0 22px -8px rgba(167, 139, 250, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.mm-neon-rose:hover,
+html.dark .mm-neon-rose:hover {
+    border-color: rgba(244, 63, 94, 0.7) !important;
+    box-shadow: 0 0 34px -4px rgba(244, 63, 94, 0.32), inset 0 1px 0 rgba(254, 205, 211, 0.12) !important;
+}
+html.dark .mm-neon-rose {
+    border-color: rgba(244, 63, 94, 0.28) !important;
+    box-shadow: 0 0 22px -8px rgba(244, 63, 94, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.mm-neon-btn {
+    box-shadow: 0 0 20px -2px rgba(16, 185, 129, 0.48), 0 4px 12px rgba(6, 182, 212, 0.22);
+    transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.mm-neon-btn:hover {
+    box-shadow: 0 0 28px 0 rgba(16, 185, 129, 0.65), 0 0 14px rgba(34, 211, 238, 0.42);
+    filter: brightness(1.06);
 }
 
 @media (prefers-reduced-motion: reduce) {

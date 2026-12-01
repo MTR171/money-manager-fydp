@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { AlertTriangle, X, Edit2, Plus, Info, CheckCircle, RotateCw, Trash2, Tag } from 'lucide-react';
 import apiClient, { budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
@@ -31,13 +32,19 @@ const MONTHS = [
 const YEARS = Array.from({ length: Math.max(5, new Date().getFullYear() - 2024 + 3) }, (_, i) => 2024 + i);
 
 const ProgressBar = ({ pct }) => {
-  const color = pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+  const color = pct >= 100
+    ? 'bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.65)]'
+    : pct >= 80
+    ? 'bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.65)]'
+    : 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.65)]';
   const width = Math.min(pct, 100);
   return (
     <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
-      <div
-        className={`${color} h-2.5 rounded-full transition-all duration-500`}
-        style={{ width: `${width}%` }}
+      <motion.div
+        initial={{ width: 0 }}
+        animate={{ width: `${width}%` }}
+        transition={{ duration: 0.55, ease: 'easeOut' }}
+        className={`${color} h-2.5 rounded-full`}
       />
     </div>
   );
@@ -381,15 +388,14 @@ const MyBudgetsTab = ({ currency }) => {
       {/* Summary row */}
       {anyLimitSet && (
         <div className="grid grid-cols-3 gap-3">
-          {[
-            { label: 'Total Effective Budget', value: fmt(totalLimit, currency), color: 'text-emerald-600 dark:text-emerald-400' },
-            { label: 'Total Spent',    value: fmt(totalSpent, currency), color: totalSpent > totalLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100' },
-            { label: 'Remaining',      value: fmt(Math.max(totalLimit - totalSpent, 0), currency), color: 'text-emerald-600 dark:text-emerald-400' },
+          {[{ label: 'Total Effective Budget', value: fmt(totalLimit, currency), color: 'text-emerald-600 dark:text-emerald-400', neon: 'mm-neon-cyan' },
+            { label: 'Total Spent',    value: fmt(totalSpent, currency), color: totalSpent > totalLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100', neon: totalSpent > totalLimit ? 'mm-neon-rose' : 'mm-neon-amber' },
+            { label: 'Remaining',      value: fmt(Math.max(totalLimit - totalSpent, 0), currency), color: 'text-emerald-600 dark:text-emerald-400', neon: '' },
           ].map(s => (
-            <div key={s.label} className="bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm p-3 text-center">
+            <motion.div key={s.label} whileHover={{ y: -3 }} className={`mm-neon-card ${s.neon} bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm p-3 text-center`}>
               <p className="text-xs text-slate-400 mb-1">{s.label}</p>
               <p className={`font-bold text-base ${s.color}`}>{s.value}</p>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}
@@ -429,8 +435,17 @@ const MyBudgetsTab = ({ currency }) => {
             const pct = hasLimit ? Math.min(Math.round((data.spent / cap) * 100), 100) : 0;
             const pctColor = pct >= 100 ? 'text-red-600 dark:text-red-400' : pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400';
 
+            const neonVariant = pct >= 100 ? 'mm-neon-rose' : pct >= 80 ? 'mm-neon-amber' : cat.is_custom ? 'mm-neon-violet' : '';
+
             return (
-              <div key={cat.name} className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 border border-slate-100 dark:border-slate-700">
+              <motion.div
+                key={cat.name}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.22 }}
+                className={`mm-neon-card ${neonVariant} bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 border border-slate-100 dark:border-slate-700 relative overflow-hidden`}
+              >
                 <div className="flex justify-between items-center mb-3 gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="text-xl">{cat.icon || '📌'}</span>
@@ -500,7 +515,7 @@ const MyBudgetsTab = ({ currency }) => {
                     </div>
                   </div>
                 )}
-              </div>
+              </motion.div>
             );
           })}
         </div>
@@ -709,7 +724,7 @@ const BenchmarkTab = ({ currency }) => {
             : (pct >= 100 ? 'text-red-600 dark:text-red-400' : pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
 
           return (
-            <div key={p.label} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-4">
+            <motion.div key={p.label} whileHover={{ y: -4 }} className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-4">
               <p className="font-bold text-slate-700 dark:text-slate-100 text-sm mb-0.5">{p.label}</p>
               <p className="text-xs text-slate-400 mb-3">{p.desc}</p>
               <div className="flex justify-between items-end mb-1.5">
@@ -717,15 +732,20 @@ const BenchmarkTab = ({ currency }) => {
                 <span className={`text-xs font-semibold ${textColor}`}>{pct}%</span>
               </div>
               <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
-                <div className={`${color} h-2 rounded-full transition-all`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${Math.min(pct, 100)}%` }}
+                  transition={{ duration: 0.55 }}
+                  className={`${color} h-2 rounded-full shadow-[0_0_10px_rgba(16,185,129,0.5)]`}
+                />
               </div>
               <p className="text-xs text-slate-400 mt-1">Target: {fmt(p.target, currency)}</p>
-            </div>
+            </motion.div>
           );
         })}
       </div>
 
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
+      <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700">
           <h3 className="font-bold text-slate-700 dark:text-slate-100 text-sm">Category-by-Category Comparison</h3>
           <p className="text-xs text-slate-400 mt-0.5">How your actual spending compares to the 50/30/20 suggested limit per category</p>
@@ -768,19 +788,26 @@ export default function BudgetsView({ currency = 'BDT' }) {
 
   return (
     <div className="space-y-5">
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-1.5 flex gap-1">
+      <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-1.5 flex gap-1">
         {tabs.map(t => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all ${
+            className={`relative flex-1 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all ${
               tab === t.id
-                ? 'bg-emerald-600 text-white shadow-sm'
+                ? 'text-white'
                 : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/60'
             }`}
           >
-            <span>{t.label}</span>
-            <span className={`block text-xs font-normal mt-0.5 ${tab === t.id ? 'text-emerald-100' : 'text-slate-400'}`}>
+            {tab === t.id && (
+              <motion.span
+                layoutId="budgets-tab-pill"
+                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 shadow-[0_0_20px_rgba(16,185,129,0.4)]"
+              />
+            )}
+            <span className="relative z-10">{t.label}</span>
+            <span className={`relative z-10 block text-xs font-normal mt-0.5 ${tab === t.id ? 'text-emerald-100' : 'text-slate-400'}`}>
               {t.desc}
             </span>
           </button>

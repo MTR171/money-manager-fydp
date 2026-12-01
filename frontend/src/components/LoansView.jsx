@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
 import { loansAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { HandCoins, Plus, Check, Trash2, X, User, TrendingUp, TrendingDown } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
@@ -195,63 +196,80 @@ export default function LoansView({ currency = 'BDT' }) {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm">
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
             <TrendingUp className="w-4 h-4 text-emerald-500" />
             <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('i_lent')}</p>
           </div>
           <p className="text-xl font-bold text-emerald-500">{fmt(summary.total_lent, currency)}</p>
           <p className="text-xs text-gray-400 mt-1">People owe you</p>
-        </div>
-        <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm">
+        </motion.div>
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-rose-500 to-orange-400 shadow-[0_0_12px_rgba(244,63,94,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
             <TrendingDown className="w-4 h-4 text-red-400" />
             <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('i_borrowed')}</p>
           </div>
           <p className="text-xl font-bold text-red-400">{fmt(summary.total_borrowed, currency)}</p>
           <p className="text-xs text-gray-400 mt-1">You owe others</p>
-        </div>
-        <div className={`bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm ${summary.net >= 0 ? 'border-emerald-100 dark:border-emerald-900/40' : 'border-red-100 dark:border-red-900/40'}`}>
+        </motion.div>
+        <motion.div whileHover={{ y: -4 }} className={`mm-neon-card ${summary.net >= 0 ? 'mm-neon-amber' : 'mm-neon-rose'} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm relative overflow-hidden ${summary.net >= 0 ? 'border-emerald-100 dark:border-emerald-900/40' : 'border-red-100 dark:border-red-900/40'}`}>
+          <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,158,11,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
             <HandCoins className="w-4 h-4 text-amber-500" />
             <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">Net Position</p>
           </div>
           <p className={`text-xl font-bold ${summary.net >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>{fmt(Math.abs(summary.net), currency)}</p>
           <p className="text-xs text-gray-400 mt-1">{summary.net >= 0 ? 'Net you receive' : 'Net you owe'}</p>
-        </div>
+        </motion.div>
       </div>
 
       {/* Tabs + Show settled toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl w-fit">
+        <div className="flex gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl w-fit border border-slate-200/70 dark:border-emerald-500/20">
           <button onClick={() => setActiveTab('lent')}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'lent' ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
-            💸 {t('i_lent')}
+            className={`relative px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'lent' ? 'text-emerald-600 dark:text-emerald-300' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
+            {activeTab === 'lent' && (
+              <motion.span layoutId="loans-tab-pill" transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                className="absolute inset-0 rounded-lg bg-white dark:bg-emerald-500/20 border border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.28)]" />
+            )}
+            <span className="relative z-10">💸 {t('i_lent')}</span>
           </button>
           <button onClick={() => setActiveTab('borrowed')}
-            className={`px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'borrowed' ? 'bg-white dark:bg-slate-700 text-red-500 shadow' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
-            🤲 {t('i_borrowed')}
+            className={`relative px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'borrowed' ? 'text-rose-500 dark:text-rose-300' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
+            {activeTab === 'borrowed' && (
+              <motion.span layoutId="loans-tab-pill" transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                className="absolute inset-0 rounded-lg bg-white dark:bg-rose-500/20 border border-rose-400/50 shadow-[0_0_16px_rgba(244,63,94,0.28)]" />
+            )}
+            <span className="relative z-10">🤲 {t('i_borrowed')}</span>
           </button>
         </div>
 
         <button onClick={() => setShowSettled(s => !s)}
-          className={`text-xs px-3 py-1.5 rounded-full border transition ${showSettled ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400' : 'border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400'}`}>
+          className={`text-xs px-3 py-1.5 rounded-full border transition ${showSettled ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.25)]' : 'border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-400'}`}>
           {showSettled ? '✓ Showing All' : 'Show Settled'}
         </button>
       </div>
 
       {/* Loan List */}
       {filtered.length === 0 ? (
-        <div className="text-center py-16 text-gray-400 dark:text-slate-500">
+        <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-slate-500 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700">
           <HandCoins className="w-14 h-14 mx-auto mb-3 opacity-30" />
           <p className="text-lg font-medium">{activeTab === 'lent' ? 'No money lent' : 'No money borrowed'}</p>
           <p className="text-sm">Add a new entry above</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map(l => (
-            <div key={l.id}
-              className={`bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm flex items-center gap-4 ${l.is_settled ? 'opacity-60 border-gray-100 dark:border-slate-700' : 'border-gray-100 dark:border-slate-700'}`}>
+          {filtered.map((l, idx) => (
+            <motion.div
+              key={l.id}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, delay: idx * 0.04 }}
+              whileHover={{ x: 4, y: -2 }}
+              className={`mm-neon-card ${activeTab === 'borrowed' ? 'mm-neon-rose' : ''} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm flex items-center gap-4 ${l.is_settled ? 'opacity-60 border-gray-100 dark:border-slate-700' : 'border-gray-100 dark:border-slate-700'}`}
+            >
               <div className={`flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center ${activeTab === 'lent' ? 'bg-emerald-50 dark:bg-emerald-950/50' : 'bg-red-50 dark:bg-red-950/50'}`}>
                 <User className={`w-5 h-5 ${activeTab === 'lent' ? 'text-emerald-500' : 'text-red-400'}`} />
               </div>
@@ -279,7 +297,7 @@ export default function LoansView({ currency = 'BDT' }) {
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-            </div>
+            </motion.div>
           ))}
         </div>
       )}

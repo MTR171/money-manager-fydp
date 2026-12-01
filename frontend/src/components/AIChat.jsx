@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Bot, Send, X, Sparkles, Loader2 } from 'lucide-react';
 import { analyticsAPI } from '../api/client';
 
@@ -54,21 +55,30 @@ export default function AIChat({ onTransactionCreated, stacked = false }) {
   return (
     <>
       {/* Floating AI Assistant Toggle Button */}
-      <button
+      <motion.button
         type="button"
+        whileHover={{ scale: 1.09 }}
+        whileTap={{ scale: 0.93 }}
         onClick={() => setOpen((o) => !o)}
         aria-label="Toggle AI Assistant"
         title="AI Finance Assistant"
         className={`${
           stacked ? 'w-12 h-12' : 'fixed bottom-40 right-6 md:bottom-24 z-40 w-12 h-12'
-        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 hover:scale-105 active:scale-95 text-white shadow-lg shadow-amber-500/25 ring-2 ring-white/80 dark:ring-slate-900 flex items-center justify-center transition-all`}
+        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 text-white shadow-[0_0_24px_rgba(245,158,11,0.45)] ring-2 ring-amber-300/70 dark:ring-amber-400/60 flex items-center justify-center transition-shadow`}
       >
         {open ? <X size={20} /> : <Bot size={21} />}
-      </button>
+      </motion.button>
 
       {/* Chat Drawer / Panel */}
+      <AnimatePresence>
       {open && (
-        <div className="fixed bottom-52 right-4 sm:right-6 md:bottom-40 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[70vh] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-emerald-200/80 dark:border-slate-700 overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0, y: 18, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 14, scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          className="mm-neon-card mm-neon-cyan fixed bottom-52 right-4 sm:right-6 md:bottom-40 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[70vh] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden"
+        >
           {/* Header */}
           <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -149,8 +159,9 @@ export default function AIChat({ onTransactionCreated, stacked = false }) {
               <Send size={15} />
             </button>
           </form>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </>
   );
 }

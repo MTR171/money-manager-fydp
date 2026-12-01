@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   PieChart, Pie, Cell, Tooltip, Legend, ResponsiveContainer,
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine,
@@ -71,11 +72,18 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       {/* Expense Breakdown Pie Chart */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200 relative overflow-hidden">
-        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-500" />
-        <div className="flex items-center justify-between mb-6">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32 }}
+        whileHover={{ y: -3 }}
+        className="mm-neon-card mm-neon-cyan bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden group"
+      >
+        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
+        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-cyan-400/12 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="flex items-center justify-between mb-6 relative z-10">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60">
+            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/30">
               <PieChartIcon size={18} className="text-emerald-500" />
             </span>
             {t('expense_breakdown')}
@@ -115,14 +123,21 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             </PieChart>
           </ResponsiveContainer>
         )}
-      </div>
+      </motion.div>
 
       {/* Weekly Spending vs Budget */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-all duration-200 relative overflow-hidden">
-        <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400" />
-        <div className="flex items-center justify-between mb-6">
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, delay: 0.08 }}
+        whileHover={{ y: -3 }}
+        className="mm-neon-card mm-neon-amber bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden group"
+      >
+        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
+        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-amber-400/12 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="flex items-center justify-between mb-6 relative z-10">
           <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50">
+            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 ring-1 ring-amber-400/30">
               <BarChart2 size={18} className="text-amber-500" />
             </span>
             {t('weekly_spending_trend')}
@@ -195,7 +210,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             )}
           </ResponsiveContainer>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 };
