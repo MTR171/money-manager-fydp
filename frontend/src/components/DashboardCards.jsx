@@ -1,5 +1,6 @@
 import React from 'react';
 import { TrendingUp, TrendingDown, PiggyBank, AlertTriangle, CheckCircle, Wallet } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 const RiskBadge = ({ riskLevel, confidence }) => {
   const config = {
@@ -41,6 +42,7 @@ const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass 
 );
 
 const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
+  const { t } = useI18n();
   if (!dashboardData) {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
@@ -55,49 +57,52 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
     );
   }
 
-  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
-  const { total_income = 0, total_expense = 0, net_balance = 0, savings_rate = 0 } = dashboardData.current_month || {};
+  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '৳';
+  const { total_income = 0, total_expense = 0, net_balance = 0, savings_rate = 0, is_filtered = false, month, year } = dashboardData.current_month || {};
   const risk = dashboardData.risk_prediction || {};
+  const periodLabel = is_filtered && month && year
+    ? `${new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`
+    : t('this_month');
 
   const cards = [
     {
-      title: 'Net Balance',
+      title: t('net_balance'),
       value: net_balance,
-      subtitle: 'Current month',
+      subtitle: is_filtered ? periodLabel : t('current_month'),
       icon: Wallet,
       colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/35' : 'bg-gradient-to-br from-rose-500 to-red-600',
       accentClass: net_balance >= 0 ? 'from-emerald-500 via-cyan-500 to-amber-400' : 'from-rose-500 to-red-600',
       prefix: currencySymbol,
     },
     {
-      title: 'Monthly Income',
+      title: t('monthly_income'),
       value: total_income,
-      subtitle: 'This month',
+      subtitle: periodLabel,
       icon: TrendingUp,
       colorClass: 'bg-gradient-to-br from-emerald-400 to-green-600',
       accentClass: 'from-emerald-400 to-green-500',
       prefix: currencySymbol,
     },
     {
-      title: 'Total Expenses',
+      title: t('total_expenses'),
       value: total_expense,
-      subtitle: 'This month',
+      subtitle: periodLabel,
       icon: TrendingDown,
       colorClass: 'bg-gradient-to-br from-rose-500 to-orange-500',
       accentClass: 'from-rose-500 to-orange-400',
       prefix: currencySymbol,
     },
     {
-      title: 'Savings Rate',
+      title: t('savings_rate'),
       value: `${savings_rate.toFixed(1)}%`,
-      subtitle: 'Of income saved',
+      subtitle: t('of_income_saved'),
       icon: PiggyBank,
       colorClass: savings_rate >= 20 ? 'bg-gradient-to-br from-teal-500 to-cyan-600' : savings_rate >= 10 ? 'bg-gradient-to-br from-amber-400 to-orange-500' : 'bg-gradient-to-br from-pink-500 to-rose-600',
       accentClass: savings_rate >= 20 ? 'from-teal-500 to-cyan-500' : savings_rate >= 10 ? 'from-amber-400 to-orange-500' : 'from-pink-500 to-rose-500',
       prefix: '',
     },
     {
-      title: 'AI Risk Level',
+      title: t('ai_risk_level'),
       value: risk.risk_level || 'N/A',
       subtitle: `Confidence: ${((risk.confidence_score || 0) * 100).toFixed(0)}%`,
       icon: AlertTriangle,

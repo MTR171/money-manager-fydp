@@ -1,0 +1,321 @@
+import { useState, useEffect, useCallback } from 'react';
+import { walletsAPI } from '../api/client';
+import { Wallet, Plus, ArrowRightLeft, Trash2, Edit3, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+
+const WALLET_TYPES = [
+  { value: 'cash',   label: 'Cash',    icon: '💵', color: '#f59e0b' },
+  { value: 'bkash',  label: 'bKash',   icon: '📱', color: '#e11d48' },
+  { value: 'nagad',  label: 'Nagad',   icon: '🟠', color: '#f97316' },
+  { value: 'bank',   label: 'Bank',    icon: '🏦', color: '#3b82f6' },
+  { value: 'other',  label: 'Other',   icon: '👛', color: '#8b5cf6' },
+];
+
+const fmt = (n, currency = 'BDT') => {
+  const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
+  const sym = symbols[currency] || '৳';
+  return `${sym}${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+export default function WalletsView({ currency = 'BDT' }) {
+  const { t } = useI18n();
+  const [wallets, setWallets] = useState([]);
+  const [totalBalance, setTotalBalance] = useState(0);
+  const [transfers, setTransfers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [editingWallet, setEditingWallet] = useState(null);
+  const [form, setForm] = useState({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' });
+  const [transferForm, setTransferForm] = useState({ from_wallet_id: '', to_wallet_id: '', amount: '', note: '' });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [walletRes, transferRes] = await Promise.all([
+        walletsAPI.list(),
+        walletsAPI.getTransfers(),
+      ]);
+      setWallets(walletRes.data.wallets || []);
+      setTotalBalance(walletRes.data.total_balance || 0);
+      setTransfers(transferRes.data.transfers || []);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const handleTypeChange = (type) => {
+    const t = WALLET_TYPES.find(t => t.value === type);
+    setForm(f => ({ ...f, type, color: t?.color || '#10b981', icon: t?.icon || '💵' }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      const payload = { name: form.name, type: form.type, balance: parseFloat(form.balance) || 0, color: form.color, icon: form.icon };
+      if (editingWallet) {
+        await walletsAPI.update(editingWallet.id, payload);
+      } else {
+        await walletsAPI.create(payload);
+      }
+      setShowAddModal(false);
+      setEditingWallet(null);
+      setForm({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' });
+      loadData();
+    } catch (e) {
+      setError(e.response?.data?.detail || 'Error saving wallet');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this wallet?')) return;
+    await walletsAPI.delete(id);
+    loadData();
+  };
+
+  const handleTransfer = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    try {
+      await walletsAPI.transfer({
+        from_wallet_id: parseInt(transferForm.from_wallet_id),
+        to_wallet_id: parseInt(transferForm.to_wallet_id),
+        amount: parseFloat(transferForm.amount),
+        note: transferForm.note || null,
+      });
+      setShowTransferModal(false);
+      setTransferForm({ from_wallet_id: '', to_wallet_id: '', amount: '', note: '' });
+      loadData();
+    } catch (e) {
+      setError(e.response?.data?.detail || 'Transfer failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openEdit = (w) => {
+    setEditingWallet(w);
+    setForm({ name: w.name, type: w.type, balance: w.balance, color: w.color, icon: w.icon });
+    setShowAddModal(true);
+  };
+
+  if (loading) return (
+    <div className="flex items-center justify-center h-64">
+      <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+
+  return (
+    <div className="p-4 md:p-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
+            <Wallet className="w-6 h-6 text-emerald-500" />
+            {t('wallets')}
+          </h2>
+          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+            {t('total_balance')}: <span className="text-emerald-500 font-bold">{fmt(totalBalance, currency)}</span>
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => { setShowTransferModal(true); setError(''); }}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition text-sm font-medium">
+            <ArrowRightLeft className="w-4 h-4" /> {t('transfer')}
+          </button>
+          <button onClick={() => { setShowAddModal(true); setEditingWallet(null); setForm({ name: '', type: 'cash', balance: '', color: '#10b981', icon: '💵' }); setError(''); }}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white transition text-sm font-medium shadow">
+            <Plus className="w-4 h-4" /> {t('add_wallet')}
+          </button>
+        </div>
+      </div>
+
+      {/* Wallet Cards */}
+      {wallets.length === 0 ? (
+        <div className="text-center py-16 text-gray-400 dark:text-slate-500">
+          <Wallet className="w-14 h-14 mx-auto mb-3 opacity-30" />
+          <p className="text-lg font-medium">No wallets yet</p>
+          <p className="text-sm">Add your Cash, bKash, Nagad, or Bank account</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {wallets.map(w => (
+            <div key={w.id} className="relative rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden group">
+              <div className="absolute top-0 left-0 right-0 h-1 rounded-t-2xl" style={{ background: w.color }} />
+              <div className="flex items-start justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl">{w.icon}</span>
+                  <div>
+                    <p className="font-semibold text-gray-900 dark:text-slate-100">{w.name}</p>
+                    <p className="text-xs text-gray-400 dark:text-slate-400 capitalize">{w.type}</p>
+                  </div>
+                </div>
+                <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                  <button onClick={() => openEdit(w)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-500">
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => handleDelete(w.id)} className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40 text-red-400">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-4">
+                <p className="text-xs text-gray-400 dark:text-slate-400 uppercase tracking-wider">{t('balance')}</p>
+                <p className="text-2xl font-bold mt-1" style={{ color: w.color }}>{fmt(w.balance, currency)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Recent Transfers */}
+      {transfers.length > 0 && (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-sm border border-gray-100 dark:border-slate-700">
+          <h3 className="font-semibold text-gray-800 dark:text-slate-200 mb-4 flex items-center gap-2">
+            <ArrowRightLeft className="w-4 h-4 text-emerald-500" /> Recent Transfers
+          </h3>
+          <div className="space-y-3">
+            {transfers.slice(0, 10).map(tr => (
+              <div key={tr.id} className="flex items-center justify-between py-2 border-b border-gray-50 dark:border-slate-700 last:border-0">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40">
+                    <ArrowRightLeft className="w-3 h-3 text-emerald-500" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-gray-800 dark:text-slate-200">
+                      {tr.from_wallet} → {tr.to_wallet}
+                    </p>
+                    {tr.note && <p className="text-xs text-gray-400">{tr.note}</p>}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-semibold text-emerald-500">{fmt(tr.amount, currency)}</p>
+                  <p className="text-xs text-gray-400">{tr.date ? new Date(tr.date).toLocaleDateString() : ''}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Add/Edit Wallet Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-100 dark:border-slate-700">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">
+                {editingWallet ? 'Edit Wallet' : 'Add New Wallet'}
+              </h3>
+              <button onClick={() => { setShowAddModal(false); setEditingWallet(null); }} className="p-1 text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('wallet_name')}</label>
+                <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required
+                  placeholder="e.g. My bKash" className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-2">{t('type')}</label>
+                <div className="grid grid-cols-5 gap-2">
+                  {WALLET_TYPES.map(wt => (
+                    <button key={wt.value} type="button" onClick={() => handleTypeChange(wt.value)}
+                      className={`flex flex-col items-center p-2 rounded-xl border-2 transition text-xs font-medium ${form.type === wt.value ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/50' : 'border-gray-200 dark:border-slate-600 hover:border-gray-300'}`}>
+                      <span className="text-xl mb-1">{wt.icon}</span>
+                      {wt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">Initial Balance</label>
+                <input type="number" value={form.balance} onChange={e => setForm(f => ({ ...f, balance: e.target.value }))}
+                  min="0" step="0.01" placeholder="0.00"
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-400 text-sm" />
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => { setShowAddModal(false); setEditingWallet(null); }}
+                  className="flex-1 py-2 rounded-xl border border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-300 text-sm font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                  {t('cancel')}
+                </button>
+                <button type="submit" disabled={submitting}
+                  className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition disabled:opacity-60">
+                  {submitting ? 'Saving...' : editingWallet ? 'Update' : t('add_wallet')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Transfer Modal */}
+      {showTransferModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-100 dark:border-slate-700">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
+                <ArrowRightLeft className="w-5 h-5 text-emerald-500" /> Transfer Between Wallets
+              </h3>
+              <button onClick={() => setShowTransferModal(false)} className="p-1 text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
+            <form onSubmit={handleTransfer} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">From</label>
+                <select value={transferForm.from_wallet_id} onChange={e => setTransferForm(f => ({ ...f, from_wallet_id: e.target.value }))} required
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                  <option value="">Select wallet</option>
+                  {wallets.map(w => <option key={w.id} value={w.id}>{w.icon} {w.name} ({fmt(w.balance, currency)})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">To</label>
+                <select value={transferForm.to_wallet_id} onChange={e => setTransferForm(f => ({ ...f, to_wallet_id: e.target.value }))} required
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                  <option value="">Select wallet</option>
+                  {wallets.map(w => <option key={w.id} value={w.id}>{w.icon} {w.name} ({fmt(w.balance, currency)})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('amount')}</label>
+                <input type="number" value={transferForm.amount} onChange={e => setTransferForm(f => ({ ...f, amount: e.target.value }))} required
+                  min="0.01" step="0.01" placeholder="0.00"
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('note')} (optional)</label>
+                <input value={transferForm.note} onChange={e => setTransferForm(f => ({ ...f, note: e.target.value }))} placeholder="Reason for transfer"
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowTransferModal(false)}
+                  className="flex-1 py-2 rounded-xl border border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-300 text-sm font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                  {t('cancel')}
+                </button>
+                <button type="submit" disabled={submitting}
+                  className="flex-1 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium transition disabled:opacity-60">
+                  {submitting ? 'Processing...' : t('transfer')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

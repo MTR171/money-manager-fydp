@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { LayoutDashboard, ArrowUpDown, Wallet, HandCoins, MoreHorizontal, Target, Receipt, BarChart3, PiggyBank, Settings, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
+
+const PRIMARY_ITEMS = [
+  { key: 'dashboard',    i18nKey: 'dashboard',    icon: LayoutDashboard },
+  { key: 'transactions', i18nKey: 'transactions', icon: ArrowUpDown },
+  { key: 'wallets',      i18nKey: 'wallets',      icon: Wallet },
+  { key: 'loans',        i18nKey: 'loans',        icon: HandCoins },
+];
+
+const MORE_ITEMS = [
+  { key: 'budgets',  i18nKey: 'budgets',  icon: PiggyBank, color: 'text-violet-500' },
+  { key: 'goals',    i18nKey: 'goals',    icon: Target,    color: 'text-pink-500' },
+  { key: 'bills',    i18nKey: 'bills',    icon: Receipt,   color: 'text-orange-500' },
+  { key: 'reports',  i18nKey: 'reports',  icon: BarChart3, color: 'text-sky-500' },
+  { key: 'settings', i18nKey: 'settings', icon: Settings,  color: 'text-teal-500' },
+];
+
+export default function BottomNav({ activeView, onNavigate }) {
+  const { t } = useI18n();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const isMoreActive = MORE_ITEMS.some((m) => m.key === activeView);
+
+  return (
+    <>
+      {moreOpen && (
+        <div
+          className="fixed inset-0 z-40 md:hidden bg-black/40 backdrop-blur-xs"
+          onClick={() => setMoreOpen(false)}
+        >
+          <div
+            className="absolute bottom-16 left-3 right-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">More Tools</p>
+              <button onClick={() => setMoreOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {MORE_ITEMS.map(({ key, i18nKey, icon: Icon, color }) => {
+                const active = activeView === key;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => { onNavigate(key); setMoreOpen(false); }}
+                    className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
+                      active
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <Icon size={18} className={active ? 'text-emerald-500' : color} />
+                    <span>{t(i18nKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white dark:bg-slate-900 border-t border-gray-100 dark:border-slate-800 shadow-2xl">
+        <div className="flex items-center justify-around px-1 py-1">
+          {PRIMARY_ITEMS.map(({ key, i18nKey, icon: Icon }) => {
+            const isActive = activeView === key;
+            return (
+              <button
+                key={key}
+                onClick={() => { onNavigate(key); setMoreOpen(false); }}
+                className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
+                  isActive
+                    ? 'text-emerald-500'
+                    : 'text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300'
+                }`}
+              >
+                <div className={`p-1.5 rounded-xl transition-all ${isActive ? 'bg-emerald-50 dark:bg-emerald-950/50' : ''}`}>
+                  <Icon className={`w-5 h-5 transition-all ${isActive ? 'scale-110' : ''}`} />
+                </div>
+                <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-500' : ''}`}>
+                  {t(i18nKey)}
+                </span>
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() => setMoreOpen((o) => !o)}
+            className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
+              isMoreActive || moreOpen
+                ? 'text-emerald-500'
+                : 'text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300'
+            }`}
+          >
+            <div className={`p-1.5 rounded-xl transition-all ${isMoreActive || moreOpen ? 'bg-emerald-50 dark:bg-emerald-950/50' : ''}`}>
+              <MoreHorizontal className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] font-medium truncate leading-none">More</span>
+          </button>
+        </div>
+      </nav>
+    </>
+  );
+}

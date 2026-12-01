@@ -315,7 +315,36 @@ export const transactionsAPI = {
 export const analyticsAPI = {
     getRecommendations: () => apiClient.get('/api/analytics/recommendations'),
     predictRisk: (data) => apiClient.post('/api/analytics/predict-risk', data),
-    getDashboard: () => apiClient.get('/api/analytics/dashboard-summary'),
+    getDashboard: (params) => apiClient.get('/api/analytics/dashboard-summary', params ? { params } : undefined),
+    getDashboardFiltered: (month, year) => apiClient.get('/api/analytics/dashboard-filtered', { params: { month, year } }),
+    predictCategory: (note, amount) => apiClient.post('/api/analytics/predict-category', { note, amount }),
+    parseSms: (text) => apiClient.post('/api/analytics/parse-sms', { text }),
+    chat: (message) => apiClient.post('/api/analytics/chat', { message }),
+    getForecast: () => apiClient.get('/api/analytics/forecast'),
+    getAnomalies: () => apiClient.get('/api/analytics/anomalies'),
+};
+
+export const categoriesAPI = {
+    list: () => apiClient.get('/api/categories'),
+    create: (data) => apiClient.post('/api/categories', data),
+    delete: (id) => apiClient.delete(`/api/categories/${id}`),
+};
+
+export const walletsAPI = {
+    list: () => apiClient.get('/api/wallets'),
+    create: (data) => apiClient.post('/api/wallets', data),
+    update: (id, data) => apiClient.put(`/api/wallets/${id}`, data),
+    delete: (id) => apiClient.delete(`/api/wallets/${id}`),
+    transfer: (data) => apiClient.post('/api/wallets/transfer', data),
+    getTransfers: () => apiClient.get('/api/wallets/transfers'),
+};
+
+export const loansAPI = {
+    list: () => apiClient.get('/api/loans'),
+    create: (data) => apiClient.post('/api/loans', data),
+    update: (id, data) => apiClient.put(`/api/loans/${id}`, data),
+    settle: (id) => apiClient.patch(`/api/loans/${id}/settle`),
+    delete: (id) => apiClient.delete(`/api/loans/${id}`),
 };
 
 export const goalsAPI = {
@@ -330,6 +359,7 @@ export const budgetsAPI = {
     status: (month, year) => apiClient.get('/api/budgets/status', { params: { month, year } }),
     list: () => apiClient.get('/api/budgets/'),
     set: (data) => apiClient.post('/api/budgets/', data),
+    rollover: (month, year) => apiClient.post('/api/budgets/rollover', null, { params: { month, year } }),
     delete: (id) => apiClient.delete(`/api/budgets/${id}`),
 };
 

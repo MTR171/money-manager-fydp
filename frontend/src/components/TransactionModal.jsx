@@ -1,27 +1,101 @@
-import React, { useState } from 'react';
-import { X, Plus } from 'lucide-react';
-import { transactionsAPI, updateCachedTransactions, updateCachedDashboard } from '../api/client';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, Plus, Sparkles, Wallet } from 'lucide-react';
+import {
+  transactionsAPI,
+  analyticsAPI,
+  categoriesAPI,
+  walletsAPI,
+  updateCachedTransactions,
+  updateCachedDashboard,
+} from '../api/client';
 import { enqueue, isEffectivelyOffline } from '../services/offlineSyncService';
 
-const CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
+const DEFAULT_CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
 
-const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
+const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
   const [form, setForm] = useState({
     amount: '',
     type: 'expense',
     category: 'Food/Dining',
     date: new Date().toISOString().split('T')[0],
     note: '',
+    wallet_id: '',
   });
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [wallets, setWallets] = useState([]);
+  const [aiSuggestion, setAiSuggestion] = useState(null);
+  const [userOverrodeCat, setUserOverrodeCat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const debounceRef = useRef(null);
 
-  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
+  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '৳';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setUserOverrodeCat(false);
+    setAiSuggestion(null);
+    if (!isEffectivelyOffline()) {
+      categoriesAPI.list()
+        .then((res) => {
+          const list = (res.data?.categories || []).map((c) => c.name);
+          if (list.length > 0) setCategories(list);
+        })
+        .catch(() => {});
+      walletsAPI.list()
+        .then((res) => setWallets(res.data?.wallets || []))
+        .catch(() => {});
+    }
+  }, [isOpen]);
+
+  // Debounced NLP auto-categorization when note changes
+  useEffect(() => {
+    if (!isOpen) return;
+    const noteTrimmed = (form.note || '').trim();
+    if (noteTrimmed.length < 2 || isEffectivelyOffline()) {
+      setAiSuggestion(null);
+      return;
+    }
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(async () => {
+      try {
+        const res = await analyticsAPI.predictCategory(noteTrimmed, parseFloat(form.amount) || 0);
+        const { category, confidence } = res.data || {};
+        if (category && confidence >= 0.7) {
+          setAiSuggestion({ category, confidence });
+          if (!userOverrodeCat) {
+            setForm((prev) => ({ ...prev, category }));
+          }
+        } else {
+          setAiSuggestion(null);
+        }
+      } catch {
+        setAiSuggestion(null);
+      }
+    }, 350);
+    return () => clearTimeout(debounceRef.current);
+  }, [form.note, form.amount, isOpen, userOverrodeCat]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: value }));
+    if (name === 'category') {
+      setUserOverrodeCat(true);
+    }
+    setForm((prev) => ({ ...prev, [name]: value }));
     if (error) setError('');
+  };
+
+  const resetForm = () => {
+    setForm({
+      amount: '',
+      type: 'expense',
+      category: 'Food/Dining',
+      date: new Date().toISOString().split('T')[0],
+      note: '',
+      wallet_id: '',
+    });
+    setAiSuggestion(null);
+    setUserOverrodeCat(false);
   };
 
   const saveOffline = (payload) => {
@@ -33,14 +107,13 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
       category: payload.category,
       date: payload.date,
       note: payload.note || '',
+      wallet_id: payload.wallet_id || null,
       _offlinePending: true,
     };
-    updateCachedTransactions(list => [optimisticTx, ...list]);
+    updateCachedTransactions((list) => [optimisticTx, ...list]);
     updateCachedDashboard(optimisticTx, 1);
-    setForm({ amount: '', type: 'expense', category: 'Food/Dining', date: new Date().toISOString().split('T')[0], note: '' });
-    if (onSuccess) {
-      onSuccess({ offline: true, transaction: optimisticTx });
-    }
+    resetForm();
+    if (onSuccess) onSuccess({ offline: true, transaction: optimisticTx });
     onClose();
   };
 
@@ -56,6 +129,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
       category: form.category,
       date: new Date(form.date).toISOString(),
       note: form.note || null,
+      wallet_id: form.wallet_id ? parseInt(form.wallet_id, 10) : null,
     };
 
     if (isEffectivelyOffline()) {
@@ -66,10 +140,8 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
     setLoading(true);
     try {
       await transactionsAPI.create(payload);
-      setForm({ amount: '', type: 'expense', category: 'Food/Dining', date: new Date().toISOString().split('T')[0], note: '' });
-      if (onSuccess) {
-        onSuccess({ offline: false });
-      }
+      resetForm();
+      if (onSuccess) onSuccess({ offline: false });
       onClose();
     } catch (err) {
       if (!err || !err.response || err.isOfflineError) {
@@ -86,42 +158,44 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-slate-700" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-100">
-          <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-slate-700">
+          <h2 className="text-xl font-bold text-gray-800 dark:text-slate-100 flex items-center gap-2">
             <div className="p-2 bg-emerald-100 dark:bg-emerald-950/60 rounded-lg">
               <Plus size={18} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             Add Transaction
           </h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-            <X size={20} className="text-gray-500" />
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
+            <X size={20} className="text-gray-500 dark:text-slate-400" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+            <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 text-sm">
               {error}
             </div>
           )}
 
           {/* Type Toggle */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Transaction Type</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Transaction Type</label>
             <div className="flex gap-2">
-              {['expense', 'income'].map(t => (
+              {['expense', 'income'].map((t) => (
                 <button
                   key={t}
                   type="button"
-                  onClick={() => setForm(prev => ({ ...prev, type: t }))}
+                  onClick={() => setForm((prev) => ({ ...prev, type: t }))}
                   className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     form.type === t
-                      ? t === 'expense' ? 'bg-red-500 text-white shadow-sm' : 'bg-green-500 text-white shadow-sm'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                      ? t === 'expense'
+                        ? 'bg-red-500 text-white shadow-sm'
+                        : 'bg-emerald-500 text-white shadow-sm'
+                      : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'
                   }`}
                 >
                   {t === 'expense' ? '💸 Expense' : '💰 Income'}
@@ -130,63 +204,92 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
             </div>
           </div>
 
-          {/* Amount */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Amount</label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium">{currencySymbol}</span>
+          {/* Amount + Date */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Amount</label>
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-400 font-medium">{currencySymbol}</span>
+                <input
+                  type="number"
+                  name="amount"
+                  value={form.amount}
+                  onChange={handleChange}
+                  placeholder="0.00"
+                  step="0.01"
+                  min="0.01"
+                  className="w-full pl-8 pr-3 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  required
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Date</label>
               <input
-                type="number"
-                name="amount"
-                value={form.amount}
+                type="date"
+                name="date"
+                value={form.date}
                 onChange={handleChange}
-                placeholder="0.00"
-                step="0.01"
-                min="0.01"
-                className="w-full pl-8 pr-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                required
+                className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
 
-          {/* Category */}
+          {/* Note (with AI Auto-Category detection) */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
-            <select
-              name="category"
-              value={form.category}
-              onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-            >
-              {CATEGORIES.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Date */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
-            <input
-              type="date"
-              name="date"
-              value={form.date}
-              onChange={handleChange}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </div>
-
-          {/* Note */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Note (optional)</label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">Note (AI auto-categorizes)</label>
+              {aiSuggestion && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  <Sparkles size={11} className="text-amber-500" />
+                  AI: {aiSuggestion.category} ({Math.round(aiSuggestion.confidence * 100)}%)
+                </span>
+              )}
+            </div>
             <input
               type="text"
               name="note"
               value={form.note}
               onChange={handleChange}
-              placeholder="Add a note..."
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="e.g. Pathao ride, Kacchi lunch, WiFi bill..."
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
+          </div>
+
+          {/* Category + Optional Wallet */}
+          <div className={`grid gap-3 ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Category</label>
+              <select
+                name="category"
+                value={form.category}
+                onChange={handleChange}
+                className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm"
+              >
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </div>
+
+            {wallets.length > 0 && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
+                  <Wallet size={13} className="text-emerald-500" /> Wallet
+                </label>
+                <select
+                  name="wallet_id"
+                  value={form.wallet_id}
+                  onChange={handleChange}
+                  className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm"
+                >
+                  <option value="">None / Unlinked</option>
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id}>{w.icon} {w.name}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Submit */}
@@ -194,7 +297,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'USD' }) => {
             type="submit"
             disabled={loading}
             className={`w-full py-3 rounded-xl font-semibold text-white transition-all ${
-              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98]'
+              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-[0.98]'
             }`}
           >
             {loading ? 'Adding...' : 'Add Transaction'}

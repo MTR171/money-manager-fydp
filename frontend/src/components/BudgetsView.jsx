@@ -1,16 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { AlertTriangle, X, Edit2, Plus, TrendingUp, Info, CheckCircle } from 'lucide-react';
-import apiClient from '../api/client';
+import { AlertTriangle, X, Edit2, Plus, Info, CheckCircle, RotateCw, Trash2, Tag } from 'lucide-react';
+import apiClient, { budgetsAPI, categoriesAPI } from '../api/client';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
 const fmt = (amount, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
   const sym = symbols[currency] || '৳';
   return `${sym}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
-// Canonical category list — must match backend exactly
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { name: 'Food/Dining',    icon: '🍔' },
   { name: 'Housing/Rent',   icon: '🏠' },
   { name: 'Transport',      icon: '🚗' },
@@ -30,12 +28,11 @@ const MONTHS = [
 
 const YEARS = [2024, 2025, 2026, 2027];
 
-// ── Progress Bar ──────────────────────────────────────────────────────────────
 const ProgressBar = ({ pct }) => {
   const color = pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
-  const width  = Math.min(pct, 100);
+  const width = Math.min(pct, 100);
   return (
-    <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+    <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 overflow-hidden">
       <div
         className={`${color} h-2.5 rounded-full transition-all duration-500`}
         style={{ width: `${width}%` }}
@@ -44,58 +41,74 @@ const ProgressBar = ({ pct }) => {
   );
 };
 
-// ── Month/Year Picker (shared) ────────────────────────────────────────────────
 const MonthYearPicker = ({ month, year, onMonth, onYear }) => (
   <div className="flex gap-2">
     <select
       value={month}
       onChange={e => onMonth(Number(e.target.value))}
-      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
+      className="p-2 border border-slate-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm"
     >
       {MONTHS.map(m => <option key={m.val} value={m.val}>{m.label}</option>)}
     </select>
     <select
       value={year}
       onChange={e => onYear(Number(e.target.value))}
-      className="p-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white text-sm"
+      className="p-2 border border-slate-200 dark:border-slate-600 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-sm"
     >
       {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
     </select>
   </div>
 );
 
-// ════════════════════════════════════════════════════════════════════════════
-// Tab 1: My Custom Budgets
-// ════════════════════════════════════════════════════════════════════════════
 const MyBudgetsTab = ({ currency }) => {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year,  setYear]  = useState(new Date().getFullYear());
   const [budgets, setBudgets] = useState({});
+  const [categoryList, setCategoryList] = useState(DEFAULT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [alerts,  setAlerts]  = useState([]);
+  const [rolloverBanner, setRolloverBanner] = useState('');
 
-  // Modal state
-  const [isModalOpen, setIsModalOpen]   = useState(false);
-  const [selectedCat, setSelectedCat]   = useState(null);
-  const [limitInput,  setLimitInput]    = useState('');
-  const [saving,      setSaving]        = useState(false);
-  const [modalError,  setModalError]    = useState('');
+  // Budget Modal state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedCat, setSelectedCat] = useState(null);
+  const [limitInput,  setLimitInput]  = useState('');
+  const [rolloverEnabled, setRolloverEnabled] = useState(false);
+  const [saving,      setSaving]      = useState(false);
+  const [modalError,  setModalError]  = useState('');
+
+  // Custom Category Modal state
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatForm, setNewCatForm] = useState({ name: '', icon: '📌', color: '#10b981' });
+  const [catSaving, setCatSaving] = useState(false);
+  const [catError, setCatError] = useState('');
 
   const fetchStatus = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await apiClient.get('/api/budgets/status', { params: { month, year } });
-      const data = Array.isArray(res.data) ? res.data : [];
+      const [statusRes, catRes] = await Promise.all([
+        budgetsAPI.status(month, year),
+        categoriesAPI.list().catch(() => ({ data: { categories: DEFAULT_CATEGORIES } })),
+      ]);
+
+      const fetchedCats = catRes.data?.categories || DEFAULT_CATEGORIES;
+      setCategoryList(fetchedCats);
+
+      const data = Array.isArray(statusRes.data) ? statusRes.data : [];
       const budgetMap = {};
       const newAlerts = [];
       data.forEach(item => {
         budgetMap[item.category] = {
-          limit:   item.monthly_limit,
-          spent:   item.spent,
-          status:  item.status,
-          pct:     item.percentage,
+          limit:           item.monthly_limit,
+          rolloverEnabled: Boolean(item.rollover_enabled),
+          rolloverAmount:  Number(item.rollover_amount || 0),
+          effectiveLimit:  Number(item.effective_limit || item.monthly_limit || 0),
+          spent:           item.spent,
+          status:          item.status,
+          pct:             item.percentage,
         };
-        if (item.monthly_limit > 0 && item.spent >= item.monthly_limit) {
+        const cap = Number(item.effective_limit || item.monthly_limit || 0);
+        if (cap > 0 && item.spent >= cap) {
           newAlerts.push(item.category);
         }
       });
@@ -110,9 +123,10 @@ const MyBudgetsTab = ({ currency }) => {
 
   useEffect(() => { fetchStatus(); }, [fetchStatus]);
 
-  const openModal = (catName, currentLimit = '') => {
+  const openModal = (catName, currentData = {}) => {
     setSelectedCat(catName);
-    setLimitInput(currentLimit > 0 ? String(currentLimit) : '');
+    setLimitInput(currentData.limit > 0 ? String(currentData.limit) : '');
+    setRolloverEnabled(Boolean(currentData.rolloverEnabled));
     setModalError('');
     setIsModalOpen(true);
   };
@@ -123,11 +137,12 @@ const MyBudgetsTab = ({ currency }) => {
     if (!val || val <= 0) { setModalError('Please enter a valid amount greater than 0.'); return; }
     setSaving(true);
     try {
-      await apiClient.post('/api/budgets/', {
+      await budgetsAPI.set({
         category: selectedCat,
         monthly_limit: val,
         month,
         year,
+        rollover_enabled: rolloverEnabled,
       });
       setIsModalOpen(false);
       fetchStatus();
@@ -138,32 +153,93 @@ const MyBudgetsTab = ({ currency }) => {
     }
   };
 
-  // Total budget vs total spent across categories with limits set
-  const totalLimit = Object.values(budgets).reduce((s, b) => s + (b.limit || 0), 0);
+  const handleRolloverFromLastMonth = async () => {
+    try {
+      const res = await budgetsAPI.rollover(month, year);
+      setRolloverBanner(res.data?.message || 'Rollover completed!');
+      setTimeout(() => setRolloverBanner(''), 4000);
+      fetchStatus();
+    } catch {
+      setRolloverBanner('Failed to run rollover.');
+    }
+  };
+
+  const handleCreateCustomCategory = async (e) => {
+    e.preventDefault();
+    if (!newCatForm.name.trim()) return;
+    setCatSaving(true);
+    setCatError('');
+    try {
+      await categoriesAPI.create({
+        name: newCatForm.name.trim(),
+        icon: newCatForm.icon || '📌',
+        color: newCatForm.color || '#10b981',
+        type: 'expense',
+      });
+      setCatModalOpen(false);
+      setNewCatForm({ name: '', icon: '📌', color: '#10b981' });
+      fetchStatus();
+    } catch (err) {
+      setCatError(err.response?.data?.detail || 'Could not add category');
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleDeleteCustomCategory = async (catId) => {
+    if (!window.confirm('Delete this custom category?')) return;
+    await categoriesAPI.delete(catId);
+    fetchStatus();
+  };
+
+  const totalLimit = Object.values(budgets).reduce((s, b) => s + (b.effectiveLimit || b.limit || 0), 0);
   const totalSpent = Object.values(budgets).reduce((s, b) => s + (b.spent || 0), 0);
   const anyLimitSet = totalLimit > 0;
 
   return (
     <div className="space-y-5">
-      {/* Month/Year selector */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
         <div>
-          <p className="text-sm text-slate-500">
-            Set your own spending limits per category. Alerts fire when you hit 80% or 100%.
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Set custom limits per category, enable auto-rollover of unused balances, or add custom categories.
           </p>
         </div>
-        <MonthYearPicker month={month} year={year} onMonth={setMonth} onYear={setYear} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { setCatModalOpen(true); setCatError(''); }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors"
+          >
+            <Tag size={13} /> + New Category
+          </button>
+          <button
+            type="button"
+            onClick={handleRolloverFromLastMonth}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
+            title="Copy last month limits and carry forward unused budget balances"
+          >
+            <RotateCw size={13} /> Rollover Last Month
+          </button>
+          <MonthYearPicker month={month} year={year} onMonth={setMonth} onYear={setYear} />
+        </div>
       </div>
+
+      {rolloverBanner && (
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-medium">
+          {rolloverBanner}
+        </div>
+      )}
 
       {/* Summary row */}
       {anyLimitSet && (
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: 'Total Budgeted', value: fmt(totalLimit, currency), color: 'text-emerald-600 dark:text-emerald-400' },
-            { label: 'Total Spent',    value: fmt(totalSpent, currency), color: totalSpent > totalLimit ? 'text-red-600' : 'text-slate-800' },
-            { label: 'Remaining',      value: fmt(Math.max(totalLimit - totalSpent, 0), currency), color: 'text-emerald-600' },
+            { label: 'Total Effective Budget', value: fmt(totalLimit, currency), color: 'text-emerald-600 dark:text-emerald-400' },
+            { label: 'Total Spent',    value: fmt(totalSpent, currency), color: totalSpent > totalLimit ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100' },
+            { label: 'Remaining',      value: fmt(Math.max(totalLimit - totalSpent, 0), currency), color: 'text-emerald-600 dark:text-emerald-400' },
           ].map(s => (
-            <div key={s.label} className="bg-white rounded-xl border border-slate-100 shadow-sm p-3 text-center">
+            <div key={s.label} className="bg-white dark:bg-slate-800 rounded-xl border border-slate-100 dark:border-slate-700 shadow-sm p-3 text-center">
               <p className="text-xs text-slate-400 mb-1">{s.label}</p>
               <p className={`font-bold text-base ${s.color}`}>{s.value}</p>
             </div>
@@ -175,14 +251,14 @@ const MyBudgetsTab = ({ currency }) => {
       {alerts.length > 0 && (
         <div className="space-y-2">
           {alerts.map(cat => (
-            <div key={cat} className="flex justify-between items-center bg-red-50 text-red-700 px-4 py-3 rounded-xl border border-red-200">
+            <div key={cat} className="flex justify-between items-center bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800">
               <div className="flex items-center gap-2">
                 <AlertTriangle size={18} />
                 <span className="text-sm">
-                  <strong>Budget Alert:</strong> {cat} has exceeded its custom limit!
+                  <strong>Budget Alert:</strong> {cat} has exceeded its limit!
                 </span>
               </div>
-              <button onClick={() => setAlerts(prev => prev.filter(a => a !== cat))} className="hover:bg-red-100 rounded p-0.5">
+              <button onClick={() => setAlerts(prev => prev.filter(a => a !== cat))} className="hover:bg-red-100 dark:hover:bg-red-900/40 rounded p-0.5">
                 <X size={16} />
               </button>
             </div>
@@ -193,59 +269,86 @@ const MyBudgetsTab = ({ currency }) => {
       {/* Category grid */}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {CATEGORIES.map(c => (
-            <div key={c.name} className="bg-white rounded-2xl border border-slate-100 p-5 animate-pulse h-28" />
+          {categoryList.map(c => (
+            <div key={c.name} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 p-5 animate-pulse h-28" />
           ))}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {CATEGORIES.map(cat => {
-            const data = budgets[cat.name] || { limit: 0, spent: 0, pct: 0 };
-            const hasLimit = data.limit > 0;
-            const pct = hasLimit ? Math.min(Math.round((data.spent / data.limit) * 100), 100) : 0;
-            const pctColor = pct >= 100 ? 'text-red-600' : pct >= 80 ? 'text-amber-600' : 'text-emerald-600';
+          {categoryList.map(cat => {
+            const data = budgets[cat.name] || { limit: 0, effectiveLimit: 0, spent: 0, pct: 0, rolloverEnabled: false, rolloverAmount: 0 };
+            const cap = data.effectiveLimit || data.limit;
+            const hasLimit = cap > 0;
+            const pct = hasLimit ? Math.min(Math.round((data.spent / cap) * 100), 100) : 0;
+            const pctColor = pct >= 100 ? 'text-red-600 dark:text-red-400' : pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400';
 
             return (
-              <div key={cat.name} className="bg-white rounded-2xl shadow-sm p-5 border border-slate-100">
-                <div className="flex justify-between items-center mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{cat.icon}</span>
-                    <span className="font-semibold text-slate-700 text-sm">{cat.name}</span>
+              <div key={cat.name} className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 border border-slate-100 dark:border-slate-700">
+                <div className="flex justify-between items-center mb-3 gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xl">{cat.icon || '📌'}</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-100 text-sm truncate">{cat.name}</span>
+                    {cat.is_custom && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-300 border border-amber-200 dark:border-amber-800">Custom</span>
+                    )}
+                    {data.rolloverAmount > 0 && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        +{fmt(data.rolloverAmount, currency)} rollover
+                      </span>
+                    )}
                   </div>
-                  <button
-                    onClick={() => openModal(cat.name, data.limit)}
-                    className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full transition-colors ${
-                      hasLimit
-                        ? 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 border border-slate-200'
-                        : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
-                    }`}
-                  >
-                    {hasLimit ? <><Edit2 size={12} /> Edit</> : <><Plus size={12} /> Set Limit</>}
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      onClick={() => openModal(cat.name, data)}
+                      className={`flex items-center gap-1 text-xs px-2.5 py-1 rounded-full transition-colors ${
+                        hasLimit
+                          ? 'text-slate-500 dark:text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 border border-slate-200 dark:border-slate-600'
+                          : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {hasLimit ? <><Edit2 size={12} /> Edit</> : <><Plus size={12} /> Set Limit</>}
+                    </button>
+                    {cat.is_custom && cat.id && (
+                      <button
+                        onClick={() => handleDeleteCustomCategory(cat.id)}
+                        className="p-1.5 text-red-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg"
+                        title="Delete custom category"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {hasLimit ? (
                   <div className="space-y-2">
                     <div className="flex justify-between items-end">
                       <div>
-                        <span className="text-xl font-bold text-slate-800">{fmt(data.spent, currency)}</span>
-                        <span className="text-slate-400 text-xs ml-1">/ {fmt(data.limit, currency)}</span>
+                        <span className="text-xl font-bold text-slate-800 dark:text-slate-100">{fmt(data.spent, currency)}</span>
+                        <span className="text-slate-400 text-xs ml-1">/ {fmt(cap, currency)}</span>
                       </div>
                       <span className={`font-bold text-sm ${pctColor}`}>{pct}%</span>
                     </div>
                     <ProgressBar pct={pct} />
-                    <p className="text-xs text-slate-400">
-                      {pct >= 100
-                        ? `⚠️ Over by ${fmt(data.spent - data.limit, currency)}`
-                        : `${fmt(Math.max(data.limit - data.spent, 0), currency)} remaining`}
-                    </p>
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>
+                        {pct >= 100
+                          ? `⚠️ Over by ${fmt(data.spent - cap, currency)}`
+                          : `${fmt(Math.max(cap - data.spent, 0), currency)} remaining`}
+                      </span>
+                      {data.rolloverEnabled && (
+                        <span className="text-[11px] text-emerald-500 flex items-center gap-1">
+                          <RotateCw size={10} /> Auto-rollover on
+                        </span>
+                      )}
+                    </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 mt-2">
-                    <div className="w-full bg-slate-50 rounded-lg p-2 text-center">
+                    <div className="w-full bg-slate-50 dark:bg-slate-900/60 rounded-lg p-2 text-center">
                       <span className="text-slate-400 text-xs italic">No budget limit set</span>
                       {data.spent > 0 && (
-                        <p className="text-slate-600 text-xs mt-0.5">Spent this month: {fmt(data.spent, currency)}</p>
+                        <p className="text-slate-600 dark:text-slate-300 text-xs mt-0.5">Spent this month: {fmt(data.spent, currency)}</p>
                       )}
                     </div>
                   </div>
@@ -259,17 +362,17 @@ const MyBudgetsTab = ({ currency }) => {
       {/* Set/Edit Budget Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onClick={() => setIsModalOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-100 dark:border-slate-700" onClick={e => e.stopPropagation()}>
             <div className="flex justify-between items-center mb-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-800">
+                <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">
                   {budgets[selectedCat]?.limit > 0 ? 'Update' : 'Set'} Budget
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {selectedCat} · {MONTHS.find(m => m.val === month)?.label} {year}
                 </p>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 hover:bg-slate-100 rounded-lg">
+              <button onClick={() => setIsModalOpen(false)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
                 <X size={18} className="text-slate-400" />
               </button>
             </div>
@@ -282,22 +385,37 @@ const MyBudgetsTab = ({ currency }) => {
 
             <form onSubmit={handleSetLimit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Monthly Limit ({currency})
                 </label>
                 <input
                   required autoFocus type="number" step="1" min="1"
-                  className="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
+                  className="w-full p-3 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
                   value={limitInput}
                   onChange={e => { setLimitInput(e.target.value); setModalError(''); }}
                   placeholder="e.g. 5000"
                 />
-                <p className="text-xs text-slate-400 mt-1">
-                  This is YOUR custom limit. The AI will alert you when you approach or exceed it.
-                </p>
               </div>
+
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rolloverEnabled}
+                  onChange={e => setRolloverEnabled(e.target.checked)}
+                  className="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500"
+                />
+                <div>
+                  <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Enable Auto-Rollover
+                  </span>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    Carry unspent balance from previous month into this budget automatically.
+                  </span>
+                </div>
+              </label>
+
               <div className="flex gap-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl text-sm font-medium transition-colors">
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50">
@@ -308,13 +426,65 @@ const MyBudgetsTab = ({ currency }) => {
           </div>
         </div>
       )}
+
+      {/* Custom Category Modal */}
+      {catModalOpen && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onClick={() => setCatModalOpen(false)}>
+          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 border border-slate-100 dark:border-slate-700" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Create Custom Category</h2>
+              <button onClick={() => setCatModalOpen(false)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
+                <X size={18} className="text-slate-400" />
+              </button>
+            </div>
+            {catError && <p className="text-xs text-red-500 mb-3">{catError}</p>}
+            <form onSubmit={handleCreateCustomCategory} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Category Name</label>
+                <input
+                  required
+                  value={newCatForm.name}
+                  onChange={e => setNewCatForm(f => ({ ...f, name: e.target.value }))}
+                  placeholder="e.g. Tuition, Pet Care, Gym"
+                  className="w-full p-2.5 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Emoji Icon</label>
+                  <input
+                    value={newCatForm.icon}
+                    onChange={e => setNewCatForm(f => ({ ...f, icon: e.target.value }))}
+                    placeholder="🎓"
+                    className="w-full p-2.5 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl text-sm text-center"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Badge Color</label>
+                  <input
+                    type="color"
+                    value={newCatForm.color}
+                    onChange={e => setNewCatForm(f => ({ ...f, color: e.target.value }))}
+                    className="w-full h-10 p-1 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 rounded-xl cursor-pointer"
+                  />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setCatModalOpen(false)} className="flex-1 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl text-sm font-medium">
+                  Cancel
+                </button>
+                <button type="submit" disabled={catSaving} className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold">
+                  {catSaving ? 'Creating…' : 'Add Category'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
-// ════════════════════════════════════════════════════════════════════════════
-// Tab 2: 50/30/20 Financial Health Benchmark (advisor)
-// ════════════════════════════════════════════════════════════════════════════
 const BenchmarkTab = ({ currency }) => {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year,  setYear]  = useState(new Date().getFullYear());
@@ -338,7 +508,7 @@ const BenchmarkTab = ({ currency }) => {
   if (loading) {
     return (
       <div className="space-y-4">
-        {[1,2,3].map(i => <div key={i} className="bg-white rounded-2xl border border-slate-100 p-5 animate-pulse h-20" />)}
+        {[1, 2, 3].map(i => <div key={i} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 p-5 animate-pulse h-20" />)}
       </div>
     );
   }
@@ -346,65 +516,41 @@ const BenchmarkTab = ({ currency }) => {
   if (!data) return <div className="text-center py-12 text-slate-400">Failed to load benchmark data.</div>;
 
   const summaryConfig = {
-    'On Track':        { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle, iconColor: 'text-emerald-500' },
-    'Needs Attention': { color: 'bg-amber-50 text-amber-700 border-amber-200',      icon: AlertTriangle, iconColor: 'text-amber-500' },
-    'High Risk':       { color: 'bg-red-50 text-red-700 border-red-200',            icon: AlertTriangle, iconColor: 'text-red-500' },
+    'On Track':        { color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800', icon: CheckCircle, iconColor: 'text-emerald-500' },
+    'Needs Attention': { color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800', icon: AlertTriangle, iconColor: 'text-amber-500' },
+    'High Risk':       { color: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800', icon: AlertTriangle, iconColor: 'text-red-500' },
   };
   const cfg = summaryConfig[data.summary] || summaryConfig['Needs Attention'];
   const SummaryIcon = cfg.icon;
 
   const pillars = [
-    {
-      label: 'Needs (50%)',
-      desc: 'Housing, Transport, Utilities, Healthcare',
-      spent: data.needs_spent,
-      target: data.needs_target,
-      pct: data.needs_pct,
-    },
-    {
-      label: 'Wants (30%)',
-      desc: 'Food/Dining, Entertainment, Shopping',
-      spent: data.wants_spent,
-      target: data.wants_target,
-      pct: data.wants_pct,
-    },
-    {
-      label: 'Savings (20%)',
-      desc: 'Income minus total expenses',
-      spent: data.actual_savings < 0 ? 0 : data.actual_savings,
-      target: data.savings_target,
-      pct: data.savings_pct,
-      isSavings: true,
-    },
+    { label: 'Needs (50%)', desc: 'Housing, Transport, Utilities, Healthcare', spent: data.needs_spent, target: data.needs_target, pct: data.needs_pct },
+    { label: 'Wants (30%)', desc: 'Food/Dining, Entertainment, Shopping', spent: data.wants_spent, target: data.wants_target, pct: data.wants_pct },
+    { label: 'Savings (20%)', desc: 'Income minus total expenses', spent: data.actual_savings < 0 ? 0 : data.actual_savings, target: data.savings_target, pct: data.savings_pct, isSavings: true },
   ];
 
   return (
     <div className="space-y-5">
-      {/* Header with month picker + advisory notice */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="flex items-start gap-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 max-w-md">
           <Info size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />
           <span>
             <strong>Advisory only.</strong> The 50/30/20 rule is a benchmark, not a constraint.
-            Set your own limits in the "My Budgets" tab — those drive real alerts.
           </span>
         </div>
         <MonthYearPicker month={month} year={year} onMonth={setMonth} onYear={setYear} />
       </div>
 
-      {/* Summary badge */}
       <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${cfg.color}`}>
         <SummaryIcon size={20} className={cfg.iconColor} />
         <div>
           <p className="font-semibold text-sm">{data.summary}</p>
           <p className="text-xs opacity-80">
-            Income reference: {fmt(data.income_ref, currency)} ·
-            Projected spend: {fmt(data.projected_monthly_spend, currency)}
+            Income reference: {fmt(data.income_ref, currency)} · Projected spend: {fmt(data.projected_monthly_spend, currency)}
           </p>
         </div>
       </div>
 
-      {/* 50/30/20 pillars */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {pillars.map(p => {
           const pct = Math.max(0, Math.round(p.isSavings ? Math.min(p.pct, 100) : p.pct));
@@ -412,18 +558,18 @@ const BenchmarkTab = ({ currency }) => {
             ? (pct >= 20 ? 'bg-emerald-500' : pct >= 10 ? 'bg-amber-500' : 'bg-red-500')
             : (pct >= 100 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500');
           const textColor = p.isSavings
-            ? (pct >= 20 ? 'text-emerald-600' : 'text-amber-600')
-            : (pct >= 100 ? 'text-red-600' : pct >= 80 ? 'text-amber-600' : 'text-emerald-600');
+            ? (pct >= 20 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')
+            : (pct >= 100 ? 'text-red-600 dark:text-red-400' : pct >= 80 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
 
           return (
-            <div key={p.label} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-              <p className="font-bold text-slate-700 text-sm mb-0.5">{p.label}</p>
+            <div key={p.label} className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-4">
+              <p className="font-bold text-slate-700 dark:text-slate-100 text-sm mb-0.5">{p.label}</p>
               <p className="text-xs text-slate-400 mb-3">{p.desc}</p>
               <div className="flex justify-between items-end mb-1.5">
-                <span className="text-lg font-bold text-slate-800">{fmt(p.spent, currency)}</span>
+                <span className="text-lg font-bold text-slate-800 dark:text-slate-100">{fmt(p.spent, currency)}</span>
                 <span className={`text-xs font-semibold ${textColor}`}>{pct}%</span>
               </div>
-              <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2 overflow-hidden">
                 <div className={`${color} h-2 rounded-full transition-all`} style={{ width: `${Math.min(pct, 100)}%` }} />
               </div>
               <p className="text-xs text-slate-400 mt-1">Target: {fmt(p.target, currency)}</p>
@@ -432,23 +578,22 @@ const BenchmarkTab = ({ currency }) => {
         })}
       </div>
 
-      {/* Per-category breakdown table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h3 className="font-bold text-slate-700 text-sm">Category-by-Category Comparison</h3>
+      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-700">
+          <h3 className="font-bold text-slate-700 dark:text-slate-100 text-sm">Category-by-Category Comparison</h3>
           <p className="text-xs text-slate-400 mt-0.5">How your actual spending compares to the 50/30/20 suggested limit per category</p>
         </div>
-        <div className="divide-y divide-slate-50">
+        <div className="divide-y divide-slate-50 dark:divide-slate-700/60">
           {data.category_breakdown.map(item => {
-            const catMeta = CATEGORIES.find(c => c.name === item.category) || {};
-            const statusColor = item.status === 'over' ? 'text-red-600' : item.status === 'warning' ? 'text-amber-600' : 'text-emerald-600';
+            const catMeta = DEFAULT_CATEGORIES.find(c => c.name === item.category) || {};
+            const statusColor = item.status === 'over' ? 'text-red-600 dark:text-red-400' : item.status === 'warning' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400';
             const pct = Math.round(item.percentage_of_benchmark);
             return (
               <div key={item.category} className="flex items-center gap-3 px-5 py-3">
-                <span className="text-lg w-6 flex-shrink-0">{catMeta.icon}</span>
+                <span className="text-lg w-6 flex-shrink-0">{catMeta.icon || '📌'}</span>
                 <div className="flex-1 min-w-0">
                   <div className="flex justify-between items-center mb-1">
-                    <span className="text-sm font-medium text-slate-700 truncate">{item.category}</span>
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{item.category}</span>
                     <span className={`text-xs font-bold ml-2 ${statusColor}`}>{pct}%</span>
                   </div>
                   <ProgressBar pct={pct} />
@@ -462,34 +607,21 @@ const BenchmarkTab = ({ currency }) => {
           })}
         </div>
       </div>
-
-      {/* Explanation note */}
-      <div className="bg-slate-50 rounded-xl border border-slate-200 px-4 py-3 text-xs text-slate-500 leading-relaxed">
-        <strong className="text-slate-700">About the 50/30/20 Rule:</strong> Popularised by US Senator Elizabeth Warren,
-        this framework suggests allocating 50% of income to <em>needs</em> (housing, transport, utilities, healthcare),
-        30% to <em>wants</em> (food, entertainment, shopping), and saving 20%.
-        It's a starting point — your ideal split depends on your city, lifestyle, and income.
-        Use "My Budgets" to set limits that reflect your actual priorities.
-      </div>
     </div>
   );
 };
 
-// ════════════════════════════════════════════════════════════════════════════
-// Main export
-// ════════════════════════════════════════════════════════════════════════════
 export default function BudgetsView({ currency = 'BDT' }) {
-  const [tab, setTab] = useState('custom');  // 'custom' | 'benchmark'
+  const [tab, setTab] = useState('custom');
 
   const tabs = [
-    { id: 'custom',    label: '💰 My Budgets',          desc: 'Your custom spending limits' },
-    { id: 'benchmark', label: '📊 50/30/20 Advisor',    desc: 'Financial health benchmark' },
+    { id: 'custom',    label: '💰 My Budgets',       desc: 'Custom limits, categories & rollover' },
+    { id: 'benchmark', label: '📊 50/30/20 Advisor', desc: 'Financial health benchmark' },
   ];
 
   return (
     <div className="space-y-5">
-      {/* Tab switcher */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-1.5 flex gap-1">
+      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 shadow-sm p-1.5 flex gap-1">
         {tabs.map(t => (
           <button
             key={t.id}
@@ -497,7 +629,7 @@ export default function BudgetsView({ currency = 'BDT' }) {
             className={`flex-1 py-2.5 px-3 rounded-xl text-sm font-semibold transition-all ${
               tab === t.id
                 ? 'bg-emerald-600 text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-50'
+                : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/60'
             }`}
           >
             <span>{t.label}</span>
@@ -508,9 +640,8 @@ export default function BudgetsView({ currency = 'BDT' }) {
         ))}
       </div>
 
-      {/* Tab content */}
-      {tab === 'custom'    && <MyBudgetsTab    currency={currency} />}
-      {tab === 'benchmark' && <BenchmarkTab    currency={currency} />}
+      {tab === 'custom' && <MyBudgetsTab currency={currency} />}
+      {tab === 'benchmark' && <BenchmarkTab currency={currency} />}
     </div>
   );
 }

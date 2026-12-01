@@ -10,17 +10,22 @@ import {
   LogOut,
   Sun,
   Moon,
-  Monitor
+  Monitor,
+  HandCoins,
+  PiggyBank
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
 export const NAV_ITEMS = [
-  { id: 'dashboard',    label: 'Dashboard',    icon: LayoutDashboard, route: '/dashboard',    iconColor: 'text-emerald-500' },
-  { id: 'transactions', label: 'Transactions', icon: List,            route: '/transactions', iconColor: 'text-cyan-500' },
-  { id: 'budgets',      label: 'Budgets',      icon: Wallet,          route: '/budgets',      iconColor: 'text-amber-500' },
-  { id: 'goals',        label: 'Goals',        icon: Target,          route: '/goals',        iconColor: 'text-violet-500' },
-  { id: 'bills',        label: 'Bills',        icon: Receipt,         route: '/bills',        iconColor: 'text-orange-500' },
-  { id: 'reports',      label: 'Reports',      icon: BarChart3,       route: '/reports',      iconColor: 'text-sky-500' },
-  { id: 'settings',     label: 'Settings',     icon: Settings,        route: '/settings',     iconColor: 'text-teal-500' },
+  { id: 'dashboard',    label: 'Dashboard',    i18nKey: 'dashboard',    icon: LayoutDashboard, route: '/dashboard',    iconColor: 'text-emerald-500' },
+  { id: 'transactions', label: 'Transactions', i18nKey: 'transactions', icon: List,            route: '/transactions', iconColor: 'text-cyan-500' },
+  { id: 'wallets',      label: 'Wallets',      i18nKey: 'wallets',      icon: Wallet,          route: '/wallets',      iconColor: 'text-amber-500' },
+  { id: 'loans',        label: 'পাওনা-দেনা',   i18nKey: 'loans',        icon: HandCoins,       route: '/loans',        iconColor: 'text-orange-500' },
+  { id: 'budgets',      label: 'Budgets',      i18nKey: 'budgets',      icon: PiggyBank,       route: '/budgets',      iconColor: 'text-violet-500' },
+  { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: Target,          route: '/goals',        iconColor: 'text-pink-500' },
+  { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: Receipt,         route: '/bills',        iconColor: 'text-red-400' },
+  { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: BarChart3,       route: '/reports',      iconColor: 'text-sky-500' },
+  { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: Settings,        route: '/settings',     iconColor: 'text-teal-500' },
 ];
 
 export default function Sidebar({
@@ -33,8 +38,9 @@ export default function Sidebar({
   theme,
   setTheme
 }) {
-  const mainNavItems = NAV_ITEMS.slice(0, 6);
-  const settingsItem = NAV_ITEMS[6];
+  const { t } = useI18n();
+  const mainNavItems = NAV_ITEMS.slice(0, 8);
+  const settingsItem = NAV_ITEMS[8];
   const userInitial = (user && user.full_name && user.full_name[0]) ? user.full_name[0].toUpperCase() : 'U';
   const userName = (user && user.full_name) ? user.full_name : 'User';
   const userEmail = (user && user.email) ? user.email : '';
@@ -100,7 +106,7 @@ export default function Sidebar({
                       : `${item.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
                   }
                 />
-                <span>{item.label}</span>
+                <span>{t(item.i18nKey) || item.label}</span>
               </button>
             );
           })}
@@ -166,7 +172,7 @@ export default function Sidebar({
                       : `${settingsItem.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
                   }
                 />
-                <span>{settingsItem.label}</span>
+                <span>{t(settingsItem.i18nKey) || settingsItem.label}</span>
               </button>
             );
           })()}
@@ -177,7 +183,7 @@ export default function Sidebar({
             className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
           >
             <LogOut size={17} />
-            <span>Logout</span>
+            <span>{t('logout')}</span>
           </button>
 
           {/* User Profile Card */}

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, Download, CheckCircle, AlertTriangle, X } from 'lucide-react';
+import { Upload, FileText, Download, CheckCircle, AlertTriangle, X, MessageSquareText, Camera, Sparkles, Loader2 } from 'lucide-react';
+import { analyticsAPI } from '../api/client';
 
 const RECOGNIZED_CATEGORIES = [
   'Food/Dining',
@@ -61,13 +62,12 @@ function normalizeCategory(raw) {
   const trimmed = String(raw).trim();
   const exact = RECOGNIZED_CATEGORIES.find(c => c.toLowerCase() === trimmed.toLowerCase());
   if (exact) return exact;
-  return CATEGORY_ALIASES[trimmed.toLowerCase()] || null;
+  return CATEGORY_ALIASES[trimmed.toLowerCase()] || trimmed; // allow user custom categories cleanly
 }
 
 function validateRow(raw, index) {
   const errors = [];
 
-  // 1. Validate Date (preserve exact calendar date at 12:00 UTC to prevent timezone day shift)
   const rawDate = (raw.date !== undefined && raw.date !== null) ? raw.date : ((raw.Date !== undefined && raw.Date !== null) ? raw.Date : '');
   const parsedDate = rawDate ? new Date(rawDate) : new Date(NaN);
   const validDate = !isNaN(parsedDate.getTime());
@@ -81,24 +81,20 @@ function validateRow(raw, index) {
     dateISO = `${y}-${m}-${d}T12:00:00.000Z`;
   }
 
-  // 2. Validate Category
   const rawCategory = (raw.category !== undefined && raw.category !== null) ? raw.category : ((raw.Category !== undefined && raw.Category !== null) ? raw.Category : '');
   const normalizedCat = normalizeCategory(rawCategory);
   if (!normalizedCat) errors.push(`Unrecognized category "${rawCategory || 'empty'}"`);
 
-  // 3. Validate Type
   const rawTypeVal = (raw.type !== undefined && raw.type !== null) ? raw.type : ((raw.Type !== undefined && raw.Type !== null) ? raw.Type : '');
   const rawType = String(rawTypeVal).trim().toLowerCase();
   const validType = rawType === 'income' || rawType === 'expense';
   if (!validType) errors.push('Type must be income or expense');
 
-  // 4. Validate Amount
   const rawAmount = (raw.amount !== undefined && raw.amount !== null) ? raw.amount : ((raw.Amount !== undefined && raw.Amount !== null) ? raw.Amount : '');
   const numAmount = parseFloat(String(rawAmount).replace(/[^0-9.-]/g, ''));
   const validAmount = !isNaN(numAmount) && numAmount > 0;
   if (!validAmount) errors.push('Amount must be > 0');
 
-  // 5. Note
   const rawNote = (raw.note !== undefined && raw.note !== null) ? raw.note : ((raw.Note !== undefined && raw.Note !== null) ? raw.Note : (raw.description || ''));
   const note = String(rawNote).trim();
 
@@ -115,14 +111,22 @@ function validateRow(raw, index) {
   };
 }
 
-export default function ImportTransactionsModal({ isOpen, onClose, onCommit, currency = 'USD' }) {
+export default function ImportTransactionsModal({ isOpen, onClose, onCommit, currency = 'BDT' }) {
+  const [importMode, setImportMode] = useState('file'); // 'file' | 'sms'
   const [parsedRows, setParsedRows] = useState([]);
   const [fileName, setFileName] = useState('');
   const [parseError, setParseError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const fileInputRef = useRef(null);
 
-  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
+  // SMS & Receipt OCR states
+  const [smsText, setSmsText] = useState('');
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [parsingSms, setParsingSms] = useState(false);
+
+  const fileInputRef = useRef(null);
+  const receiptInputRef = useRef(null);
+
+  const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '৳';
 
   if (!isOpen) return null;
 
@@ -132,10 +136,10 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   const handleDownloadSample = () => {
     const sampleCSV = [
       'Date,Category,Type,Amount,Note',
-      '2026-09-01,Housing/Rent,expense,1200.00,Monthly apartment rent',
-      '2026-09-05,Food/Dining,expense,48.50,Weekly grocery run',
-      '2026-09-10,Utilities,expense,85.00,Electricity and internet bill',
-      '2026-09-15,Other,income,3200.00,Monthly salary deposit',
+      '2026-12-01,Housing/Rent,expense,12000.00,Monthly apartment rent',
+      '2026-12-02,Food/Dining,expense,485.00,Weekly grocery run',
+      '2026-12-03,Utilities,expense,850.00,Electricity and internet bill',
+      '2026-12-05,Other,income,32000.00,Monthly salary deposit',
     ].join('\n');
     const blob = new Blob([sampleCSV], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -196,11 +200,72 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
           });
           setParsedRows(rows);
         }
-      } catch (err) {
+      } catch {
         setParseError('Failed to parse file. Please upload a valid CSV or JSON file.');
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleReceiptImage = async (file) => {
+    if (!file) return;
+    setOcrLoading(true);
+    setParseError('');
+    try {
+      const Tesseract = await import('tesseract.js');
+      const worker = await Tesseract.createWorker('eng');
+      const { data: { text } } = await worker.recognize(file);
+      await worker.terminate();
+      const extracted = (text || '').trim();
+      if (!extracted) {
+        setParseError('Could not read readable text from the receipt image.');
+        return;
+      }
+      setSmsText(prev => (prev ? `${prev}\n\n${extracted}` : extracted));
+      await handleParseSmsText(extracted);
+    } catch (err) {
+      console.error('OCR failed:', err);
+      setParseError('Receipt OCR failed. You can still paste SMS or receipt text directly below.');
+    } finally {
+      setOcrLoading(false);
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+    }
+  };
+
+  const handleParseSmsText = async (overrideText) => {
+    const raw = (overrideText ?? smsText).trim();
+    if (!raw) {
+      setParseError('Paste bKash/Nagad/Bank SMS or upload a receipt image first.');
+      return;
+    }
+    setParsingSms(true);
+    setParseError('');
+    try {
+      const res = await analyticsAPI.parseSms(raw);
+      const items = res.data?.items || [];
+      if (items.length === 0) {
+        setParseError('No transaction amounts detected. Make sure text contains Tk/BDT/Total and an amount.');
+        setParsedRows([]);
+        return;
+      }
+      setParsedRows(items.map((item, idx) => validateRow(item, idx)));
+    } catch {
+      setParseError('Failed to parse SMS/receipt text. Check connection.');
+    } finally {
+      setParsingSms(false);
+    }
+  };
+
+  const handleFillSampleSMS = () => {
+    const sample = [
+      'You have received Tk 5,000.00 from 01711000000. Fee Tk 0.00. Balance Tk 12,450.00. TrxID 9X2K1L.',
+      '',
+      'bKash Payment Tk 480.00 to Foodpanda successful. Ref Dining. 01/12/2026',
+      '',
+      'Nagad Cash-Out Successful. Amount: Tk 1,500.00 to 01811000000.',
+    ].join('\n');
+    setSmsText(sample);
+    handleParseSmsText(sample);
   };
 
   const handleCommit = async () => {
@@ -217,8 +282,9 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
       await onCommit(payloads);
       setParsedRows([]);
       setFileName('');
+      setSmsText('');
       onClose();
-    } catch (err) {
+    } catch {
       setParseError('Failed to import transactions. Please try again.');
     } finally {
       setSubmitting(false);
@@ -228,6 +294,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   const handleReset = () => {
     setParsedRows([]);
     setFileName('');
+    setSmsText('');
     setParseError('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -235,7 +302,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-100 dark:border-slate-700 overflow-hidden"
+        className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-100 dark:border-slate-700 overflow-hidden max-h-[90vh] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -246,7 +313,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
             </div>
             <div>
               <h2 className="text-base font-bold text-gray-800 dark:text-slate-100">Import Transactions</h2>
-              <p className="text-xs text-gray-400 dark:text-slate-400">Upload a .csv or .json file with automatic validation</p>
+              <p className="text-xs text-gray-400 dark:text-slate-400">CSV/JSON files, bKash/Nagad SMS, or Receipt Scan (OCR)</p>
             </div>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
@@ -254,41 +321,117 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
           </button>
         </div>
 
+        {/* Mode Switcher */}
+        <div className="px-6 pt-4">
+          <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl">
+            <button
+              type="button"
+              onClick={() => { setImportMode('file'); setParseError(''); }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                importMode === 'file'
+                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              <FileText size={14} /> CSV / JSON File
+            </button>
+            <button
+              type="button"
+              onClick={() => { setImportMode('sms'); setParseError(''); }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                importMode === 'sms'
+                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              <MessageSquareText size={14} /> bKash / Nagad SMS & Receipt OCR
+            </button>
+          </div>
+        </div>
+
         {/* Body */}
-        <div className="p-6 space-y-4">
-          {/* Top Bar: Upload Dropzone & Sample Template Link */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
-            <div className="flex items-center gap-3">
-              <FileText size={22} className="text-emerald-500 flex-shrink-0" />
-              <div>
-                <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">
-                  {fileName ? `Selected: ${fileName}` : 'Choose a CSV or JSON file to preview'}
-                </p>
-                <p className="text-[11px] text-gray-400 dark:text-slate-400">
-                  Columns: Date, Category, Type (income/expense), Amount, Note
-                </p>
+        <div className="p-6 space-y-4 overflow-y-auto">
+          {importMode === 'file' ? (
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
+              <div className="flex items-center gap-3">
+                <FileText size={22} className="text-emerald-500 flex-shrink-0" />
+                <div>
+                  <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">
+                    {fileName ? `Selected: ${fileName}` : 'Choose a CSV or JSON file to preview'}
+                  </p>
+                  <p className="text-[11px] text-gray-400 dark:text-slate-400">
+                    Columns: Date, Category, Type (income/expense), Amount, Note
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadSample}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Download size={13} /> Sample CSV
+                </button>
+                <label className="cursor-pointer flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap">
+                  <Upload size={13} /> Browse File
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv,.json,text/csv,application/json"
+                    className="hidden"
+                    onChange={e => handleFileChange(e.target.files && e.target.files[0])}
+                  />
+                </label>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadSample}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors whitespace-nowrap"
-              >
-                <Download size={13} /> Download Sample CSV Template
-              </button>
-              <label className="cursor-pointer flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap">
-                <Upload size={13} /> Browse File
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.json,text/csv,application/json"
-                  className="hidden"
-                  onChange={e => handleFileChange(e.target.files && e.target.files[0])}
-                />
-              </label>
+          ) : (
+            <div className="space-y-3 bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-gray-700 dark:text-slate-200">
+                  Paste SMS or Scan Receipt Photo (OCR)
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleFillSampleSMS}
+                    className="text-xs px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors"
+                  >
+                    Try Sample bKash/Nagad SMS
+                  </button>
+                  <label className="cursor-pointer flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors">
+                    {ocrLoading ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+                    {ocrLoading ? 'Scanning...' : 'Scan Receipt Image'}
+                    <input
+                      ref={receiptInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={ocrLoading}
+                      onChange={e => handleReceiptImage(e.target.files && e.target.files[0])}
+                    />
+                  </label>
+                </div>
+              </div>
+              <textarea
+                rows={4}
+                value={smsText}
+                onChange={e => setSmsText(e.target.value)}
+                placeholder="Paste one or more bKash, Nagad, Rocket, or Bank SMS messages (separated by blank lines)..."
+                className="w-full p-3 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => handleParseSmsText()}
+                  disabled={parsingSms || !smsText.trim()}
+                  className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors"
+                >
+                  <Sparkles size={13} />
+                  {parsingSms ? 'Parsing...' : 'Parse SMS / Text'}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {parseError && (
             <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
@@ -321,11 +464,11 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
                   onClick={handleReset}
                   className="text-xs text-gray-500 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-200 underline"
                 >
-                  Clear file
+                  Clear
                 </button>
               </div>
 
-              <div className="max-h-60 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl">
+              <div className="max-h-56 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-xl">
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-slate-50 dark:bg-slate-900 sticky top-0 z-10">
                     <tr>

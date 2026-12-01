@@ -187,6 +187,19 @@ export default defineConfig(({ mode }) => {
             }),
         ],
 
+        // ── Production Chunk Splitting ──────────────────────────────────────────
+        build: {
+            rollupOptions: {
+                output: {
+                    manualChunks: {
+                        'vendor-react': ['react', 'react-dom', 'axios'],
+                        'vendor-charts': ['recharts'],
+                        'vendor-icons': ['lucide-react'],
+                    },
+                },
+            },
+        },
+
         // ── Dev Server ──────────────────────────────────────────────────────────
         server: {
             port: 5173,

@@ -7,6 +7,7 @@ import {
 import { authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI } from '../api/client';
 import { getQueue, clearQueue, isEffectivelyOffline, isManualOffline, setManualOffline } from '../services/offlineSyncService';
 import { useNotifications } from '../context/NotificationContext';
+import { useI18n } from '../i18n/I18nContext';
 
 const CURRENCY_SYMBOLS = {
   BDT: '৳',
@@ -85,6 +86,7 @@ const Toast = ({ msg, type }) => {
 // ════════════════════════════════════════════════════════════════════════════
 export default function SettingsView({ user, onUpdate, onForceSync, onDataReset }) {
   const notifCtx = useNotifications();
+  const { lang, switchLang, t } = useI18n();
 
   // ── Profile form ──────────────────────────────────────────────────────────
   const [profile, setProfile] = useState({
@@ -556,6 +558,28 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                       </option>
                     ))}
                   </select>
+                </div>
+              </Field>
+
+              <Field label={`${t('language')} (App Interface)`} hint="Switch UI labels between English and বাংলা instantly.">
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { code: 'en', label: '🇬🇧 English' },
+                    { code: 'bn', label: '🇧🇩 বাংলা (Bangla)' },
+                  ].map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => { switchLang(item.code); showToast(`Language changed to ${item.label}`); }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-semibold border transition-all ${
+                        lang === item.code
+                          ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
               </Field>
 

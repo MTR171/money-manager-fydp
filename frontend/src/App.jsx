@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import {
   LogIn, UserPlus, LogOut, Plus, Settings, LayoutDashboard,
   List, RefreshCw, Search, X, Save, Pencil, Download, Upload, Trash2,
-  TrendingUp, Menu, Bell, Sun, Moon, Monitor,
-  Target, PiggyBank, Receipt, BarChart3, Wallet
+  TrendingUp, Menu, Bell, Sun, Moon, Monitor, Calendar, Languages,
+  Target, PiggyBank, Receipt, BarChart3, Wallet, HandCoins
 } from 'lucide-react';
 import { authAPI, transactionsAPI, analyticsAPI, updateCachedTransactions, updateCachedDashboard } from './api/client';
 import DashboardCards from './components/DashboardCards';
@@ -13,15 +13,28 @@ import ImportTransactionsModal from './components/ImportTransactionsModal';
 import AIRecommendations from './components/AIRecommendations';
 import InstallBanner from './components/InstallBanner';
 import OfflineBar from './components/OfflineBar';
-import GoalsView from './components/GoalsView';
-import BudgetsView from './components/BudgetsView';
-import BillsView from './components/BillsView';
-import ReportsView from './components/ReportsView';
-import SettingsView from './components/SettingsView';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
+import BottomNav from './components/BottomNav';
 import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
+import { useI18n } from './i18n/I18nContext';
+
+// ── Lazy-loaded heavy views (Code Splitting) ─────────────────────────────────
+const GoalsView    = lazy(() => import('./components/GoalsView'));
+const BudgetsView  = lazy(() => import('./components/BudgetsView'));
+const BillsView    = lazy(() => import('./components/BillsView'));
+const ReportsView  = lazy(() => import('./components/ReportsView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const WalletsView  = lazy(() => import('./components/WalletsView'));
+const LoansView    = lazy(() => import('./components/LoansView'));
+const AIChat       = lazy(() => import('./components/AIChat'));
+
+const ViewFallback = () => (
+  <div className="flex items-center justify-center h-64">
+    <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 // ── Password Validation Utilities ──────────────────────────────────────────────
 export const PASSWORD_CRITERIA = [
@@ -1015,6 +1028,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
 
 // --- MAIN APP ---
 export default function App() {
+  const { t, lang, switchLang } = useI18n();
   const [user, setUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem('user')); } catch { return null; }
   });
@@ -1037,6 +1051,9 @@ export default function App() {
   const [notification, setNotification] = useState(null);
   const [isOnline, setIsOnline] = useState(() => !isEffectivelyOffline());
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
+  const [dashFilterActive, setDashFilterActive] = useState(false);
+  const [dashMonth, setDashMonth] = useState(new Date().getMonth() + 1);
+  const [dashYear, setDashYear] = useState(new Date().getFullYear());
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1073,18 +1090,21 @@ export default function App() {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  const fetchDashboard = useCallback(async () => {
+  const fetchDashboard = useCallback(async (overrideParams) => {
     if (!user) return;
     setLoadingDashboard(true);
     try {
-      const res = await analyticsAPI.getDashboard();
+      const params = overrideParams !== undefined
+        ? overrideParams
+        : (dashFilterActive ? { month: dashMonth, year: dashYear } : undefined);
+      const res = await analyticsAPI.getDashboard(params);
       setDashboardData(res.data);
     } catch (err) {
       console.error('Dashboard fetch error:', err);
     } finally {
       setLoadingDashboard(false);
     }
-  }, [user]);
+  }, [user, dashFilterActive, dashMonth, dashYear]);
 
   const saveAuthoritativeLedger = useCallback((list) => {
     try {
@@ -1359,7 +1379,10 @@ export default function App() {
             </button>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 truncate">
-                {(navItems.find(n => n.id === activeView) && navItems.find(n => n.id === activeView).label) || 'Dashboard'}
+                {(() => {
+                  const found = navItems.find(n => n.id === activeView);
+                  return (found && (t(found.i18nKey) || found.label)) || t('dashboard');
+                })()}
               </h2>
               <p className="text-xs text-gray-400 dark:text-slate-400 hidden sm:block truncate">
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
@@ -1367,6 +1390,17 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+            {/* ── Language Switcher Pill (EN / বাং) ── */}
+            <button
+              type="button"
+              onClick={() => switchLang(lang === 'en' ? 'bn' : 'en')}
+              title="Switch English / বাংলা"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-400 transition-colors"
+            >
+              <Languages size={14} className="text-emerald-500" />
+              <span>{lang === 'en' ? 'EN' : 'বাং'}</span>
+            </button>
+
             {/* ── Live connectivity / sync pill (desktop) ── */}
             {syncStatus === 'syncing' ? (
               <span className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 transition-all duration-300">
@@ -1459,10 +1493,75 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-auto pb-20 md:pb-0">
           <div className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4">
           {activeView === 'dashboard' && (
             <>
+              {/* ── Dashboard Month / Year Filter Bar ── */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <Calendar size={15} className="text-emerald-500" />
+                  <span>Period Filter:</span>
+                  {dashFilterActive ? (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                      {new Date(dashYear, dashMonth - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                      Current Month (All-Time Net Balance)
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={dashMonth}
+                    onChange={(e) => {
+                      const m = Number(e.target.value);
+                      setDashMonth(m);
+                      setDashFilterActive(true);
+                      fetchDashboard({ month: m, year: dashYear });
+                    }}
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {[
+                      'January', 'February', 'March', 'April', 'May', 'June',
+                      'July', 'August', 'September', 'October', 'November', 'December'
+                    ].map((label, idx) => (
+                      <option key={label} value={idx + 1}>{label}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={dashYear}
+                    onChange={(e) => {
+                      const y = Number(e.target.value);
+                      setDashYear(y);
+                      setDashFilterActive(true);
+                      fetchDashboard({ month: dashMonth, year: y });
+                    }}
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    {[2024, 2025, 2026, 2027].map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                  {dashFilterActive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nowD = new Date();
+                        setDashFilterActive(false);
+                        setDashMonth(nowD.getMonth() + 1);
+                        setDashYear(nowD.getFullYear());
+                        fetchDashboard(null);
+                      }}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 hover:text-emerald-600 transition-colors"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
               <DashboardCards
                 dashboardData={dashboardData}
                 currency={user.currency || 'USD'}
@@ -1552,64 +1651,86 @@ export default function App() {
           )}
 
           {activeView === 'budgets' && (
-            <BudgetsView currency={user.currency || 'BDT'} />
+            <Suspense fallback={<ViewFallback />}>
+              <BudgetsView currency={user.currency || 'BDT'} />
+            </Suspense>
+          )}
+
+          {activeView === 'wallets' && (
+            <Suspense fallback={<ViewFallback />}>
+              <WalletsView currency={user.currency || 'BDT'} />
+            </Suspense>
+          )}
+
+          {activeView === 'loans' && (
+            <Suspense fallback={<ViewFallback />}>
+              <LoansView currency={user.currency || 'BDT'} />
+            </Suspense>
           )}
 
           {activeView === 'goals' && (
-            <GoalsView
-              currency={user.currency || 'BDT'}
-              onGoalDeposit={() => {
-                fetchDashboard();
-                fetchTransactions(true);
-                fetchRecommendations();
-                showNotification('Goal funded! Deducted from Net Balance.');
-              }}
-              onSync={() => {
-                fetchDashboard();
-                fetchTransactions(true);
-                fetchRecommendations();
-              }}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <GoalsView
+                currency={user.currency || 'BDT'}
+                onGoalDeposit={() => {
+                  fetchDashboard();
+                  fetchTransactions(true);
+                  fetchRecommendations();
+                  showNotification('Goal funded! Deducted from Net Balance.');
+                }}
+                onSync={() => {
+                  fetchDashboard();
+                  fetchTransactions(true);
+                  fetchRecommendations();
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'bills' && (
-            <BillsView
-              currency={user.currency || 'BDT'}
-              onBillPaid={() => {
-                fetchDashboard();
-                fetchTransactions(true);
-                fetchRecommendations();
-                showNotification('Bill status updated! Net Balance & expenses synchronized.');
-              }}
-              onSync={() => {
-                fetchDashboard();
-                fetchTransactions(true);
-                fetchRecommendations();
-              }}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <BillsView
+                currency={user.currency || 'BDT'}
+                onBillPaid={() => {
+                  fetchDashboard();
+                  fetchTransactions(true);
+                  fetchRecommendations();
+                  showNotification('Bill status updated! Net Balance & expenses synchronized.');
+                }}
+                onSync={() => {
+                  fetchDashboard();
+                  fetchTransactions(true);
+                  fetchRecommendations();
+                }}
+              />
+            </Suspense>
           )}
 
           {activeView === 'reports' && (
-            <ReportsView currency={user.currency || 'BDT'} />
+            <Suspense fallback={<ViewFallback />}>
+              <ReportsView currency={user.currency || 'BDT'} />
+            </Suspense>
           )}
 
           {activeView === 'settings' && (
-            <SettingsView
-              user={user}
-              onUpdate={(updated) => { setUser(updated); fetchDashboard(); fetchRecommendations(); }}
-              onForceSync={async () => {
-                await syncPendingQueue();
-                await Promise.all([fetchDashboard(), fetchTransactions(true), fetchRecommendations()]);
-              }}
-              onDataReset={() => {
-                setTransactions([]);
-                saveAuthoritativeLedger([]);
-                localStorage.removeItem('mm_transactions_cache');
-                fetchDashboard();
-                fetchTransactions();
-                fetchRecommendations();
-              }}
-            />
+            <Suspense fallback={<ViewFallback />}>
+              <SettingsView
+                user={user}
+                onUpdate={(updated) => { setUser(updated); fetchDashboard(); fetchRecommendations(); }}
+                onForceSync={async () => {
+                  await syncPendingQueue();
+                  await Promise.all([fetchDashboard(), fetchTransactions(true), fetchRecommendations()]);
+                }}
+                onDataReset={() => {
+                  setTransactions([]);
+                  saveAuthoritativeLedger([]);
+                  localStorage.removeItem('mm_transactions_cache');
+                  fetchDashboard();
+                  fetchTransactions();
+                  fetchRecommendations();
+                }}
+              />
+            </Suspense>
           )}
           </div>
         </main>
@@ -1634,8 +1755,21 @@ export default function App() {
 
       {/* PWA — install prompt banner (slides up from bottom) */}
       <InstallBanner />
+      {/* Mobile Bottom Navigation */}
+      <BottomNav activeView={activeView} onNavigate={setActiveView} />
+      {/* Conversational AI Assistant */}
+      <Suspense fallback={null}>
+        <AIChat
+          onTransactionCreated={() => {
+            fetchDashboard();
+            fetchTransactions(true);
+            fetchRecommendations();
+            showNotification('Transaction added via AI Assistant!');
+          }}
+        />
+      </Suspense>
       {/* Global FAB — Quick Add Transaction (visible on all views) */}
-      <div className="fixed bottom-6 right-6 z-40 group">
+      <div className="fixed bottom-20 right-6 z-40 group md:bottom-6">
         <button
           onClick={() => setShowTransactionModal(true)}
           className="w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-white rounded-full shadow-xl shadow-emerald-600/30 ring-2 ring-amber-400/50 flex items-center justify-center transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-4 focus:ring-emerald-300"
