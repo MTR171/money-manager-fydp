@@ -1,10 +1,14 @@
 import axios from 'axios';
-import { isManualOffline, setBackendReachable } from '../services/offlineSyncService';
+import {
+    isManualOffline,
+    isHardOffline,
+    setBackendReachable,
+    registerHealthCheck,
+} from '../services/offlineSyncService';
 
 // ── Dynamic Backend URL Resolution (Multi-Device LAN, Mobile & Cloud) ─────────
 const resolveApiBaseUrl = () => {
-    const envUrl = (
-        import.meta.env.VITE_API_URL || '').trim();
+    const envUrl = (import.meta.env.VITE_API_URL || '').trim();
     const isLoopbackEnv = !envUrl ||
         envUrl.includes('localhost') ||
         envUrl.includes('127.0.0.1') ||
@@ -19,6 +23,13 @@ const resolveApiBaseUrl = () => {
     if (typeof window !== 'undefined' && window.location) {
         const protocol = window.location.protocol || 'http:';
         const hostname = window.location.hostname;
+        const port = window.location.port;
+
+        // When served by Vite dev (5173) or Vite preview (4173) on localhost/127.0.0.1,
+        // use same-origin so Vite proxies /api -> http://127.0.0.1:8000 with zero CORS/IPv6 delay
+        if ((hostname === 'localhost' || hostname === '127.0.0.1') && (port === '5173' || port === '4173')) {
+            return window.location.origin;
+        }
 
         const isLocalOrLan =
             hostname === 'localhost' ||
@@ -29,11 +40,11 @@ const resolveApiBaseUrl = () => {
             hostname.endsWith('.local');
 
         if (isLocalOrLan) {
-            return `http://${hostname}:8000`;
+            const safeHost = hostname === 'localhost' ? '127.0.0.1' : hostname;
+            return `http://${safeHost}:8000`;
         }
 
-        if (
-            import.meta.env.VITE_PROD_API_URL) {
+        if (import.meta.env.VITE_PROD_API_URL) {
             return import.meta.env.VITE_PROD_API_URL.replace(/\/+$/, '');
         }
         if (protocol === 'https:') {
@@ -61,8 +72,27 @@ const apiClient = axios.create({
         'Content-Type': 'application/json',
         'ngrok-skip-browser-warning': '1',
     },
-    timeout: isLocalHostOrLan ? 6000 : 60000,
+    timeout: isLocalHostOrLan ? 15000 : 75000,
 });
+
+export const checkBackendHealth = async () => {
+    if (isHardOffline()) return false;
+    try {
+        const res = await axios.get(`${API_BASE_URL}/health`, {
+            timeout: isLocalHostOrLan ? 5000 : 30000,
+            headers: { 'ngrok-skip-browser-warning': '1' },
+        });
+        if (res && res.status === 200) {
+            setBackendReachable(true);
+            return true;
+        }
+    } catch {
+        // ignore probe error
+    }
+    return false;
+};
+
+registerHealthCheck(checkBackendHealth);
 
 const getCacheKey = (config) => {
     const url = (config && config.url) || '';
@@ -144,8 +174,7 @@ export const updateCachedDashboard = (tx, direction = 1) => {
     }
 };
 
-
-// ── Request interceptor: attach JWT Bearer token & handle manual offline mode ─
+// ── Request interceptor: attach JWT Bearer token & respect explicit offline mode ─
 apiClient.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem('access_token');
@@ -159,7 +188,7 @@ apiClient.interceptors.request.use(
             if (method === 'get') {
                 const cached = readCachedResponse(config);
                 if (cached !== undefined) {
-                    config.adapter = async() => ({
+                    config.adapter = async () => ({
                         data: cached,
                         status: 200,
                         statusText: 'OK (Offline Cache)',
@@ -170,7 +199,7 @@ apiClient.interceptors.request.use(
                     return config;
                 }
             }
-            config.adapter = async() => {
+            config.adapter = async () => {
                 const offlineErr = new Error('Offline mode active');
                 offlineErr.config = config;
                 offlineErr.isOfflineError = true;
@@ -182,7 +211,9 @@ apiClient.interceptors.request.use(
     (error) => Promise.reject(error),
 );
 
-// ── Response interceptor: Cache GETs, LAN Fallback & Offline Resilience ───────
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// ── Response interceptor: Cache GETs, Proxy/Cloud Recovery & Offline Resilience ─
 apiClient.interceptors.response.use(
     (response) => {
         if (!response._fromOfflineCache) {
@@ -194,55 +225,62 @@ apiClient.interceptors.response.use(
         }
         return response;
     },
-    async(error) => {
-        const originalRequest = error.config;
+    async (error) => {
+        // Never mark offline when a request was intentionally canceled by the client
+        if (axios.isCancel(error) || (error && error.code === 'ERR_CANCELED')) {
+            return Promise.reject(error);
+        }
+
+        const originalRequest = error && error.config;
         if (!originalRequest) {
             return Promise.reject(error);
         }
 
-        // Detect Vite dev-proxy 500/502/504 when backend server is stopped/unreachable
-        const isProxyDownError =
-            error.response &&
-            (error.response.status === 502 ||
-                error.response.status === 503 ||
-                error.response.status === 504 ||
-                (error.response.status === 500 &&
-                    (!error.response.data || typeof error.response.data === 'string' || !error.response.data.detail)));
-
+        // Only gateway down / Vite proxy down (502/503/504) counts as backend unreachable;
+        // normal HTTP 500 JSON responses are application errors, NOT offline disconnects
+        const status = error.response && error.response.status;
+        const isProxyDownError = status === 502 || status === 503 || status === 504;
         const isNetworkUnreachable = !error.response || error.isOfflineError || isProxyDownError;
 
-        // 1. Mobile LAN Firewall Fallback: only on non-localhost LAN IPs when direct port 8000 is blocked
-        if (!error.response &&
+        // 1. Local/LAN Fallback: switch cleanly between Vite proxy (origin) and direct :8000
+        if (
+            isNetworkUnreachable &&
             !error.isOfflineError &&
             !originalRequest._proxyFallback &&
             typeof window !== 'undefined' &&
             window.location &&
-            window.location.hostname !== 'localhost' &&
-            window.location.hostname !== '127.0.0.1' &&
-            originalRequest.baseURL &&
-            originalRequest.baseURL.includes(':8000') &&
-            window.location.port !== '8000'
+            isLocalHostOrLan
         ) {
             originalRequest._proxyFallback = true;
-            originalRequest.baseURL = window.location.origin;
-            return apiClient(originalRequest);
+            const currentBase = originalRequest.baseURL || API_BASE_URL;
+            const safeHost = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+            if (currentBase.includes(':8000') && window.location.port !== '8000') {
+                originalRequest.baseURL = window.location.origin;
+                return apiClient(originalRequest);
+            }
+            if (currentBase === window.location.origin && window.location.port !== '8000') {
+                originalRequest.baseURL = `http://${safeHost}:8000`;
+                return apiClient(originalRequest);
+            }
         }
 
-        // 2. Render Cloud Cold-Start Retry (only for cloud URLs when browser is online)
+        // 2. Render Cloud Cold-Start Retries (up to 2 retries when online before falling offline)
+        const retryCount = originalRequest._retryCount || 0;
         if (
             isNetworkUnreachable &&
             !error.isOfflineError &&
             !isLocalHostOrLan &&
             typeof navigator !== 'undefined' &&
             navigator.onLine !== false &&
-            !originalRequest._retry
+            retryCount < 2
         ) {
-            originalRequest._retry = true;
-            console.warn('Backend is waking up (cold start)... Retrying request.');
+            originalRequest._retryCount = retryCount + 1;
+            console.warn(`Backend waking up (retry ${originalRequest._retryCount}/2)...`);
+            await sleep(1200 * originalRequest._retryCount);
             return apiClient(originalRequest);
         }
 
-        // 3. If backend / network is unreachable: mark app as Offline & serve cached GET data
+        // 3. Genuine unreachable backend -> activate auto-recovery polling & serve cached GET
         if (isNetworkUnreachable) {
             setBackendReachable(false);
             error.isOfflineError = true;

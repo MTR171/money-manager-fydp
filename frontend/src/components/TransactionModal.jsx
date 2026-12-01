@@ -8,7 +8,7 @@ import {
   updateCachedTransactions,
   updateCachedDashboard,
 } from '../api/client';
-import { enqueue, isEffectivelyOffline } from '../services/offlineSyncService';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
 
 const DEFAULT_CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
 
@@ -35,7 +35,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
     if (!isOpen) return;
     setUserOverrodeCat(false);
     setAiSuggestion(null);
-    if (!isEffectivelyOffline()) {
+    if (!isHardOffline()) {
       categoriesAPI.list()
         .then((res) => {
           const list = (res.data?.categories || []).map((c) => c.name);
@@ -52,7 +52,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
   useEffect(() => {
     if (!isOpen) return;
     const noteTrimmed = (form.note || '').trim();
-    if (noteTrimmed.length < 2 || isEffectivelyOffline()) {
+    if (noteTrimmed.length < 2 || isHardOffline()) {
       setAiSuggestion(null);
       return;
     }
@@ -132,7 +132,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
       wallet_id: form.wallet_id ? parseInt(form.wallet_id, 10) : null,
     };
 
-    if (isEffectivelyOffline()) {
+    if (isHardOffline()) {
       saveOffline(payload);
       return;
     }

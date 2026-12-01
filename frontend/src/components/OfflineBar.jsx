@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { WifiOff, Wifi } from 'lucide-react';
-import { isEffectivelyOffline, getQueue } from '../services/offlineSyncService';
+import { WifiOff, Wifi, RefreshCw } from 'lucide-react';
+import { isEffectivelyOffline, getQueue, setManualOffline } from '../services/offlineSyncService';
+import { checkBackendHealth } from '../api/client';
 
 /**
  * OfflineBar — shows a persistent banner when the device loses connectivity
@@ -11,6 +12,7 @@ const OfflineBar = () => {
   const [wasOffline, setWasOffline] = useState(false);
   const [showReconnected, setShowReconnected] = useState(false);
   const [pendingCount, setPendingCount] = useState(() => getQueue().length);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let timer = null;
@@ -44,6 +46,16 @@ const OfflineBar = () => {
     };
   }, [wasOffline]);
 
+  const handleRetry = async () => {
+    setRetrying(true);
+    try {
+      setManualOffline(false);
+      await checkBackendHealth();
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   if (isOnline && !showReconnected) return null;
 
   return (
@@ -62,7 +74,18 @@ const OfflineBar = () => {
       ) : (
         <>
           <WifiOff size={13} />
-          Offline Mode active — viewing cached data{pendingCount > 0 ? ` (${pendingCount} pending sync)` : ''}.
+          <span>
+            Offline Mode active — viewing cached data{pendingCount > 0 ? ` (${pendingCount} pending sync)` : ''}.
+          </span>
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={retrying}
+            className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
+            {retrying ? 'Checking...' : 'Reconnect'}
+          </button>
         </>
       )}
     </div>

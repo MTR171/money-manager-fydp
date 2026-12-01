@@ -225,10 +225,12 @@ ALLOWED_ORIGINS = list(dict.fromkeys(
     ([_env_frontend] if _env_frontend else []) + _env_allowed + _default_origins
 ))
 IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+# Allow Vercel preview URLs for this project in production; allow localhost/LAN/ngrok in dev
+VERCEL_PREVIEW_REGEX = r"^https://money-manager-fydp(?:-[a-zA-Z0-9-]+)?\.vercel\.app$"
 DEV_ORIGIN_REGEX = (
-    None
+    VERCEL_PREVIEW_REGEX
     if IS_PRODUCTION
-    else r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|.*\.ngrok-free\.app|.*\.ngrok\.io)(:\d+)?$"
+    else r"^(?:https://money-manager-fydp(?:-[a-zA-Z0-9-]+)?\.vercel\.app|https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|[a-zA-Z0-9-]+\.local|.*\.ngrok-free\.app|.*\.ngrok\.io)(?::\d+)?)$"
 )
 
 app.add_middleware(
@@ -255,12 +257,21 @@ def _is_origin_allowed(origin: str) -> bool:
 # ── Verified Origin & Private Network Headers ─────────────────────────────────
 @app.middleware("http")
 async def cors_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        from fastapi.responses import JSONResponse
+        print(f"[API] Unhandled exception on {request.url.path}: {exc}")
+        response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
     origin = request.headers.get("origin")
     response.headers["ngrok-skip-browser-warning"] = "1"
     if origin and _is_origin_allowed(origin):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = (
+            "Authorization, Content-Type, Accept, Origin, X-Requested-With, ngrok-skip-browser-warning"
+        )
     if not IS_PRODUCTION:
         response.headers["Access-Control-Allow-Private-Network"] = "true"
     return response

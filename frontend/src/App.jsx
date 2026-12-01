@@ -5,7 +5,7 @@ import {
   TrendingUp, Menu, Bell, Sun, Moon, Monitor, Calendar, Languages,
   Target, PiggyBank, Receipt, BarChart3, Wallet, HandCoins
 } from 'lucide-react';
-import { authAPI, transactionsAPI, analyticsAPI, updateCachedTransactions, updateCachedDashboard } from './api/client';
+import { authAPI, transactionsAPI, analyticsAPI, checkBackendHealth, updateCachedTransactions, updateCachedDashboard } from './api/client';
 import DashboardCards from './components/DashboardCards';
 import ExpenseCharts from './components/ExpenseCharts';
 import TransactionModal from './components/TransactionModal';
@@ -15,7 +15,7 @@ import InstallBanner from './components/InstallBanner';
 import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
-import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
+import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
 import { useI18n } from './i18n/I18nContext';
@@ -1241,13 +1241,20 @@ export default function App() {
         syncPendingQueue();
       }
     };
+    const handleFocus = () => {
+      if (isEffectivelyOffline() && !isHardOffline()) {
+        checkBackendHealth();
+      }
+    };
     window.addEventListener('online', handleConnectivity);
     window.addEventListener('offline', handleConnectivity);
     window.addEventListener('mm-connectivity-change', handleConnectivity);
+    window.addEventListener('focus', handleFocus);
     return () => {
       window.removeEventListener('online', handleConnectivity);
       window.removeEventListener('offline', handleConnectivity);
       window.removeEventListener('mm-connectivity-change', handleConnectivity);
+      window.removeEventListener('focus', handleFocus);
     };
   }, [syncPendingQueue]);
 
@@ -1283,7 +1290,7 @@ export default function App() {
       return;
     }
 
-    if (isEffectivelyOffline()) {
+    if (isHardOffline()) {
       enqueue({ op: 'DELETE', payload: { id } });
       showNotification('Offline – Delete queued for sync');
       return;
@@ -1415,16 +1422,25 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  const nextOffline = !isManualOffline() && isOnline;
-                  setManualOffline(nextOffline);
-                  showNotification(
-                    nextOffline
-                      ? 'Offline Mode active — changes will be saved locally'
-                      : 'Online Mode restored — syncing with cloud...'
-                  );
+                onClick={async () => {
+                  if (isOnline) {
+                    showNotification('Syncing with cloud...');
+                    await syncPendingQueue();
+                    await Promise.all([fetchDashboard(), fetchTransactions(), fetchRecommendations()]);
+                    showNotification('Synced to cloud!');
+                  } else {
+                    setManualOffline(false);
+                    const ok = await checkBackendHealth();
+                    if (ok) {
+                      await syncPendingQueue();
+                      await Promise.all([fetchDashboard(), fetchTransactions(), fetchRecommendations()]);
+                      showNotification('Reconnected and synced with cloud!');
+                    } else {
+                      showNotification('Server still waking up or unreachable — please retry shortly.', 'error');
+                    }
+                  }
                 }}
-                title="Click to toggle Online / Offline Mode"
+                title={isOnline ? 'Click to sync now' : 'Click to reconnect to cloud'}
                 className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border cursor-pointer transition-all duration-300 ${
                   isOnline
                     ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
@@ -1593,7 +1609,7 @@ export default function App() {
                   return next;
                 });
                 updateCachedTransactions(list => list.map(t => t.id === id ? { ...t, ...data } : t));
-                if (isEffectivelyOffline()) {
+                if (isHardOffline()) {
                   enqueue({ op: 'UPDATE', payload: { id, data } });
                   showNotification('Offline – Edit queued for sync');
                   return;
@@ -1625,7 +1641,7 @@ export default function App() {
                   fetchDashboard();
                   showNotification(`Offline – ${payloads.length} transaction(s) queued for sync`);
                 };
-                if (isEffectivelyOffline()) {
+                if (isHardOffline()) {
                   queueOfflineImport();
                   return;
                 }

@@ -98,36 +98,15 @@ export default defineConfig(({ mode }) => {
                     // Skip waiting — activate the new SW immediately on install
                     skipWaiting: true,
                     clientsClaim: true,
+                    cleanupOutdatedCaches: true,
 
                     // Do not cache ngrok URLs (they change every session)
                     navigateFallbackDenylist: [/ngrok-free\.app/, /ngrok\.io/],
 
                     runtimeCaching: [
-                        // ── API calls: NetworkFirst with 10-second timeout ──────────
-                        // Never cache /api/auth/* requests so multi-device login is always live.
-                        {
-                            urlPattern: ({ url }) =>
-                                !url.pathname.startsWith('/api/auth/') && (
-                                    url.pathname.startsWith('/api/') ||
-                                    /ngrok-free\.app\/api\//.test(url.href) ||
-                                    /ngrok\.io\/api\//.test(url.href)
-                                ),
-                            handler: 'NetworkFirst',
-                            options: {
-                                cacheName: 'api-cache-v1',
-                                networkTimeoutSeconds: 10,
-                                expiration: {
-                                    maxEntries: 80,
-                                    maxAgeSeconds: 5 * 60, // 5 minutes stale tolerance
-                                },
-                                cacheableResponse: { statuses: [0, 200] },
-                                backgroundSync: {
-                                    name: 'api-retry-queue',
-                                    options: { maxRetentionTime: 24 * 60 }, // retry for 24 h
-                                },
-                            },
-                        },
-
+                        // Note: /api/* HTTP caching & offline queue are handled directly by apiClient
+                        // in src/api/client.js so slow cloud cold-starts (up to 75s) never get
+                        // prematurely aborted by a 10s Service Worker timeout.
                         // ── Google Fonts (if ever added): CacheFirst 1 year ─────────
                         {
                             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

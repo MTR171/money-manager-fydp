@@ -21,6 +21,10 @@ def test_health_and_cors(client):
     assert res.json()["status"] == "healthy"
     assert res.headers.get("access-control-allow-origin") == "http://localhost:5173"
 
+    preview_res = client.get("/health", headers={"Origin": "https://money-manager-fydp-git-main.vercel.app"})
+    assert preview_res.status_code == 200
+    assert preview_res.headers.get("access-control-allow-origin") == "https://money-manager-fydp-git-main.vercel.app"
+
 
 def test_auth_weak_password_rejected(client):
     res = client.post("/api/auth/register", json={
