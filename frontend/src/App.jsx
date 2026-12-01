@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { motion, MotionConfig } from 'framer-motion';
 import {
   LogIn, UserPlus, LogOut, Plus, Settings, LayoutDashboard,
   List, RefreshCw, Search, X, Save, Pencil, Download, Upload, Trash2,
@@ -22,6 +23,7 @@ import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline
 import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync } from './services/vaultService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
+import InteractiveShowcaseLanding from './components/InteractiveShowcaseLanding';
 import { useI18n } from './i18n/I18nContext';
 
 // ── Lazy-loaded heavy views (Code Splitting) ─────────────────────────────────
@@ -246,7 +248,7 @@ const ForgotPasswordModal = ({ onClose }) => {
 };
 
 // ── Auth Page ─────────────────────────────────────────────────────────────────
-const AuthPage = ({ onLogin }) => {
+const AuthPage = ({ onLogin, embedded = false }) => {
   const [mode, setMode]                           = useState('login');
   const [form, setForm]                           = useState({ email: '', password: '', full_name: '' });
   const [loading, setLoading]                     = useState(false);
@@ -358,21 +360,22 @@ const AuthPage = ({ onLogin }) => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-[#091410] via-[#10291e] to-[#0a3626] flex items-center justify-center p-4">
+  const cardBlock = (
+    <>
       <div className="w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <img
-            src="/logo.png"
-            alt="Money Manager AI"
-            className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl ring-2 ring-amber-400/45"
-          />
-          <h1 className="text-3xl font-bold text-white">Money Manager <span className="text-emerald-400">AI</span></h1>
-          <p className="text-emerald-200/80 mt-1 text-sm">AI-Powered Personal FinTech</p>
-        </div>
+        {!embedded && (
+          <div className="text-center mb-8">
+            <img
+              src="/logo.png"
+              alt="Money Manager AI"
+              className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl ring-2 ring-amber-400/45"
+            />
+            <h1 className="text-3xl font-bold text-white">Money Manager <span className="text-emerald-400">AI</span></h1>
+            <p className="text-emerald-200/80 mt-1 text-sm">AI-Powered Personal FinTech</p>
+          </div>
+        )}
 
-        <div className="bg-white rounded-3xl shadow-2xl p-8">
+        <div className={`bg-white rounded-3xl shadow-2xl p-8 ${embedded ? 'ring-1 ring-emerald-400/35 shadow-[0_0_50px_rgba(16,185,129,0.22)]' : ''}`}>
           {/* If registered successfully, show Verify Notice */}
           {registeredSuccess ? (
             <div className="text-center py-4 space-y-4">
@@ -601,6 +604,13 @@ const AuthPage = ({ onLogin }) => {
 
       {/* Forgot Password Modal */}
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}
+    </>
+  );
+
+  if (embedded) return cardBlock;
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[#091410] via-[#10291e] to-[#0a3626] flex items-center justify-center p-4">
+      {cardBlock}
     </div>
   );
 };
@@ -1469,11 +1479,20 @@ export default function App() {
     );
   }
 
-  if (!user) return <AuthPage onLogin={handleLogin} />;
+  if (!user) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <InteractiveShowcaseLanding>
+          <AuthPage embedded onLogin={handleLogin} />
+        </InteractiveShowcaseLanding>
+      </MotionConfig>
+    );
+  }
 
   const navItems = NAV_ITEMS;
 
   return (
+    <MotionConfig reducedMotion="user">
     <NotificationProvider
       user={user}
       dashboardData={dashboardData}
@@ -1631,7 +1650,13 @@ export default function App() {
 
         {/* Content */}
         <main className="flex-1 overflow-auto pb-20 md:pb-0">
-          <div className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4">
+          <motion.div
+            key={activeView}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4"
+          >
           {activeView === 'dashboard' && (
             <>
               {/* ── Dashboard Period Filter Bar ── */}
@@ -1940,7 +1965,7 @@ export default function App() {
               />
             </Suspense>
           )}
-          </div>
+          </motion.div>
         </main>
       </div>
 
@@ -2000,5 +2025,6 @@ export default function App() {
       <ToastContainer />
     </div>
     </NotificationProvider>
+    </MotionConfig>
   );
 }

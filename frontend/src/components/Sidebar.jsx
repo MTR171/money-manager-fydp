@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import {
   LayoutDashboard,
   List,
@@ -89,24 +90,35 @@ export default function Sidebar({
                   setActiveView(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
                   active
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                    ? 'text-emerald-700 dark:text-emerald-300'
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full" />
+                  <motion.span
+                    layoutId="sidebar-active-bg"
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-700/40 shadow-[0_0_16px_rgba(16,185,129,0.12)]"
+                  />
+                )}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-bar"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full z-10"
+                  />
                 )}
                 <Icon
                   size={17}
-                  className={
+                  className={`relative z-10 ${
                     active
                       ? `${item.iconColor} dark:text-emerald-400`
                       : `${item.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
-                  }
+                  }`}
                 />
-                <span>{t(item.i18nKey) || item.label}</span>
+                <span className="relative z-10">{t(item.i18nKey) || item.label}</span>
               </button>
             );
           })}
@@ -155,24 +167,35 @@ export default function Sidebar({
                   setActiveView(settingsItem.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
                   active
-                    ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                    ? 'text-emerald-700 dark:text-emerald-300'
                     : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full" />
+                  <motion.span
+                    layoutId="sidebar-active-bg"
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/70 dark:border-emerald-700/40 shadow-[0_0_16px_rgba(16,185,129,0.12)]"
+                  />
+                )}
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-bar"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-500 to-amber-400 rounded-r-full z-10"
+                  />
                 )}
                 <Icon
                   size={17}
-                  className={
+                  className={`relative z-10 ${
                     active
                       ? `${settingsItem.iconColor} dark:text-emerald-400`
                       : `${settingsItem.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
-                  }
+                  }`}
                 />
-                <span>{t(settingsItem.i18nKey) || settingsItem.label}</span>
+                <span className="relative z-10">{t(settingsItem.i18nKey) || settingsItem.label}</span>
               </button>
             );
           })()}

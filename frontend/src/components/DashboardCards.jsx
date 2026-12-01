@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, PiggyBank, AlertTriangle, CheckCircle, Wallet } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -12,20 +13,32 @@ const RiskBadge = ({ riskLevel, confidence }) => {
   const Icon = config.icon;
   
   return (
-    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border ${config.bg} ${config.text} ${config.border}`}>
+    <motion.div
+      initial={{ opacity: 0, scale: 0.94 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.25 }}
+      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border ${config.bg} ${config.text} ${config.border}`}
+    >
       <span className={`w-2 h-2 rounded-full ${config.dot} animate-pulse`} />
       <Icon size={14} />
       <span className="text-sm font-semibold">{riskLevel} Risk</span>
       {confidence && <span className="text-xs opacity-70">({(confidence * 100).toFixed(0)}%)</span>}
-    </div>
+    </motion.div>
   );
 };
 
-const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', trend, prefix = '' }) => (
-  <div className="bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-md transition-all duration-200 relative overflow-hidden group">
+const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', trend, prefix = '', index = 0 }) => (
+  <motion.div
+    initial={{ opacity: 0, y: 14 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.28, delay: index * 0.05, ease: 'easeOut' }}
+    whileHover={{ y: -4, transition: { duration: 0.16 } }}
+    className="bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 hover:shadow-lg hover:border-emerald-300/60 dark:hover:border-emerald-500/40 transition-colors duration-200 relative overflow-hidden group"
+  >
     <div className={`absolute top-0 inset-x-0 h-1 bg-gradient-to-r ${accentClass}`} />
-    <div className="flex items-start justify-between mb-4">
-      <div className={`p-3 rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-105 ${colorClass}`}>
+    <div className="pointer-events-none absolute -top-12 -right-12 w-28 h-28 rounded-full bg-emerald-400/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+    <div className="flex items-start justify-between mb-4 relative z-10">
+      <div className={`p-3 rounded-xl shadow-sm transition-transform duration-200 group-hover:scale-110 ${colorClass}`}>
         <Icon size={22} className="text-white" />
       </div>
       {trend !== undefined && (
@@ -35,10 +48,10 @@ const StatCard = ({ title, value, subtitle, icon: Icon, colorClass, accentClass 
         </span>
       )}
     </div>
-    <p className="text-gray-500 dark:text-slate-400 text-sm font-medium mb-1">{title}</p>
-    <p className="text-2xl font-bold text-gray-800 dark:text-slate-100">{prefix}{typeof value === 'number' ? value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value}</p>
-    {subtitle && <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">{subtitle}</p>}
-  </div>
+    <p className="text-gray-500 dark:text-slate-400 text-sm font-medium mb-1 relative z-10">{title}</p>
+    <p className="text-2xl font-bold text-gray-800 dark:text-slate-100 relative z-10">{prefix}{typeof value === 'number' ? value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value}</p>
+    {subtitle && <p className="text-xs text-gray-400 dark:text-slate-500 mt-1 relative z-10">{subtitle}</p>}
+  </motion.div>
 );
 
 const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
@@ -140,7 +153,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         {cards.map((card, i) => (
-          <StatCard key={i} {...card} />
+          <StatCard key={i} index={i} {...card} />
         ))}
       </div>
       {risk.risk_level && (

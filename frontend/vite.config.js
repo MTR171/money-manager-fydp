@@ -172,6 +172,7 @@ export default defineConfig(({ mode }) => {
                 output: {
                     manualChunks: {
                         'vendor-react': ['react', 'react-dom', 'axios'],
+                        'vendor-motion': ['framer-motion'],
                         'vendor-charts': ['recharts'],
                         'vendor-icons': ['lucide-react'],
                     },
