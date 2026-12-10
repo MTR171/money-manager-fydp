@@ -272,7 +272,16 @@ export async function reconcileWithServerVault(user) {
 
     _reconcilePromise = (async () => {
         const email = String(user.email).trim().toLowerCase();
-        let localVault = readVaultSync(email) || (await _readFromIdb(email));
+        const lsVault = readVaultSync(email);
+        const idbVault = await _readFromIdb(email);
+        let localVault = lsVault || idbVault;
+        if (lsVault && idbVault && !_isNonSeedTransactionList(lsVault.transactions) && _isNonSeedTransactionList(idbVault.transactions)) {
+            localVault = {
+                ...lsVault,
+                transactions: idbVault.transactions,
+                transactions_authoritative: true,
+            };
+        }
 
         // Migrate legacy v1 authoritative ledger & legacy unscoped caches into localVault once if present
         try {
@@ -302,6 +311,10 @@ export async function reconcileWithServerVault(user) {
                 (Array.isArray(legacyCats) && legacyCats.length > 0);
 
             if (hasAnyLegacy) {
+                const legacyRealTxs = (legacy && Array.isArray(legacy.items) && _isNonSeedTransactionList(legacy.items)) ? legacy.items : null;
+                const mergedTxs = _isNonSeedTransactionList(localVault?.transactions)
+                    ? localVault.transactions
+                    : (legacyRealTxs || (localVault?.transactions?.length ? localVault.transactions : (legacy?.items || [])));
                 localVault = {
                     version: 2,
                     email,
@@ -320,8 +333,8 @@ export async function reconcileWithServerVault(user) {
                     bills: localVault?.bills?.length ? localVault.bills : (legacyBills || []),
                     goals: localVault?.goals?.length ? localVault.goals : (legacyGoals || []),
                     category_budgets: localVault?.category_budgets?.length ? localVault.category_budgets : (legacyBudgets || []),
-                    transactions: localVault?.transactions?.length ? localVault.transactions : (legacy?.items || []),
-                    transactions_authoritative: Boolean(localVault?.transactions_authoritative || (legacy && legacy.active)),
+                    transactions: mergedTxs,
+                    transactions_authoritative: Boolean(localVault?.transactions_authoritative || (legacy && legacy.active) || _isNonSeedTransactionList(mergedTxs)),
                     user_reset_intentional: false,
                 };
                 localStorage.setItem('mm_migrated_v1_caches', '1');

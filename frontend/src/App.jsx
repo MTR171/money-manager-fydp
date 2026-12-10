@@ -1091,6 +1091,7 @@ export default function App() {
   const [dashYear, setDashYear] = useState(new Date().getFullYear());
   const [autoFallbackMonth, setAutoFallbackMonth] = useState(false);
   const userPickedPeriodRef = React.useRef(false);
+  const bootSyncDoneForEmailRef = React.useRef(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1228,18 +1229,16 @@ export default function App() {
     }
   }, [user, saveAuthoritativeLedger]);
 
-  // Keep dashboard reactive to period filter changes
+  // Keep dashboard reactive to period filter changes once boot reconciliation completes
   useEffect(() => {
-    if (user) {
+    if (user && bootSyncDoneForEmailRef.current === (user.email || '').toLowerCase()) {
       fetchDashboard();
     }
   }, [user, fetchDashboard]);
 
-  // Keep transactions & AI recommendations synced and listen for background vault restores
+  // Listen for background vault restores (without racing initial mount GETs against mm_http_cache)
   useEffect(() => {
     if (!user) return;
-    fetchTransactions();
-    fetchRecommendations();
     const onSynced = (evt) => {
       if (evt?.detail?.restored) {
         const nowD = new Date();
@@ -1345,14 +1344,27 @@ export default function App() {
     }
   }, [fetchDashboard, fetchTransactions, fetchRecommendations]);
 
-  // Run full queue flush + ephemeral cloud container recovery once per login/mount & on reconnect
+  // Run Vault rescue/reconcile FIRST (so GET /api/transactions never overwrites cached December ledger before recovery), then queue flush & initial fetch
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      bootSyncDoneForEmailRef.current = null;
+      return;
+    }
     let cancelled = false;
+    const normEmail = (user.email || '').toLowerCase();
     const runBootSync = async () => {
-      await syncPendingQueue();
+      // Immediately show cached local Vault transactions while cloud check completes
+      const cachedLocal = readVaultSync(normEmail);
+      if (cachedLocal?.transactions?.length > 0) {
+        setTransactions(prev => (prev.length === 0 ? cachedLocal.transactions : prev));
+      }
+
       const rec = await reconcileWithServerVault(user);
       if (cancelled) return;
+      await syncPendingQueue();
+      if (cancelled) return;
+
+      bootSyncDoneForEmailRef.current = normEmail;
       if (rec?.status === 'restored') {
         const c = rec.restoredCounts || {};
         const restoredTotal =
@@ -1367,6 +1379,9 @@ export default function App() {
           setNotification({ message: 'Cloud update detected — restored all your Bills, Loans, Wallets & data!', type: 'success' });
           setTimeout(() => setNotification(null), 4000);
         }
+        await Promise.all([fetchDashboard(null), fetchTransactions(true), fetchRecommendations()]);
+      } else {
+        await Promise.all([fetchDashboard(), fetchTransactions(), fetchRecommendations()]);
       }
     };
     runBootSync();
