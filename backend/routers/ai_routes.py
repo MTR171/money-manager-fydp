@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from dotenv import load_dotenv
@@ -34,6 +35,8 @@ load_dotenv(dotenv_path=_BACKEND_ENV_PATH, override=False)
 router = APIRouter(prefix="/api/ai", tags=["Gemini AI"])
 
 _PLACEHOLDER_KEYS = {"", "PASTE_MY_KEY_HERE", "YOUR_GEMINI_API_KEY", "your-api-key-here"}
+_FAST_SAFETY_FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+_MODEL_COOLDOWN_UNTIL: Dict[str, float] = {}
 
 _CATEGORY_SYNONYMS: Dict[str, str] = {
     "food": "Food/Dining",
@@ -156,7 +159,7 @@ def create_gemini_client(api_key: Optional[str] = None) -> genai.Client:
     return genai.Client(
         api_key=resolved_key,
         http_options={
-            "timeout": 12_000,
+            "timeout": 18_000,
             "retry_options": {"attempts": 1},
         },
     )
@@ -211,9 +214,37 @@ def _map_gemini_exception(exc: Exception) -> HTTPException:
     )
 
 
-def _supports_minimal_thinking(model_name: str) -> bool:
+def _preferred_thinking_level(model_name: str) -> Optional[str]:
+    """Select fastest supported thinking level per Gemini model generation."""
     low = (model_name or "").strip().lower()
-    return low.startswith("gemini-4") or low.startswith("gemini-3.6") or low.startswith("gemini-3.7") or low.startswith("gemini-3.8") or low.startswith("gemini-3-flash")
+    if "flash-lite" in low:
+        return None
+    if low.startswith("gemini-4"):
+        return "minimal"
+    if low.startswith("gemini-3.6") or low.startswith("gemini-3.7") or low.startswith("gemini-3.8") or low.startswith("gemini-3-"):
+        # gemini-3.8-flash rejects 'minimal'; 'low' keeps reasoning crisp & 2x faster than default
+        return "low"
+    return None
+
+
+def _build_candidate_models(primary_model: str, fallback_model: str) -> List[str]:
+    ordered: List[str] = []
+    for m in (primary_model, fallback_model, *_FAST_SAFETY_FALLBACK_MODELS):
+        if m and m not in ordered:
+            ordered.append(m)
+
+    now_ts = time.monotonic()
+    active = [m for m in ordered if _MODEL_COOLDOWN_UNTIL.get(m, 0.0) <= now_ts]
+    # Keep at least the fastest fallback available even if all hit temporary cooldown
+    return active if active else [ordered[-1]]
+
+
+def _record_rate_limit_cooldown(model_name: str, exc: Exception) -> None:
+    msg = (str(exc) or "").lower()
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 429 or "429" in msg or "rate limit" in msg or "resource_exhausted" in msg or "quota" in msg:
+        ttl = 300.0 if ("per day" in msg or "daily" in msg) else 50.0
+        _MODEL_COOLDOWN_UNTIL[model_name] = time.monotonic() + ttl
 
 
 def _call_gemini_with_fallback(
@@ -221,28 +252,28 @@ def _call_gemini_with_fallback(
     input_data: Any,
     system_instruction: Optional[str] = None,
     response_format: Optional[Dict[str, Any]] = None,
-    max_output_tokens: int = 700,
+    max_output_tokens: int = 550,
 ) -> Tuple[str, str]:
-    """Call GEMINI_MODEL via Interactions API and retry once with GEMINI_FALLBACK_MODEL on failure."""
+    """Call GEMINI_MODEL via Interactions API and fall back cleanly to GEMINI_FALLBACK_MODEL / flash-lite."""
     api_key, primary_model, fallback_model = get_gemini_config()
     client = create_gemini_client(api_key)
 
-    models_to_try = [primary_model]
-    if fallback_model and fallback_model != primary_model:
-        models_to_try.append(fallback_model)
+    models_to_try = _build_candidate_models(primary_model, fallback_model)
 
     last_error: Optional[Exception] = None
     for idx, model_name in enumerate(models_to_try):
         try:
             gen_cfg: Dict[str, Any] = {"max_output_tokens": max_output_tokens}
-            if _supports_minimal_thinking(model_name):
-                gen_cfg["thinking_level"] = "minimal"
+            t_level = _preferred_thinking_level(model_name)
+            if t_level:
+                gen_cfg["thinking_level"] = t_level
 
+            call_timeout = 10.0 if "flash-lite" in model_name.lower() else 16.0
             kwargs: Dict[str, Any] = {
                 "model": model_name,
                 "input": input_data,
                 "store": False,
-                "timeout": 12.0,
+                "timeout": call_timeout,
                 "automatic_continuation": False,
                 "generation_config": gen_cfg,
             }
@@ -254,10 +285,19 @@ def _call_gemini_with_fallback(
             try:
                 interaction = client.interactions.create(**kwargs)
             except Exception as inner_exc:
-                # If a custom/older model rejects thinking_level, retry immediately without thinking_level
-                if "thinking_level" in gen_cfg and "thinking" in str(inner_exc).lower():
-                    kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
-                    interaction = client.interactions.create(**kwargs)
+                # If a model rejects thinking_level, retry first with 'low', then without thinking_level
+                err_low = str(inner_exc).lower()
+                if "thinking_level" in gen_cfg and "thinking" in err_low:
+                    if gen_cfg["thinking_level"] != "low":
+                        try:
+                            kwargs["generation_config"] = {"max_output_tokens": max_output_tokens, "thinking_level": "low"}
+                            interaction = client.interactions.create(**kwargs)
+                        except Exception:
+                            kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
+                            interaction = client.interactions.create(**kwargs)
+                    else:
+                        kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
+                        interaction = client.interactions.create(**kwargs)
                 else:
                     raise
 
@@ -271,8 +311,9 @@ def _call_gemini_with_fallback(
             return output_text, model_name
         except Exception as exc:
             last_error = exc
+            _record_rate_limit_cooldown(model_name, exc)
             if idx + 1 < len(models_to_try):
-                print(f"[Gemini AI] Primary model '{model_name}' failed ({exc}); retrying with '{models_to_try[idx + 1]}'.")
+                print(f"[Gemini AI] Model '{model_name}' failed ({exc}); retrying with '{models_to_try[idx + 1]}'.")
                 continue
             print(f"[Gemini AI] Model '{model_name}' failed cleanly: {exc}")
 
@@ -642,7 +683,7 @@ def gemini_ai_chat(
         "2. Base every number strictly on the user's real financial summary provided below; never fabricate balances, bills, or transactions.\n"
         "3. Give practical, actionable financial guidance (e.g., category cutbacks, 50/30/20 allocation, overdue bill alerts, saving goal tips).\n"
         "4. Automatically reply in the exact same language and script style the user uses (pure Bengali script if they write in Bangla, Banglish/Romanized Bengali if they write in Banglish, or English if they write in English).\n"
-        "5. Keep answers concise, clear, and easy to scan on mobile screens.\n\n"
+        "5. Keep answers brief (3-5 short sentences or concise bullet points) so they read quickly on mobile.\n\n"
         "--- AUTHENTICATED USER FINANCIAL SUMMARY ---\n"
         f"{context_block}\n"
         "--- END FINANCIAL SUMMARY ---"

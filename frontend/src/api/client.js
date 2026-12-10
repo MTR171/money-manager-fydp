@@ -477,9 +477,9 @@ export const syncAPI = {
 // ── Google Gemini AI API ──────────────────────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = []) =>
-        apiClient.post('/api/ai/chat', { message, history }, { timeout: 35000 }),
+        apiClient.post('/api/ai/chat', { message, history }, { timeout: 50000 }),
     parseTransaction: (text) =>
-        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 30000 }),
+        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 45000 }),
 };
 
 export default apiClient;

@@ -515,6 +515,7 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeUnitTestKey12345")
     monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
     monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
+    ai_routes._MODEL_COOLDOWN_UNTIL.clear()
     monkeypatch.setattr(ai_routes.genai, "Client", _FakeClient)
 
     # Chat with history & SQLAlchemy financial summary verification
@@ -540,18 +541,22 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
     assert isinstance(last_call["input"], list) and len(last_call["input"]) == 3
 
     # Automatic fallback to gemini-3.8-flash on primary model failure
+    ai_routes._MODEL_COOLDOWN_UNTIL.clear()
     _FakeClient.mode = "fallback"
     fb_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
     assert fb_res.status_code == 200
     assert fb_res.json()["model_used"] == "gemini-3.8-flash"
+    assert captured_calls[-1]["generation_config"]["thinking_level"] == "low"
 
-    # Friendly 429 JSON error when both models fail
+    # Friendly 429 JSON error when all candidate models fail
+    ai_routes._MODEL_COOLDOWN_UNTIL.clear()
     _FakeClient.mode = "both_fail"
     fail_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
     assert fail_res.status_code == 429
     assert "busy" in fail_res.json()["detail"].lower()
 
     # Structured parse-transaction returns mapped category & does NOT persist transaction in DB
+    ai_routes._MODEL_COOLDOWN_UNTIL.clear()
     _FakeClient.mode = "ok"
     before_count = len(client.get("/api/transactions/", headers=headers).json())
     parse_res = client.post("/api/ai/parse-transaction", json={"text": "Ajke burger khelam 450 taka"}, headers=headers)
@@ -563,13 +568,14 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
     assert parsed["description"] == "Burger"
     assert parsed["date"] == "2026-12-11"
     assert parsed["model_used"] == "gemini-4-hydrogen"
-    assert captured_calls[-1]["timeout"] == 12.0
+    assert captured_calls[-1]["timeout"] == 16.0
     assert captured_calls[-1]["generation_config"]["thinking_level"] == "minimal"
     assert _FakeClient.last_http_options["retry_options"]["attempts"] == 1
     after_count = len(client.get("/api/transactions/", headers=headers).json())
     assert after_count == before_count
 
     # Timeout returns clean 503 JSON message without hanging
+    ai_routes._MODEL_COOLDOWN_UNTIL.clear()
     _FakeClient.mode = "timeout"
     to_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
     assert to_res.status_code == 503
