@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, ArrowUpDown, Wallet, HandCoins, MoreHorizontal, Target, Receipt, BarChart3, PiggyBank, Settings, X } from 'lucide-react';
+import { LayoutDashboard, ArrowUpDown, Wallet, HandCoins, MoreHorizontal, Target, Receipt, BarChart3, PiggyBank, Settings, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
 const PRIMARY_ITEMS = [
@@ -11,11 +11,12 @@ const PRIMARY_ITEMS = [
 ];
 
 const MORE_ITEMS = [
-  { key: 'budgets',  i18nKey: 'budgets',  icon: PiggyBank, color: 'text-violet-500' },
-  { key: 'goals',    i18nKey: 'goals',    icon: Target,    color: 'text-pink-500' },
-  { key: 'bills',    i18nKey: 'bills',    icon: Receipt,   color: 'text-orange-500' },
-  { key: 'reports',  i18nKey: 'reports',  icon: BarChart3, color: 'text-sky-500' },
-  { key: 'settings', i18nKey: 'settings', icon: Settings,  color: 'text-teal-500' },
+  { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: Sparkles,  color: 'text-amber-500' },
+  { key: 'budgets',      i18nKey: 'budgets',      icon: PiggyBank, color: 'text-violet-500' },
+  { key: 'goals',        i18nKey: 'goals',        icon: Target,    color: 'text-pink-500' },
+  { key: 'bills',        i18nKey: 'bills',        icon: Receipt,   color: 'text-orange-500' },
+  { key: 'reports',      i18nKey: 'reports',      icon: BarChart3, color: 'text-sky-500' },
+  { key: 'settings',     i18nKey: 'settings',     icon: Settings,  color: 'text-teal-500' },
 ];
 
 export default function BottomNav({ activeView, onNavigate }) {

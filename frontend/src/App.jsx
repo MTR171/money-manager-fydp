@@ -35,6 +35,9 @@ const SettingsView = lazy(() => import('./components/SettingsView'));
 const WalletsView  = lazy(() => import('./components/WalletsView'));
 const LoansView    = lazy(() => import('./components/LoansView'));
 const AIChat       = lazy(() => import('./components/AIChat'));
+const AIAssistantView = lazy(() =>
+  import('./components/AIChat').then((mod) => ({ default: mod.AIAssistantView }))
+);
 
 const ViewFallback = () => (
   <div className="flex items-center justify-center h-64">
@@ -1949,6 +1952,17 @@ export default function App() {
             </Suspense>
           )}
 
+          {activeView === 'ai-assistant' && (
+            <Suspense fallback={<ViewFallback />}>
+              <AIAssistantView
+                currency={user.currency || 'BDT'}
+                onTransactionCreated={(result) => {
+                  handleTransactionSuccess(result);
+                }}
+              />
+            </Suspense>
+          )}
+
           {activeView === 'settings' && (
             <Suspense fallback={<ViewFallback />}>
               <SettingsView
@@ -2005,11 +2019,10 @@ export default function App() {
         <Suspense fallback={null}>
           <AIChat
             stacked
-            onTransactionCreated={() => {
-              fetchDashboard();
-              fetchTransactions(true);
-              fetchRecommendations();
-              showNotification('Transaction added via AI Assistant!');
+            hidden={activeView === 'ai-assistant'}
+            currency={user.currency || 'BDT'}
+            onTransactionCreated={(result) => {
+              handleTransactionSuccess(result);
             }}
           />
         </Suspense>

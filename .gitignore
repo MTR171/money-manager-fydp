@@ -1,6 +1,9 @@
 node_modules/
 venv/
+backend/venv/
 .env
+.env.*
+!.env.example
 dist/
 frontend/dist/
 __pycache__/

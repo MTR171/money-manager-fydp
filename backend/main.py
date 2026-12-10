@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base, DATABASE_URL, SessionLocal, get_persistence_mode
 from models import User, Transaction, SystemMeta
-from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes
+from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes, ai_routes
 
 # ── Create tables if they don't exist (non-destructive) ───────────────────────
 Base.metadata.create_all(bind=engine)
@@ -294,6 +294,7 @@ app.include_router(wallets_routes.router)
 app.include_router(loans_routes.router)
 app.include_router(categories_routes.router)
 app.include_router(sync_routes.router)
+app.include_router(ai_routes.router)
 
 
 # ── Root & Health ─────────────────────────────────────────────────────────────

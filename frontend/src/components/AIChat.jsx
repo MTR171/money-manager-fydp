@@ -1,60 +1,852 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bot, Send, X, Sparkles, Loader2 } from 'lucide-react';
-import { analyticsAPI } from '../api/client';
+import {
+  Bot,
+  Send,
+  X,
+  Sparkles,
+  Loader2,
+  Zap,
+  Check,
+  Trash2,
+  RotateCcw,
+  AlertTriangle,
+  MessageSquare,
+  Wallet,
+  Calendar,
+} from 'lucide-react';
+import {
+  aiAPI,
+  transactionsAPI,
+  categoriesAPI,
+  walletsAPI,
+  updateCachedTransactions,
+  updateCachedDashboard,
+  readCachedResponse,
+  writeCachedResponse,
+  getCurrentUserEmail,
+} from '../api/client';
+import { enqueue, isHardOffline } from '../services/offlineSyncService';
+import { readVaultSync, patchLocalVault } from '../services/vaultService';
 
-const QUICK_PROMPTS = [
-  'What is my balance?',
-  'How much did I spend on Food?',
-  'Who owes me money?',
-  'Show spending forecast',
-  'Add 150 expense coffee',
+const DEFAULT_CATEGORIES = [
+  'Food/Dining',
+  'Housing/Rent',
+  'Transport',
+  'Entertainment',
+  'Utilities',
+  'Healthcare',
+  'Shopping',
+  'Other',
 ];
 
-export default function AIChat({ onTransactionCreated, stacked = false }) {
-  const [open, setOpen] = useState(false);
+const CURRENCY_SYMBOLS = {
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  BDT: '৳',
+  PKR: '₨',
+};
+
+const STARTER_CHIPS = [
+  {
+    id: 'top_spend',
+    label: 'এই মাসে কোথায় বেশি খরচ হলো?',
+    mode: 'chat',
+    prompt: 'এই মাসে কোথায় বেশি খরচ হলো?',
+  },
+  {
+    id: 'budget_503020',
+    label: '50/30/20 অনুযায়ী আমার বাজেট কেমন?',
+    mode: 'chat',
+    prompt: '50/30/20 অনুযায়ী আমার বাজেট কেমন?',
+  },
+  {
+    id: 'bills_goals',
+    label: 'Upcoming bills & goals status',
+    mode: 'chat',
+    prompt: 'Amar upcoming bill r saving goal er ki obostha?',
+  },
+  {
+    id: 'smart_add_chip',
+    label: 'Add expense by typing',
+    mode: 'quick_add',
+    sample: 'Ajke burger khelam 450 taka',
+  },
+];
+
+const QUICK_ADD_EXAMPLES = [
+  'Ajke burger khelam 450 taka',
+  'Paid 630 WiFi bill',
+  'Got 5000 freelance income today',
+];
+
+const INITIAL_ASSISTANT_MESSAGE = {
+  id: 'welcome-1',
+  role: 'assistant',
+  text:
+    'আসসালামু আলাইকুম! আমি Money Manager AI (Gemini Powered).\n' +
+    'আপনার আসল আয়-ব্যয়, বাজেট, বিল ও লক্ষ্যমাত্রা বিশ্লেষণ করে বাংলা, Banglish বা English-এ পরামর্শ দিতে পারি।\n' +
+    'চাইলে ⚡ Smart Quick Add অন করে স্বাভাবিক ভাষায় লিখেই ১ ক্লিকে লেনদেন সেভ করতে পারেন!',
+};
+
+function formatApiError(err) {
+  if (!err) return 'Unable to reach Gemini AI right now. Please try again.';
+  if (err.isOfflineError || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    return 'You appear to be offline. Gemini AI requires an active internet connection.';
+  }
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === 'string' && detail.trim()) return detail.trim();
+  if (detail && typeof detail === 'object' && detail.message) return String(detail.message);
+  return 'AI service is busy right now. Please try again in a few seconds.';
+}
+
+/**
+ * Editable 1-tap confirmation card rendered after `/api/ai/parse-transaction`.
+ */
+function ParsedTransactionConfirmCard({
+  messageId,
+  initialData,
+  categories,
+  wallets,
+  currencySymbol,
+  status,
+  savedInfo,
+  errorText,
+  saving,
+  onConfirm,
+  onDiscard,
+}) {
+  const [draft, setDraft] = useState({
+    amount: initialData.amount ?? '',
+    type: initialData.type === 'income' ? 'income' : 'expense',
+    category: initialData.category || 'Other',
+    description: initialData.description || '',
+    date: initialData.date || new Date().toISOString().split('T')[0],
+    wallet_id: '',
+  });
+
+  const mergedCategories = Array.from(
+    new Set([...(categories || DEFAULT_CATEGORIES), draft.category].filter(Boolean))
+  );
+
+  if (status === 'saved') {
+    return (
+      <div className="mt-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/50 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
+        <div className="flex items-center justify-between font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <Check size={14} className="text-emerald-500" />
+            Saved to Transactions
+          </span>
+          {savedInfo?.offline && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300">
+              Offline Queue
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] opacity-90">
+          {draft.type === 'income' ? '💰 Income' : '💸 Expense'} • {currencySymbol}
+          {Number(draft.amount).toLocaleString()} • {draft.category} • {draft.date}
+        </p>
+        {draft.description && <p className="text-[11px] opacity-75">Note: {draft.description}</p>}
+      </div>
+    );
+  }
+
+  if (status === 'discarded') {
+    return (
+      <div className="mt-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
+        Draft discarded — nothing was saved.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0c1a13] border border-cyan-400/45 shadow-[0_0_16px_rgba(6,182,212,0.14)] space-y-2.5 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+          <Zap size={13} className="text-amber-400" />
+          Review Parsed Transaction
+        </span>
+        {initialData.model_used && (
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-mono">
+            {initialData.model_used}
+          </span>
+        )}
+      </div>
+
+      {/* Expense / Income Toggle */}
+      <div className="grid grid-cols-2 gap-1.5">
+        {['expense', 'income'].map((t) => (
+          <button
+            key={t}
+            type="button"
+            disabled={saving}
+            onClick={() => setDraft((p) => ({ ...p, type: t }))}
+            className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+              draft.type === t
+                ? t === 'expense'
+                  ? 'bg-rose-500 text-white shadow-xs'
+                  : 'bg-emerald-500 text-white shadow-xs'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+            }`}
+          >
+            {t === 'expense' ? '💸 Expense' : '💰 Income'}
+          </button>
+        ))}
+      </div>
+
+      {/* Amount & Date */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+            Amount ({currencySymbol})
+          </label>
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={draft.amount}
+            disabled={saving}
+            onChange={(e) => setDraft((p) => ({ ...p, amount: e.target.value }))}
+            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+        <div>
+          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
+            <Calendar size={10} /> Date
+          </label>
+          <input
+            type="date"
+            value={draft.date}
+            disabled={saving}
+            onChange={(e) => setDraft((p) => ({ ...p, date: e.target.value }))}
+            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+        </div>
+      </div>
+
+      {/* Category & Optional Wallet */}
+      <div className={`grid ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+        <div>
+          <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+            Category
+          </label>
+          <select
+            value={draft.category}
+            disabled={saving}
+            onChange={(e) => setDraft((p) => ({ ...p, category: e.target.value }))}
+            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          >
+            {mergedCategories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+        {wallets.length > 0 && (
+          <div>
+            <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
+              <Wallet size={10} /> Wallet
+            </label>
+            <select
+              value={draft.wallet_id}
+              disabled={saving}
+              onChange={(e) => setDraft((p) => ({ ...p, wallet_id: e.target.value }))}
+              className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="">None / General</option>
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.icon} {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Description / Note */}
+      <div>
+        <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+          Description
+        </label>
+        <input
+          type="text"
+          value={draft.description}
+          disabled={saving}
+          onChange={(e) => setDraft((p) => ({ ...p, description: e.target.value }))}
+          placeholder="Short description..."
+          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+      </div>
+
+      {errorText && (
+        <p className="text-[11px] text-rose-500 dark:text-rose-400">{errorText}</p>
+      )}
+
+      <div className="flex items-center gap-2 pt-0.5">
+        <button
+          type="button"
+          disabled={saving || !draft.amount || Number(draft.amount) <= 0}
+          onClick={() => onConfirm(messageId, draft)}
+          className="mm-neon-btn flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+          {saving ? 'Saving...' : 'Confirm & Save'}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => onDiscard(messageId)}
+          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1"
+          aria-label="Discard draft"
+        >
+          <Trash2 size={13} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Shared Gemini AI Assistant & Smart Quick Add workspace used in both
+ * the dedicated navigation tab and the floating slide-over drawer.
+ */
+function AIChatWorkspace({
+  mode = 'drawer',
+  onTransactionCreated,
+  currency = 'BDT',
+  onClose,
+}) {
+  const [composeMode, setComposeMode] = useState('chat'); // 'chat' | 'quick_add'
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      role: 'assistant',
-      text: "Hi! I'm your Money Manager AI Assistant. Ask me about your balance, category spending, loans, or type e.g. 'Add 200 expense burger'.",
-    },
-  ]);
+  const [savingCardId, setSavingCardId] = useState(null);
+  const [messages, setMessages] = useState([INITIAL_ASSISTANT_MESSAGE]);
+  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [wallets, setWallets] = useState([]);
+
   const endRef = useRef(null);
+  const inputRef = useRef(null);
+  const currencySymbol = CURRENCY_SYMBOLS[currency] || '৳';
 
   useEffect(() => {
-    if (open && endRef.current) {
+    const vault = readVaultSync(getCurrentUserEmail());
+    const cachedCats = readCachedResponse({ url: '/api/categories' });
+    const cachedNames = (cachedCats?.categories || []).map((c) => c.name);
+    const vaultNames = [...DEFAULT_CATEGORIES, ...((vault?.custom_categories || []).map((c) => c.name))];
+    const initCats = cachedNames.length > 0 ? cachedNames : vaultNames;
+    if (initCats.length > 0) setCategories(Array.from(new Set(initCats)));
+
+    const cachedWallets = readCachedResponse({ url: '/api/wallets' });
+    const initWallets = cachedWallets?.wallets || vault?.wallets || [];
+    if (initWallets.length > 0) setWallets(initWallets);
+
+    if (!isHardOffline()) {
+      categoriesAPI
+        .list()
+        .then((res) => {
+          const names = (res.data?.categories || []).map((c) => c.name);
+          if (names.length > 0) setCategories(Array.from(new Set(names)));
+        })
+        .catch(() => {});
+      walletsAPI
+        .list()
+        .then((res) => setWallets(res.data?.wallets || []))
+        .catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (endRef.current) {
       endRef.current.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [messages, open]);
+  }, [messages, sending]);
 
-  const sendMessage = async (textOverride) => {
+  const submitChat = async (textOverride) => {
     const text = (textOverride ?? input).trim();
     if (!text || sending) return;
-    setMessages((prev) => [...prev, { role: 'user', text }]);
-    if (!textOverride) setInput('');
+
+    const history = messages
+      .filter((m) => !m.isError && !m.parsedTx && m.id !== 'welcome-1' && (m.text || '').trim())
+      .slice(-10)
+      .map((m) => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        text: m.text,
+      }));
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: 'user', text },
+    ]);
+    if (textOverride === undefined) setInput('');
     setSending(true);
+
     try {
-      const res = await analyticsAPI.chat(text);
-      const reply = res.data?.reply || 'Sorry, I could not process that request.';
-      setMessages((prev) => [...prev, { role: 'assistant', text: reply }]);
-      if (res.data?.action_taken === 'transaction_created' && onTransactionCreated) {
-        onTransactionCreated();
-      }
-    } catch {
+      const res = await aiAPI.chat(text, history);
+      const reply = res.data?.reply || 'Sorry, I could not generate a response.';
+      const modelUsed = res.data?.model_used || '';
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', text: 'Unable to reach AI assistant right now. Check your connection.' },
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: reply,
+          modelUsed,
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: 'assistant',
+          text: formatApiError(err),
+          isError: true,
+          retryPayload: { mode: 'chat', text },
+        },
       ]);
     } finally {
       setSending(false);
     }
   };
 
+  const submitQuickAddParse = async (textOverride) => {
+    const text = (textOverride ?? input).trim();
+    if (!text || sending) return;
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `uq-${Date.now()}`, role: 'user', text: `⚡ Quick Add: ${text}` },
+    ]);
+    if (textOverride === undefined) setInput('');
+    setSending(true);
+
+    try {
+      const res = await aiAPI.parseTransaction(text);
+      const parsed = res.data;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `pq-${Date.now()}`,
+          role: 'assistant',
+          text: 'এখানে আপনার লেনদেনের তথ্য সাজানো হয়েছে — প্রয়োজনে এডিট করে সেভ করুন:',
+          modelUsed: parsed?.model_used || '',
+          parsedTx: parsed,
+          txStatus: 'pending',
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `eq-${Date.now()}`,
+          role: 'assistant',
+          text: formatApiError(err),
+          isError: true,
+          retryPayload: { mode: 'quick_add', text },
+        },
+      ]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (composeMode === 'quick_add') {
+      submitQuickAddParse();
+    } else {
+      submitChat();
+    }
+  };
+
+  const handleChipClick = (chip) => {
+    if (chip.mode === 'quick_add') {
+      setComposeMode('quick_add');
+      if (chip.sample && !input.trim()) {
+        setInput(chip.sample);
+      }
+      setTimeout(() => inputRef.current?.focus(), 60);
+      return;
+    }
+    setComposeMode('chat');
+    submitChat(chip.prompt);
+  };
+
+  const saveTxOfflineFallback = (payload) => {
+    const entry = enqueue({ entity: 'transaction', op: 'CREATE', payload });
+    const optimisticTx = {
+      id: entry.localId,
+      amount: payload.amount,
+      type: payload.type,
+      category: payload.category,
+      date: payload.date,
+      note: payload.note || '',
+      wallet_id: payload.wallet_id || null,
+      _offlinePending: true,
+    };
+    updateCachedTransactions((list) => [optimisticTx, ...list]);
+    updateCachedDashboard(optimisticTx, 1);
+    if (payload.wallet_id) {
+      const delta = payload.type === 'income' ? Number(payload.amount) : -Number(payload.amount);
+      const nextWallets = wallets.map((w) =>
+        Number(w.id) === Number(payload.wallet_id)
+          ? { ...w, balance: Math.round(((Number(w.balance) || 0) + delta) * 100) / 100 }
+          : w
+      );
+      const totalBal = nextWallets.reduce((s, w) => s + Number(w.balance || 0), 0);
+      writeCachedResponse({ url: '/api/wallets' }, { wallets: nextWallets, total_balance: totalBal });
+      patchLocalVault((v) => ({ ...v, wallets: nextWallets }));
+    }
+    return optimisticTx;
+  };
+
+  const handleConfirmParsedTx = async (messageId, draft) => {
+    const numericAmt = parseFloat(draft.amount);
+    if (!numericAmt || numericAmt <= 0) return;
+
+    const safeDateStr = draft.date || new Date().toISOString().split('T')[0];
+    const payload = {
+      amount: numericAmt,
+      type: draft.type === 'income' ? 'income' : 'expense',
+      category: draft.category || 'Other',
+      date: new Date(`${safeDateStr}T12:00:00`).toISOString(),
+      note: (draft.description || '').trim() || null,
+      wallet_id: draft.wallet_id ? parseInt(draft.wallet_id, 10) : null,
+    };
+
+    setSavingCardId(messageId);
+    const updateMsg = (patch) =>
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, ...patch } : m)));
+
+    if (isHardOffline()) {
+      const optimisticTx = saveTxOfflineFallback(payload);
+      updateMsg({ txStatus: 'saved', savedInfo: { offline: true }, txError: '' });
+      setSavingCardId(null);
+      if (onTransactionCreated) onTransactionCreated({ offline: true, transaction: optimisticTx });
+      return;
+    }
+
+    try {
+      await transactionsAPI.create(payload);
+      updateMsg({ txStatus: 'saved', savedInfo: { offline: false }, txError: '' });
+      if (onTransactionCreated) onTransactionCreated({ offline: false });
+    } catch (err) {
+      if (!err || !err.response || err.isOfflineError) {
+        const optimisticTx = saveTxOfflineFallback(payload);
+        updateMsg({ txStatus: 'saved', savedInfo: { offline: true }, txError: '' });
+        if (onTransactionCreated) onTransactionCreated({ offline: true, transaction: optimisticTx });
+      } else {
+        const detail = err?.response?.data?.detail;
+        updateMsg({ txError: typeof detail === 'string' ? detail : 'Failed to save transaction. Try again.' });
+      }
+    } finally {
+      setSavingCardId(null);
+    }
+  };
+
+  const handleDiscardParsedTx = (messageId) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, txStatus: 'discarded' } : m))
+    );
+  };
+
+  const handleRetry = (retryPayload) => {
+    if (!retryPayload) return;
+    if (retryPayload.mode === 'quick_add') {
+      submitQuickAddParse(retryPayload.text);
+    } else {
+      submitChat(retryPayload.text);
+    }
+  };
+
+  const isPage = mode === 'page';
+
+  return (
+    <div className="flex flex-col h-full min-h-0">
+      {/* Header */}
+      <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white flex items-center justify-between flex-shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25">
+            <Sparkles size={16} className="text-amber-300" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-bold leading-tight truncate">Money Manager AI</p>
+            <p className="text-[10px] text-emerald-100 truncate">
+              Gemini FinTech Assistant • Bengali, Banglish & English
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {messages.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setMessages([INITIAL_ASSISTANT_MESSAGE])}
+              title="Reset conversation"
+              className="p-1.5 hover:bg-white/15 rounded-lg transition-colors text-emerald-100 hover:text-white"
+              aria-label="Reset conversation"
+            >
+              <RotateCcw size={14} />
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 hover:bg-white/15 rounded-lg transition-colors"
+              aria-label="Close AI Assistant"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mode Switcher Bar */}
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-[#0d1c15]/90 flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+          <button
+            type="button"
+            onClick={() => setComposeMode('chat')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+              composeMode === 'chat'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <MessageSquare size={12} />
+            <span>Ask AI</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setComposeMode('quick_add')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+              composeMode === 'quick_add'
+                ? 'bg-amber-500 text-slate-950 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Zap size={12} />
+            <span>Smart Quick Add</span>
+          </button>
+        </div>
+
+        <span className="text-[10px] font-medium text-slate-400 dark:text-slate-400 hidden sm:inline">
+          {composeMode === 'quick_add' ? '1-Tap Confirm Card' : 'BDT (৳) Context Active'}
+        </span>
+      </div>
+
+      {/* Message Stream */}
+      <div
+        className={`flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/75 dark:bg-[#08130e]/85 ${
+          isPage ? 'min-h-[300px]' : 'min-h-[180px]'
+        }`}
+      >
+        {messages.map((m) => (
+          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div
+              className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
+                m.role === 'user'
+                  ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white rounded-br-sm'
+                  : m.isError
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700/70 rounded-bl-sm'
+                  : 'bg-white dark:bg-[#102119] text-slate-700 dark:text-slate-100 border border-slate-200/80 dark:border-emerald-500/25 rounded-bl-sm'
+              }`}
+            >
+              {m.isError && (
+                <div className="flex items-center gap-1.5 font-semibold mb-1 text-amber-700 dark:text-amber-300">
+                  <AlertTriangle size={13} />
+                  <span>AI Notice</span>
+                </div>
+              )}
+
+              <p className="whitespace-pre-line">{m.text}</p>
+
+              {m.parsedTx && (
+                <ParsedTransactionConfirmCard
+                  messageId={m.id}
+                  initialData={m.parsedTx}
+                  categories={categories}
+                  wallets={wallets}
+                  currencySymbol={currencySymbol}
+                  status={m.txStatus || 'pending'}
+                  savedInfo={m.savedInfo}
+                  errorText={m.txError}
+                  saving={savingCardId === m.id}
+                  onConfirm={handleConfirmParsedTx}
+                  onDiscard={handleDiscardParsedTx}
+                />
+              )}
+
+              {m.isError && m.retryPayload && (
+                <button
+                  type="button"
+                  onClick={() => handleRetry(m.retryPayload)}
+                  disabled={sending}
+                  className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-semibold transition-colors"
+                >
+                  <RotateCcw size={11} />
+                  Retry
+                </button>
+              )}
+
+              {m.modelUsed && !m.parsedTx && (
+                <div className="mt-1.5 flex justify-end">
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                    {m.modelUsed}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+
+        {/* Typing Indicator + Loading Skeleton */}
+        {sending && (
+          <div className="flex justify-start">
+            <div className="w-[78%] sm:w-[68%] bg-white dark:bg-[#102119] border border-emerald-400/30 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-2 shadow-xs">
+              <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-300 font-medium">
+                <Loader2 size={13} className="animate-spin" />
+                <span>
+                  {composeMode === 'quick_add'
+                    ? 'Parsing transaction with Gemini...'
+                    : 'Thinking with Gemini AI...'}
+                </span>
+              </div>
+              <div className="space-y-1.5 animate-pulse">
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700/80 w-11/12" />
+                <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700/80 w-7/12" />
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
+
+      {/* Starter / Smart Quick Add Chips */}
+      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex gap-1.5 overflow-x-auto bg-white dark:bg-[#102119] flex-shrink-0">
+        {composeMode === 'quick_add'
+          ? QUICK_ADD_EXAMPLES.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => submitQuickAddParse(sample)}
+                disabled={sending}
+                className="text-[11px] whitespace-nowrap px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
+              >
+                ⚡ {sample}
+              </button>
+            ))
+          : STARTER_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => handleChipClick(chip)}
+                disabled={sending}
+                className={`text-[11px] whitespace-nowrap px-2.5 py-1 rounded-full border transition-colors ${
+                  chip.mode === 'quick_add'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100'
+                    : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                }`}
+              >
+                {chip.mode === 'quick_add' ? '⚡ ' : ''}
+                {chip.label}
+              </button>
+            ))}
+      </div>
+
+      {/* Input Composer */}
+      <form
+        onSubmit={handleSubmit}
+        className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#102119] flex items-center gap-2 flex-shrink-0"
+      >
+        <input
+          ref={inputRef}
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={
+            composeMode === 'quick_add'
+              ? "e.g. 'Ajke burger khelam 450 taka' or 'Paid 630 WiFi bill'"
+              : 'Ask anything in বাংলা, Banglish or English...'
+          }
+          className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+
+        {/* Quick Parse shortcut even while in Chat mode */}
+        {composeMode === 'chat' && input.trim().length > 0 && (
+          <button
+            type="button"
+            disabled={sending}
+            onClick={() => submitQuickAddParse()}
+            title="Parse & confirm as transaction"
+            className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1 transition-colors flex-shrink-0"
+          >
+            <Zap size={13} />
+            <span className="hidden sm:inline">Parse</span>
+          </button>
+        )}
+
+        <button
+          type="submit"
+          disabled={!input.trim() || sending}
+          className={`p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
+            composeMode === 'quick_add'
+              ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+              : 'bg-emerald-600 hover:bg-emerald-700'
+          }`}
+          aria-label={composeMode === 'quick_add' ? 'Parse transaction' : 'Send message'}
+        >
+          {composeMode === 'quick_add' ? <Zap size={15} /> : <Send size={15} />}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * Full-page AI Assistant view rendered when the user selects AI Assistant
+ * from the sidebar or mobile More navigation drawer.
+ */
+export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+      className="max-w-4xl mx-auto"
+    >
+      <div className="mm-neon-card mm-neon-cyan relative overflow-hidden rounded-2xl bg-white dark:bg-[#102119] border border-emerald-400/40 shadow-xl h-[calc(100dvh-11.5rem)] md:h-[calc(100vh-8.5rem)] min-h-[440px] flex flex-col">
+        <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(6,182,212,0.7)] flex-shrink-0" />
+        <AIChatWorkspace
+          mode="page"
+          currency={currency}
+          onTransactionCreated={onTransactionCreated}
+        />
+      </div>
+    </motion.div>
+  );
+}
+
+/**
+ * Floating AI Assistant trigger & sleek non-overlapping slide-over drawer.
+ * Keeps bottom-right `+` Quick Add FAB uncovered on both mobile and desktop.
+ */
+export default function AIChat({
+  onTransactionCreated,
+  stacked = false,
+  hidden = false,
+  currency = 'BDT',
+}) {
+  const [open, setOpen] = useState(false);
+
+  if (hidden) return null;
+
   return (
     <>
-      {/* Floating AI Assistant Toggle Button */}
       <motion.button
         type="button"
         whileHover={{ scale: 1.09 }}
@@ -69,98 +861,23 @@ export default function AIChat({ onTransactionCreated, stacked = false }) {
         {open ? <X size={20} /> : <Bot size={21} />}
       </motion.button>
 
-      {/* Chat Drawer / Panel */}
       <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.94 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 14, scale: 0.95 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-          className="mm-neon-card mm-neon-cyan fixed bottom-52 right-4 sm:right-6 md:bottom-40 z-50 w-[calc(100vw-2rem)] sm:w-96 max-h-[70vh] flex flex-col bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden"
-        >
-          {/* Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-white/15">
-                <Sparkles size={16} className="text-amber-300" />
-              </div>
-              <div>
-                <p className="text-sm font-bold leading-tight">FinTech AI Assistant</p>
-                <p className="text-[10px] text-emerald-100">Ask queries or add transactions via chat</p>
-              </div>
-            </div>
-            <button onClick={() => setOpen(false)} className="p-1 hover:bg-white/15 rounded-lg">
-              <X size={16} />
-            </button>
-          </div>
-
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50/70 dark:bg-slate-900/60 min-h-[220px] max-h-[340px]">
-            {messages.map((m, idx) => (
-              <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-line shadow-xs ${
-                    m.role === 'user'
-                      ? 'bg-emerald-600 text-white rounded-br-sm'
-                      : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-100 dark:border-slate-700 rounded-bl-sm'
-                  }`}
-                >
-                  {m.text}
-                </div>
-              </div>
-            ))}
-            {sending && (
-              <div className="flex justify-start">
-                <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-2xl px-3 py-2 text-xs text-slate-400 flex items-center gap-1.5">
-                  <Loader2 size={13} className="animate-spin text-emerald-500" />
-                  Thinking...
-                </div>
-              </div>
-            )}
-            <div ref={endRef} />
-          </div>
-
-          {/* Quick prompts */}
-          <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-700 flex gap-1.5 overflow-x-auto bg-white dark:bg-slate-800">
-            {QUICK_PROMPTS.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => sendMessage(q)}
-                className="text-[11px] whitespace-nowrap px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-
-          {/* Input */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage();
-            }}
-            className="p-2.5 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center gap-2"
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, x: 24, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 24, y: 12, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="mm-neon-card mm-neon-cyan fixed top-16 bottom-[12.75rem] left-3 right-3 sm:top-auto sm:left-auto sm:bottom-6 sm:right-24 z-50 sm:w-[26rem] sm:h-[min(39rem,calc(100vh-5.5rem))] flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden"
           >
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask balance or 'Add 200 expense lunch'..."
-              className="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            <AIChatWorkspace
+              mode="drawer"
+              currency={currency}
+              onTransactionCreated={onTransactionCreated}
+              onClose={() => setOpen(false)}
             />
-            <button
-              type="submit"
-              disabled={!input.trim() || sending}
-              className="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition-colors"
-              aria-label="Send message"
-            >
-              <Send size={15} />
-            </button>
-          </form>
-        </motion.div>
-      )}
+          </motion.div>
+        )}
       </AnimatePresence>
     </>
   );

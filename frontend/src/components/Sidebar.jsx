@@ -13,7 +13,8 @@ import {
   Moon,
   Monitor,
   HandCoins,
-  PiggyBank
+  PiggyBank,
+  Sparkles
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -26,6 +27,7 @@ export const NAV_ITEMS = [
   { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: Target,          route: '/goals',        iconColor: 'text-pink-500' },
   { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: Receipt,         route: '/bills',        iconColor: 'text-red-400' },
   { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: BarChart3,       route: '/reports',      iconColor: 'text-sky-500' },
+  { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: Sparkles,        route: '/ai-assistant', iconColor: 'text-amber-400' },
   { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: Settings,        route: '/settings',     iconColor: 'text-teal-500' },
 ];
 
@@ -40,8 +42,8 @@ export default function Sidebar({
   setTheme
 }) {
   const { t } = useI18n();
-  const mainNavItems = NAV_ITEMS.slice(0, 8);
-  const settingsItem = NAV_ITEMS[8];
+  const mainNavItems = NAV_ITEMS.slice(0, NAV_ITEMS.length - 1);
+  const settingsItem = NAV_ITEMS[NAV_ITEMS.length - 1];
   const userInitial = (user && user.full_name && user.full_name[0]) ? user.full_name[0].toUpperCase() : 'U';
   const userName = (user && user.full_name) ? user.full_name : 'User';
   const userEmail = (user && user.email) ? user.email : '';

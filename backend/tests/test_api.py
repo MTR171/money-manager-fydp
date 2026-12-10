@@ -433,3 +433,131 @@ def test_full_account_vault_export_and_container_reset_restore(client):
     after_del = client.get("/api/sync/vault", headers=fresh_headers).json()
     assert len(after_del["wallets"]) == 1
     assert after_del["transactions"][0]["wallet_id"] is None
+
+
+def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monkeypatch):
+    from datetime import datetime as _dt, timedelta as _td
+    from types import SimpleNamespace
+    from routers import ai_routes
+
+    # 1. Require JWT auth on both AI endpoints
+    assert client.post("/api/ai/chat", json={"message": "hello"}).status_code == 401
+    assert client.post("/api/ai/parse-transaction", json={"text": "burger 450"}).status_code == 401
+
+    headers = _auth_headers(client, email="gemini_ai_tester@example.com")
+
+    # Seed user-scoped records for current month + custom category + budget + goal + overdue/upcoming bills
+    now = _dt.utcnow()
+    client.post("/api/categories", json={"name": "Tuition", "type": "expense", "icon": "🎓", "color": "#10b981"}, headers=headers)
+    client.post("/api/transactions/", json={
+        "amount": 20000, "type": "income", "category": "Other",
+        "date": now.isoformat(), "note": "Monthly salary",
+    }, headers=headers)
+    client.post("/api/transactions/", json={
+        "amount": 1200, "type": "expense", "category": "Food/Dining",
+        "date": now.isoformat(), "note": "Team lunch",
+    }, headers=headers)
+    client.post("/api/budgets/", json={
+        "category": "Food/Dining", "monthly_limit": 5000,
+        "month": now.month, "year": now.year,
+    }, headers=headers)
+    client.post("/api/goals/", json={
+        "title": "Laptop Fund", "target_amount": 80000, "current_amount": 25000,
+    }, headers=headers)
+    client.post("/api/bills/", json={
+        "title": "Overdue Gas", "amount": 1080,
+        "due_date": (now - _td(days=2)).isoformat(), "category": "Utilities",
+    }, headers=headers)
+    client.post("/api/bills/", json={
+        "title": "Upcoming Internet", "amount": 800,
+        "due_date": (now + _td(days=4)).isoformat(), "category": "Utilities",
+    }, headers=headers)
+
+    # 2. Placeholder key returns clean 503 instead of crashing or returning 401
+    monkeypatch.setenv("GEMINI_API_KEY", "PASTE_MY_KEY_HERE")
+    unconf = client.post("/api/ai/chat", json={"message": "amar khobor ki?"}, headers=headers)
+    assert unconf.status_code == 503
+    assert "GEMINI_API_KEY" in unconf.json()["detail"]
+
+    # 3. Mock genai.Client for chat + multi-turn history + primary->fallback retry + parse-transaction
+    captured_calls = []
+
+    class _FakeInteractions:
+        def create(self, **kwargs):
+            captured_calls.append(kwargs)
+            model = kwargs["model"]
+            mode = getattr(_FakeClient, "mode", "ok")
+            if mode == "fallback" and model == "gemini-4-hydrogen":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: rate limit")
+            if mode == "both_fail":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded")
+            if kwargs.get("response_format"):
+                return SimpleNamespace(
+                    status="completed",
+                    output_text='{"amount": 450, "type": "expense", "category": "food", "description": "Burger", "date": "2026-12-11"}',
+                    steps=[],
+                )
+            return SimpleNamespace(
+                status="completed",
+                output_text="এই মাসে আপনার মোট খরচ ৳1,200 এবং মোট আয় ৳20,000।",
+                steps=[],
+            )
+
+    class _FakeClient:
+        mode = "ok"
+        def __init__(self, *args, **kwargs):
+            self.interactions = _FakeInteractions()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeUnitTestKey12345")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(ai_routes.genai, "Client", _FakeClient)
+
+    # Chat with history & SQLAlchemy financial summary verification
+    chat_res = client.post("/api/ai/chat", json={
+        "message": "এই মাসে কোথায় বেশি খরচ হলো?",
+        "history": [
+            {"role": "user", "text": "Hi"},
+            {"role": "assistant", "text": "Hello! Ask about your finances."},
+        ],
+    }, headers=headers)
+    assert chat_res.status_code == 200
+    assert chat_res.json()["model_used"] == "gemini-4-hydrogen"
+    assert "৳1,200" in chat_res.json()["reply"]
+
+    last_call = captured_calls[-1]
+    sys_inst = last_call["system_instruction"]
+    assert "৳20,000.00" in sys_inst
+    assert "৳1,200.00" in sys_inst
+    assert "Food/Dining" in sys_inst
+    assert "Laptop Fund" in sys_inst
+    assert "Overdue Gas" in sys_inst
+    assert "Upcoming Internet" in sys_inst
+    assert isinstance(last_call["input"], list) and len(last_call["input"]) == 3
+
+    # Automatic fallback to gemini-3.8-flash on primary model failure
+    _FakeClient.mode = "fallback"
+    fb_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
+    assert fb_res.status_code == 200
+    assert fb_res.json()["model_used"] == "gemini-3.8-flash"
+
+    # Friendly 429 JSON error when both models fail
+    _FakeClient.mode = "both_fail"
+    fail_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
+    assert fail_res.status_code == 429
+    assert "busy" in fail_res.json()["detail"].lower()
+
+    # Structured parse-transaction returns mapped category & does NOT persist transaction in DB
+    _FakeClient.mode = "ok"
+    before_count = len(client.get("/api/transactions/", headers=headers).json())
+    parse_res = client.post("/api/ai/parse-transaction", json={"text": "Ajke burger khelam 450 taka"}, headers=headers)
+    assert parse_res.status_code == 200
+    parsed = parse_res.json()
+    assert parsed["amount"] == 450.0
+    assert parsed["type"] == "expense"
+    assert parsed["category"] == "Food/Dining"
+    assert parsed["description"] == "Burger"
+    assert parsed["date"] == "2026-12-11"
+    assert parsed["model_used"] == "gemini-4-hydrogen"
+    after_count = len(client.get("/api/transactions/", headers=headers).json())
+    assert after_count == before_count

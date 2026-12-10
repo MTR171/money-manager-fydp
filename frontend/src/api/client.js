@@ -286,9 +286,14 @@ apiClient.interceptors.response.use(
         }
 
         // Only gateway down / Vite proxy down (502/503/504) counts as backend unreachable;
-        // normal HTTP 500 JSON responses are application errors, NOT offline disconnects
+        // normal HTTP 500 or explicit FastAPI JSON error responses (e.g. /api/ai/*) are NOT offline disconnects
         const status = error.response && error.response.status;
-        const isProxyDownError = status === 502 || status === 503 || status === 504;
+        const reqUrl = (originalRequest && originalRequest.url) || '';
+        const hasFastApiDetail = Boolean(error.response && error.response.data && error.response.data.detail);
+        const isProxyDownError =
+            (status === 502 || status === 503 || status === 504) &&
+            !hasFastApiDetail &&
+            !reqUrl.includes('/api/ai/');
         const isNetworkUnreachable = !error.response || error.isOfflineError || isProxyDownError;
 
         // 1. Local/LAN Fallback: switch cleanly between Vite proxy (origin) and direct :8000
@@ -465,6 +470,14 @@ export const billsAPI = {
 export const syncAPI = {
     getVault: () => apiClient.get('/api/sync/vault'),
     restoreVault: (payload) => apiClient.post('/api/sync/vault/restore', payload),
+};
+
+// ── Google Gemini AI API ──────────────────────────────────────────────────────
+export const aiAPI = {
+    chat: (message, history = []) =>
+        apiClient.post('/api/ai/chat', { message, history }, { timeout: 60000 }),
+    parseTransaction: (text) =>
+        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 45000 }),
 };
 
 export default apiClient;
