@@ -491,6 +491,8 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
                 raise RuntimeError("429 RESOURCE_EXHAUSTED: rate limit")
             if mode == "both_fail":
                 raise RuntimeError("429 RESOURCE_EXHAUSTED: quota exceeded")
+            if mode == "timeout":
+                raise TimeoutError("The read operation timed out")
             if kwargs.get("response_format"):
                 return SimpleNamespace(
                     status="completed",
@@ -505,7 +507,9 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
 
     class _FakeClient:
         mode = "ok"
+        last_http_options = None
         def __init__(self, *args, **kwargs):
+            _FakeClient.last_http_options = kwargs.get("http_options")
             self.interactions = _FakeInteractions()
 
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeUnitTestKey12345")
@@ -559,5 +563,48 @@ def test_gemini_ai_endpoints_context_structured_parse_and_fallback(client, monke
     assert parsed["description"] == "Burger"
     assert parsed["date"] == "2026-12-11"
     assert parsed["model_used"] == "gemini-4-hydrogen"
+    assert captured_calls[-1]["timeout"] == 12.0
+    assert captured_calls[-1]["generation_config"]["thinking_level"] == "minimal"
+    assert _FakeClient.last_http_options["retry_options"]["attempts"] == 1
     after_count = len(client.get("/api/transactions/", headers=headers).json())
     assert after_count == before_count
+
+    # Timeout returns clean 503 JSON message without hanging
+    _FakeClient.mode = "timeout"
+    to_res = client.post("/api/ai/chat", json={"message": "Balance?"}, headers=headers)
+    assert to_res.status_code == 503
+    assert "too long" in to_res.json()["detail"].lower()
+
+
+def test_vault_restore_december_transactions_even_when_wallets_already_exist(client):
+    headers = _auth_headers(client, email="december_restore@example.com")
+    # Simulate user already having a wallet (e.g. partial restore earlier) + 0/seed transactions
+    client.post("/api/wallets", json={"name": "Rocket", "type": "other", "balance": 390.72}, headers=headers)
+
+    # Restore December 2026 transactions cleanly via vault/restore
+    restore_res = client.post("/api/sync/vault/restore", json={
+        "mode": "merge_missing",
+        "restore_transactions": True,
+        "transactions": [
+            {
+                "amount": 1500.0,
+                "type": "income",
+                "category": "Other",
+                "date": "2026-12-05T12:00:00",
+                "note": "December Allowance",
+            },
+            {
+                "amount": 450.0,
+                "type": "expense",
+                "category": "Food/Dining",
+                "date": "2026-12-10T12:00:00",
+                "note": "December Burger",
+            },
+        ],
+    }, headers=headers)
+    assert restore_res.status_code == 200
+    assert restore_res.json()["restored"]["transactions"] == 2
+
+    dash = client.get("/api/analytics/dashboard-summary", params={"month": 12, "year": 2026}, headers=headers).json()
+    assert dash["current_month"]["total_income"] == 1500.0
+    assert dash["current_month"]["total_expense"] == 450.0

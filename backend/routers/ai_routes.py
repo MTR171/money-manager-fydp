@@ -152,7 +152,14 @@ def create_gemini_client(api_key: Optional[str] = None) -> genai.Client:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Gemini AI API key is not configured yet. Please set GEMINI_API_KEY in backend/.env.",
         )
-    return genai.Client(api_key=resolved_key, http_options={"timeout": 25_000})
+    # Keep attempts=1 so our explicit primary -> fallback logic executes fast without 5x hidden SDK backoff hangs
+    return genai.Client(
+        api_key=resolved_key,
+        http_options={
+            "timeout": 12_000,
+            "retry_options": {"attempts": 1},
+        },
+    )
 
 
 def _extract_interaction_text(interaction: Any) -> str:
@@ -188,6 +195,11 @@ def _map_gemini_exception(exc: Exception) -> HTTPException:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in backend/.env.",
         )
+    if "timeout" in lower or "timed out" in lower:
+        return HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Gemini AI took too long to respond. Please try again in a few seconds.",
+        )
     if isinstance(exc, genai_errors.APIError):
         return HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -199,11 +211,17 @@ def _map_gemini_exception(exc: Exception) -> HTTPException:
     )
 
 
+def _supports_minimal_thinking(model_name: str) -> bool:
+    low = (model_name or "").strip().lower()
+    return low.startswith("gemini-4") or low.startswith("gemini-3.6") or low.startswith("gemini-3.7") or low.startswith("gemini-3.8") or low.startswith("gemini-3-flash")
+
+
 def _call_gemini_with_fallback(
     *,
     input_data: Any,
     system_instruction: Optional[str] = None,
     response_format: Optional[Dict[str, Any]] = None,
+    max_output_tokens: int = 700,
 ) -> Tuple[str, str]:
     """Call GEMINI_MODEL via Interactions API and retry once with GEMINI_FALLBACK_MODEL on failure."""
     api_key, primary_model, fallback_model = get_gemini_config()
@@ -216,17 +234,33 @@ def _call_gemini_with_fallback(
     last_error: Optional[Exception] = None
     for idx, model_name in enumerate(models_to_try):
         try:
+            gen_cfg: Dict[str, Any] = {"max_output_tokens": max_output_tokens}
+            if _supports_minimal_thinking(model_name):
+                gen_cfg["thinking_level"] = "minimal"
+
             kwargs: Dict[str, Any] = {
                 "model": model_name,
                 "input": input_data,
                 "store": False,
+                "timeout": 12.0,
+                "automatic_continuation": False,
+                "generation_config": gen_cfg,
             }
             if system_instruction:
                 kwargs["system_instruction"] = system_instruction
             if response_format:
                 kwargs["response_format"] = response_format
 
-            interaction = client.interactions.create(**kwargs)
+            try:
+                interaction = client.interactions.create(**kwargs)
+            except Exception as inner_exc:
+                # If a custom/older model rejects thinking_level, retry immediately without thinking_level
+                if "thinking_level" in gen_cfg and "thinking" in str(inner_exc).lower():
+                    kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
+                    interaction = client.interactions.create(**kwargs)
+                else:
+                    raise
+
             if getattr(interaction, "status", None) == "failed":
                 err_obj = getattr(interaction, "error", None)
                 raise RuntimeError(f"Interaction failed on {model_name}: {err_obj}")
@@ -664,6 +698,7 @@ def gemini_parse_transaction(
             "mime_type": "application/json",
             "schema": GeminiTransactionExtraction.model_json_schema(),
         },
+        max_output_tokens=300,
     )
 
     # Strip accidental markdown code fences if any model returned wrapped JSON

@@ -20,7 +20,7 @@ import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
-import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync } from './services/vaultService';
+import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync, _isNonSeedTransactionList } from './services/vaultService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
 import InteractiveShowcaseLanding from './components/InteractiveShowcaseLanding';
@@ -1210,9 +1210,11 @@ export default function App() {
       const res = await transactionsAPI.list({ limit: 5000 });
       const serverList = Array.isArray(res.data) ? res.data : [];
 
-      if (markAuthoritative && !res._fromOfflineCache) {
+      if (!res._fromOfflineCache && (markAuthoritative || _isNonSeedTransactionList(serverList))) {
         saveAuthoritativeLedger(serverList, true);
-        scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
+        if (markAuthoritative) {
+          scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
+        }
       }
       setTransactions(serverList);
     } catch (err) {
@@ -1238,8 +1240,19 @@ export default function App() {
     if (!user) return;
     fetchTransactions();
     fetchRecommendations();
-    const onSynced = () => {
-      fetchDashboard();
+    const onSynced = (evt) => {
+      if (evt?.detail?.restored) {
+        const nowD = new Date();
+        userPickedPeriodRef.current = false;
+        setAutoFallbackMonth(false);
+        setDashScope('month');
+        setDashFilterActive(false);
+        setDashMonth(nowD.getMonth() + 1);
+        setDashYear(nowD.getFullYear());
+        fetchDashboard(null);
+      } else {
+        fetchDashboard();
+      }
       fetchTransactions();
       fetchRecommendations();
     };

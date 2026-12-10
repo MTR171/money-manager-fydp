@@ -50,6 +50,24 @@ def get_or_create_db_instance_id(db: Session) -> str:
     return new_id
 
 
+def _has_only_seed_transactions(db: Session, user_id: int) -> bool:
+    """Return True when the user's server transactions are empty or strictly match initial seed rows."""
+    tx_count = db.query(Transaction).filter(Transaction.user_id == user_id).count()
+    if tx_count == 0 or tx_count == 15:
+        return True
+    if tx_count == 68:
+        non_sep = (
+            db.query(Transaction)
+            .filter(
+                Transaction.user_id == user_id,
+                (Transaction.date < datetime(2026, 9, 1)) | (Transaction.date >= datetime(2026, 10, 1)),
+            )
+            .count()
+        )
+        return non_sep == 0
+    return False
+
+
 def _looks_like_fresh_seed(db: Session, user_id: int) -> bool:
     """Detect whether this user's data on the server only contains initial/seed transactions."""
     if (
@@ -62,10 +80,7 @@ def _looks_like_fresh_seed(db: Session, user_id: int) -> bool:
     ):
         return False
 
-    tx_count = db.query(Transaction).filter(Transaction.user_id == user_id).count()
-    if tx_count == 0 or tx_count == 15 or tx_count == 68:
-        return True
-    return False
+    return _has_only_seed_transactions(db, user_id)
 
 
 class RestoreVaultRequest(BaseModel):
@@ -235,7 +250,7 @@ def restore_account_vault(
     """
     uid = current_user.id
     is_replace = payload.mode == "replace_all"
-    should_replace_txs = is_replace or _looks_like_fresh_seed(db, uid)
+    should_replace_txs = is_replace or _looks_like_fresh_seed(db, uid) or _has_only_seed_transactions(db, uid)
 
     restored = {
         "custom_categories": 0,

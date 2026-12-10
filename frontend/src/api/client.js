@@ -318,10 +318,11 @@ apiClient.interceptors.response.use(
             }
         }
 
-        // 2. Render Cloud Cold-Start Retries (up to 2 retries when online before falling offline)
+        // 2. Render Cloud Cold-Start Retries (never retry /api/ai/* calls to avoid multi-minute AI hangs)
         const retryCount = originalRequest._retryCount || 0;
         if (
             isNetworkUnreachable &&
+            !reqUrl.includes('/api/ai/') &&
             !error.isOfflineError &&
             !isLocalHostOrLan &&
             typeof navigator !== 'undefined' &&
@@ -335,7 +336,8 @@ apiClient.interceptors.response.use(
         }
 
         // 3. Genuine unreachable backend -> activate auto-recovery polling & serve cached GET
-        if (isNetworkUnreachable) {
+        // Never mark whole app offline simply because an external Gemini AI request timed out
+        if (isNetworkUnreachable && !reqUrl.includes('/api/ai/')) {
             setBackendReachable(false);
             error.isOfflineError = true;
 
@@ -475,9 +477,9 @@ export const syncAPI = {
 // ── Google Gemini AI API ──────────────────────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = []) =>
-        apiClient.post('/api/ai/chat', { message, history }, { timeout: 60000 }),
+        apiClient.post('/api/ai/chat', { message, history }, { timeout: 35000 }),
     parseTransaction: (text) =>
-        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 45000 }),
+        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 30000 }),
 };
 
 export default apiClient;

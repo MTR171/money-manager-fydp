@@ -98,6 +98,12 @@ function formatApiError(err) {
   const detail = err?.response?.data?.detail;
   if (typeof detail === 'string' && detail.trim()) return detail.trim();
   if (detail && typeof detail === 'object' && detail.message) return String(detail.message);
+  if (err.code === 'ECONNABORTED' || (err.message && err.message.toLowerCase().includes('timeout'))) {
+    return 'Gemini AI took too long to respond (timeout). Please retry in a few seconds.';
+  }
+  if (!err.response) {
+    return 'Server did not respond (cold start or network error). Tap Retry in a few seconds.';
+  }
   return 'AI service is busy right now. Please try again in a few seconds.';
 }
 
