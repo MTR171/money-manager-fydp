@@ -205,7 +205,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-5 pb-7 sm:pb-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 pb-[max(1.75rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-4">
           {error && (
             <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 text-sm">
               {error}
@@ -237,8 +237,8 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
           </div>
 
           {/* Amount + Date */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+            <div className="min-w-0">
               <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Amount</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-emerald-400 font-bold">{currencySymbol}</span>
@@ -250,19 +250,19 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
                   placeholder="0.00"
                   step="0.01"
                   min="0.01"
-                  className="w-full pl-8 pr-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 mm-tabular font-semibold"
+                  className="w-full min-w-0 h-[44px] pl-8 pr-3 py-2 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 mm-tabular font-semibold"
                   required
                 />
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Date</label>
               <input
                 type="date"
                 name="date"
                 value={form.date}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-w-0 max-w-full h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none"
               />
             </div>
           </div>
@@ -289,14 +289,14 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
           </div>
 
           {/* Category + Optional Wallet */}
-          <div className={`grid gap-3 ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            <div>
+          <div className={`grid gap-3 ${wallets.length > 0 ? 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-1'}`}>
+            <div className="min-w-0">
               <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Category</label>
               <select
                 name="category"
                 value={form.category}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
+                className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
               >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
@@ -305,7 +305,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
             </div>
 
             {wallets.length > 0 && (
-              <div>
+              <div className="min-w-0">
                 <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5 flex items-center gap-1">
                   <AppIcon name="wallet" size={14} className="text-emerald-500 dark:text-emerald-400" /> Wallet
                 </label>
@@ -313,7 +313,7 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
                   name="wallet_id"
                   value={form.wallet_id}
                   onChange={handleChange}
-                  className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
+                  className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
                 >
                   <option value="">None / Unlinked</option>
                   {wallets.map((w) => (

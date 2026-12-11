@@ -744,29 +744,29 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
           <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Amount ({currencySymbol})</label>
-              <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+            <div className="min-w-0">
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Amount ({currencySymbol})</label>
+              <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
-              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
+            <div className="min-w-0">
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Type</label>
+              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label>
-              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+            <div className="min-w-0">
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Category</label>
+              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
                 {categories.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Date</label>
-              <input type="date" required value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
+            <div className="min-w-0">
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Date</label>
+              <input type="date" required value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="w-full min-w-0 max-w-full h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm appearance-none" />
             </div>
           </div>
           <div>
@@ -1637,10 +1637,11 @@ export default function App() {
                 <button
                   key={id}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setTheme(id)}
                   title={label}
                   aria-label={label}
-                  className={`p-1.5 rounded-lg transition-all duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                  className={`p-1.5 rounded-lg transition-all duration-150 outline-none focus:outline-none ${
                     theme === id
                       ? `bg-gradient-to-b from-white to-[#faf4e7] dark:from-[#1f4232] dark:to-[#13291f] ${activeCls} border border-[#dfd2ba] dark:border-emerald-400/40 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_0_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]`
                       : 'text-slate-500 dark:text-emerald-300/60 hover:text-slate-800 dark:hover:text-emerald-100 border border-transparent'
@@ -2042,7 +2043,7 @@ export default function App() {
       {/* Mobile Bottom Navigation */}
       <BottomNav activeView={activeView} onNavigate={setActiveView} />
       {/* Stacked Floating Action Controls: AI Assistant + Quick Add FAB */}
-      <div className="fixed bottom-20 right-4 sm:right-6 z-40 md:bottom-6 flex flex-col items-center gap-3">
+      <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-30 md:bottom-6 flex flex-col items-center gap-3">
         <Suspense fallback={null}>
           <AIChat
             stacked

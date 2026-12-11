@@ -192,7 +192,7 @@ function ParsedTransactionConfirmCard({
       </div>
 
       {/* Amount & Date */}
-      <div className="grid grid-cols-2 gap-2 min-w-0">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 min-w-0">
         <div className="min-w-0">
           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
             Amount ({currencySymbol})
@@ -204,7 +204,7 @@ function ParsedTransactionConfirmCard({
             value={draft.amount}
             disabled={saving}
             onChange={(e) => setDraft((p) => ({ ...p, amount: e.target.value }))}
-            className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-w-0 h-[36px] sm:h-[32px] px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
         <div className="min-w-0">
@@ -216,7 +216,7 @@ function ParsedTransactionConfirmCard({
             value={draft.date}
             disabled={saving}
             onChange={(e) => setDraft((p) => ({ ...p, date: e.target.value }))}
-            className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-w-0 max-w-full h-[36px] sm:h-[32px] px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 appearance-none"
           />
         </div>
       </div>
@@ -929,10 +929,10 @@ export default function AIChat({
         aria-label="Toggle AI Assistant"
         title="AI Finance Assistant"
         className={`${
-          stacked ? 'w-12 h-12' : 'fixed bottom-40 right-6 md:bottom-24 z-40 w-12 h-12'
-        } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-300 via-amber-400 to-emerald-500 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/75 dark:ring-amber-400/60 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
+          stacked ? 'w-12 h-12' : 'fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 md:bottom-24 z-30 w-12 h-12'
+        } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-500 via-amber-500 to-emerald-600 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/80 dark:ring-amber-400/60 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
       >
-        <AppIcon name={open ? 'x' : 'bot'} size={22} />
+        <AppIcon name={open ? 'x' : 'bot'} size={22} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
       </motion.button>
 
       {typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer}

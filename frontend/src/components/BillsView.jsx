@@ -326,14 +326,14 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
                 <label className="block text-sm font-medium mb-1">Title</label>
                 <input required type="text" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.title} onChange={e => setForm({...form, title: e.target.value})} />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
+                <div className="min-w-0">
                   <label className="block text-sm font-medium mb-1">Amount</label>
-                  <input required type="number" step="0.01" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
+                  <input required type="number" step="0.01" className="w-full min-w-0 h-[42px] px-3 py-2 border rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium mb-1">Due Date</label>
-                  <input required type="date" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
+                  <input required type="date" className="w-full min-w-0 max-w-full h-[42px] px-3 py-2 border rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none appearance-none" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">

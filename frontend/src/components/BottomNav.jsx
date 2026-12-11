@@ -32,7 +32,7 @@ export default function BottomNav({ activeView, onNavigate }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-40 md:hidden bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-[45] md:hidden bg-black/55 backdrop-blur-sm"
           onClick={() => setMoreOpen(false)}
         >
           <motion.div
@@ -40,7 +40,7 @@ export default function BottomNav({ activeView, onNavigate }) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="mm-neon-card absolute bottom-16 left-3 right-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
+            className="mm-neon-card fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -73,7 +73,7 @@ export default function BottomNav({ activeView, onNavigate }) {
       )}
       </AnimatePresence>
 
-      <nav className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] pb-[env(safe-area-inset-bottom)]">
+      <nav className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-50 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-around px-1 py-1">
           {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
             const isActive = activeView === key;
