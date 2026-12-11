@@ -1,26 +1,26 @@
-/* Unified FinTech Brand Theme — Emerald Green, Mint & Soft Gold Accent
- * Consistent visual identity across Light and Dark modes.
+/* Unified FinTech Brand Theme — Emerald Green, Warm Pearl Cream & Obsidian Gloss
+ * Consistent glossy visual identity across Light (Cream Porcelain) and Dark (Forest Obsidian) modes.
  */
 :root {
   --mm-primary: #059669;         /* Emerald 600 */
   --mm-primary-bright: #09b279;  /* Logo Emerald */
-  --mm-mint-soft: #d1fae5;       /* Mint 100 */
+  --mm-mint-soft: #e2f5eb;       /* Soft Mint Glass */
   --mm-mint-bright: #6ee7b7;     /* Mint 300 */
-  --mm-gold: #e9af31;            /* Logo Soft Gold */
-  --mm-gold-soft: #fef3c7;       /* Warm Gold tint */
+  --mm-gold: #d99b1e;            /* Rich Champagne Gold */
+  --mm-gold-soft: #faefd4;       /* Warm Cream Gold tint */
 
-  --mm-bg: #f3faf6;              /* Mint-tinted light canvas */
-  --mm-surface: #ffffff;         /* Pure crisp card / sidebar */
-  --mm-surface-muted: #eaf5ef;   /* Soft mint input / subtle fill */
-  --mm-border: #d3e7dc;          /* Hairline sage-mint border */
-  --mm-text: #0d231b;            /* Deep forest ink */
-  --mm-text-muted: #4b6b5e;      /* Muted sage slate */
+  --mm-bg: #f6f2e8;              /* Luxury Warm Alabaster Cream canvas */
+  --mm-surface: #fffdf7;         /* Satin Pearl Ivory card / sidebar */
+  --mm-surface-muted: #efe8da;   /* Warm Champagne Oat fill */
+  --mm-border: #e3d9c6;          /* Warm Linen-Gold hairline border */
+  --mm-text: #13251d;            /* Deep Luxury Forest Ink */
+  --mm-text-muted: #5a6c63;      /* Muted Editorial Sage */
 
   --color-primary-500: #09b279;
   --color-primary-100: #d1fae5;
   --color-accent-400: #e9af31;
-  --color-bg-light: #f3faf6;
-  --color-text-light: #0d231b;
+  --color-bg-light: #f6f2e8;
+  --color-text-light: #13251d;
 }
 
 html.dark {

@@ -35,16 +35,53 @@ html.dark body {
 }
 
 
-/* ── Light Mode FinTech Emerald/Mint Canvas & Card Refinements ──────────── */
+/* ── Light Mode Classy Warm Cream & Glossy Pearl Finishes ─────────────────── */
 
 html:not(.dark) .bg-slate-50,
 html:not(.dark) .bg-gray-50 {
-    background-color: #f3faf6;
+    background-color: #f4efe4;
+}
+
+html:not(.dark) .bg-white {
+    background-color: #fffdf7;
+}
+
+html:not(.dark) .bg-white\/90 {
+    background-color: rgba(253, 249, 240, 0.86);
+}
+
+html:not(.dark) .bg-slate-100,
+html:not(.dark) .bg-gray-100 {
+    background-color: #eee6d6;
 }
 
 html:not(.dark) .border-slate-100,
-html:not(.dark) .border-gray-100 {
-    border-color: #dceee4;
+html:not(.dark) .border-gray-100,
+html:not(.dark) .border-slate-200,
+html:not(.dark) .border-gray-200 {
+    border-color: #e4dac6;
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+html:not(.dark) select,
+html:not(.dark) textarea {
+    background-color: #fbf7ee;
+    border-color: #dfd3bc;
+    color: #13251d;
+    box-shadow: inset 0 1px 2px rgba(24, 32, 26, 0.04), 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
+html:not(.dark) select:focus,
+html:not(.dark) textarea:focus {
+    background-color: #fffdf9;
+    border-color: rgba(16, 185, 129, 0.65);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.9);
+}
+
+/* Remove harsh native black focus boxes on mouse click while keeping accessible keyboard focus */
+button:focus:not(:focus-visible) {
+    outline: none !important;
 }
 
 
@@ -60,9 +97,13 @@ html.dark .bg-slate-900 {
     background-color: #102119 !important;
 }
 
+html.dark .bg-slate-900\/85 {
+    background-color: rgba(11, 25, 19, 0.84) !important;
+}
+
 html.dark .bg-slate-800,
 html.dark .bg-slate-800\/90 {
-    background-color: #13281f !important;
+    background-color: #12261e !important;
 }
 
 html.dark .bg-gray-100,
@@ -163,30 +204,62 @@ html.dark .recharts-text {
 /* ── Blueprint Grid & App-Wide Neon Glass System ────────────────────────────── */
 
 .mm-blueprint-grid {
+    background-color: #f6f2e8;
     background-image:
-        radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.08) 0%, transparent 42%),
-        radial-gradient(circle at 88% 82%, rgba(34, 211, 238, 0.05) 0%, transparent 40%),
-        linear-gradient(to right, rgba(16, 185, 129, 0.055) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(16, 185, 129, 0.055) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+        radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.085) 0%, transparent 44%),
+        radial-gradient(circle at 86% 12%, rgba(233, 175, 49, 0.13) 0%, transparent 40%),
+        radial-gradient(circle at 78% 88%, rgba(6, 182, 212, 0.065) 0%, transparent 42%),
+        linear-gradient(to right, rgba(16, 140, 100, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(16, 140, 100, 0.045) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 42px 42px, 42px 42px;
 }
 
 html.dark .mm-blueprint-grid {
+    background-color: #091410;
     background-image:
-        radial-gradient(circle at 14% 8%, rgba(16, 185, 129, 0.16) 0%, transparent 44%),
-        radial-gradient(circle at 88% 18%, rgba(34, 211, 238, 0.11) 0%, transparent 38%),
-        radial-gradient(circle at 82% 88%, rgba(245, 190, 65, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 14% 8%, rgba(16, 185, 129, 0.18) 0%, transparent 44%),
+        radial-gradient(circle at 88% 18%, rgba(34, 211, 238, 0.12) 0%, transparent 38%),
+        radial-gradient(circle at 82% 88%, rgba(245, 190, 65, 0.09) 0%, transparent 40%),
         linear-gradient(to right, rgba(16, 185, 129, 0.075) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(34, 211, 238, 0.055) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 100% 100%, 42px 42px, 42px 42px;
 }
 
-/* Global Interactive Neon Glass Card */
+/* Global Interactive Glossy Glass Card (Warm Satin Cream in Light / Obsidian Emerald in Dark) */
 @layer components {
     .mm-neon-card {
         position: relative;
+        background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(254, 250, 241, 0.88) 55%, rgba(246, 239, 224, 0.84) 100%);
+        backdrop-filter: blur(20px) saturate(155%);
+        -webkit-backdrop-filter: blur(20px) saturate(155%);
         transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
-        box-shadow: 0 4px 20px -6px rgba(16, 185, 129, 0.14);
+        box-shadow:
+            0 12px 30px -12px rgba(28, 36, 30, 0.11),
+            0 4px 14px -4px rgba(16, 185, 129, 0.09),
+            inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+            inset 0 -1px 0 rgba(195, 180, 150, 0.22);
+    }
+    .mm-glossy-shell {
+        backdrop-filter: blur(22px) saturate(165%);
+        -webkit-backdrop-filter: blur(22px) saturate(165%);
+    }
+    html:not(.dark) .mm-glossy-shell {
+        background-image: linear-gradient(175deg, rgba(255, 253, 248, 0.92) 0%, rgba(248, 242, 229, 0.86) 100%) !important;
+        box-shadow:
+            0 8px 28px -12px rgba(28, 36, 30, 0.09),
+            inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+    }
+    html.dark .mm-glossy-shell {
+        background-image: linear-gradient(165deg, rgba(19, 41, 31, 0.88) 0%, rgba(11, 24, 18, 0.92) 100%) !important;
+        box-shadow:
+            0 10px 30px -10px rgba(0, 0, 0, 0.6),
+            inset 0 1px 0 rgba(255, 255, 255, 0.11);
+    }
+    .mm-gloss-icon {
+        box-shadow:
+            inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+            inset 0 -2px 4px rgba(0, 0, 0, 0.20),
+            0 8px 18px -4px rgba(16, 185, 129, 0.35);
     }
     .mm-tabular {
         font-variant-numeric: tabular-nums;
@@ -194,28 +267,35 @@ html.dark .mm-blueprint-grid {
 }
 
 .mm-neon-card:hover {
-    border-color: rgba(16, 185, 129, 0.55) !important;
-    box-shadow: 0 0 28px -4px rgba(16, 185, 129, 0.28), 0 8px 24px -8px rgba(6, 182, 212, 0.18);
+    border-color: rgba(16, 185, 129, 0.48) !important;
+    box-shadow:
+        0 18px 36px -10px rgba(26, 36, 30, 0.14),
+        0 0 28px -6px rgba(16, 185, 129, 0.24),
+        inset 0 1.5px 0 rgba(255, 255, 255, 1),
+        inset 0 -1px 0 rgba(195, 180, 150, 0.25);
 }
 
 html.dark .mm-neon-card {
     background-color: rgba(16, 33, 25, 0.88) !important;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border-color: rgba(16, 185, 129, 0.28) !important;
+    background-image: linear-gradient(155deg, rgba(28, 59, 44, 0.72) 0%, rgba(15, 33, 25, 0.90) 48%, rgba(10, 22, 17, 0.95) 100%) !important;
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border-color: rgba(52, 211, 153, 0.26) !important;
     box-shadow:
-        0 12px 32px -12px rgba(0, 0, 0, 0.6),
+        0 14px 34px -12px rgba(0, 0, 0, 0.65),
         0 0 28px -8px rgba(16, 185, 129, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.13),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 
 html.dark .mm-neon-card:hover {
-    border-color: rgba(52, 211, 153, 0.68) !important;
+    border-color: rgba(52, 211, 153, 0.65) !important;
     box-shadow:
-        0 16px 36px -10px rgba(0, 0, 0, 0.68),
-        0 0 38px -4px rgba(16, 185, 129, 0.44),
-        0 0 18px -4px rgba(34, 211, 238, 0.24),
-        inset 0 1px 0 rgba(110, 231, 183, 0.15);
+        0 18px 40px -10px rgba(0, 0, 0, 0.72),
+        0 0 38px -4px rgba(16, 185, 129, 0.45),
+        0 0 18px -4px rgba(34, 211, 238, 0.25),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.20),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.4);
 }
 
 /* Color-tuned Neon Card Accents */
@@ -261,17 +341,19 @@ html.dark .mm-neon-rose {
 
 .mm-neon-btn {
     box-shadow:
-        0 0 22px -3px rgba(16, 185, 129, 0.50),
-        0 8px 18px -6px rgba(6, 182, 212, 0.32),
-        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        0 0 22px -3px rgba(16, 185, 129, 0.46),
+        0 8px 18px -6px rgba(6, 182, 212, 0.30),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.44),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.16);
     transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .mm-neon-btn:hover:not(:disabled) {
     box-shadow:
-        0 0 30px 0 rgba(16, 185, 129, 0.68),
-        0 0 16px rgba(34, 211, 238, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        0 0 32px 0 rgba(16, 185, 129, 0.65),
+        0 0 16px rgba(34, 211, 238, 0.42),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.20);
     filter: brightness(1.06);
 }
 

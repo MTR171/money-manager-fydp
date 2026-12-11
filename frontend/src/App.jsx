@@ -1553,20 +1553,20 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="bg-white/90 dark:bg-slate-900/85 backdrop-blur-xl border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative shadow-[0_4px_24px_-12px_rgba(16,185,129,0.2)]">
+        <header className="mm-glossy-shell bg-[#fcf8ef]/88 dark:bg-[#0b1813]/90 border-b border-[#e4dac6] dark:border-emerald-500/20 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative">
           <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl flex-shrink-0 transition-colors" aria-label="Open menu">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
               <AppIcon name="menu" size={21} className="text-gray-600 dark:text-emerald-200" />
             </button>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 truncate">
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-emerald-50 truncate">
                 {(() => {
                   const found = navItems.find(n => n.id === activeView);
                   return (found && (t(found.i18nKey) || found.label)) || t('dashboard');
                 })()}
               </h2>
-              <p className="text-xs text-gray-400 dark:text-slate-400 hidden sm:block truncate">
+              <p className="text-xs text-gray-400 dark:text-emerald-300/65 hidden sm:block truncate">
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
               </p>
             </div>
@@ -1577,9 +1577,9 @@ export default function App() {
               type="button"
               onClick={() => switchLang(lang === 'en' ? 'bn' : 'en')}
               title="Switch English / বাংলা"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-emerald-700/50 bg-slate-100 dark:bg-[#172e23] text-slate-700 dark:text-emerald-100 hover:border-emerald-400 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-[#dfd3bc] dark:border-emerald-700/50 bg-[#f4eee0]/90 dark:bg-[#152d22]/90 text-slate-700 dark:text-emerald-100 hover:border-emerald-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-all outline-none focus:outline-none"
             >
-              <AppIcon name="languages" size={15} className="text-emerald-500 dark:text-emerald-400" />
+              <AppIcon name="languages" size={15} className="text-emerald-600 dark:text-emerald-400" />
               <span>{lang === 'en' ? 'EN' : 'বাং'}</span>
             </button>
 
@@ -1628,7 +1628,7 @@ export default function App() {
             )}
 
             {/* ── Desktop Theme Changer (hidden on mobile, accessible via mobile sidebar drawer) ── */}
-            <div className="hidden md:flex items-center bg-slate-100 dark:bg-[#172e23] p-1 rounded-xl border border-slate-200 dark:border-emerald-800/50">
+            <div className="hidden md:flex items-center gap-0.5 bg-[#efe7d6]/90 dark:bg-[#13291f]/90 p-1 rounded-xl border border-[#dfd3bc] dark:border-emerald-700/45 shadow-[inset_0_1px_2px_rgba(0,0,0,0.08)]">
               {[
                 { id: 'light',  icon: 'sun',     label: 'Light Mode',   activeCls: 'text-amber-500' },
                 { id: 'dark',   icon: 'moon',    label: 'Dark Mode',    activeCls: 'text-cyan-400' },
@@ -1640,10 +1640,10 @@ export default function App() {
                   onClick={() => setTheme(id)}
                   title={label}
                   aria-label={label}
-                  className={`p-1.5 rounded-lg transition-all duration-150 ${
+                  className={`p-1.5 rounded-lg transition-all duration-150 outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                     theme === id
-                      ? `bg-white dark:bg-[#102119] ${activeCls} shadow-[0_0_12px_-3px_rgba(16,185,129,0.45)] ring-1 ring-emerald-500/30`
-                      : 'text-slate-500 dark:text-emerald-300/60 hover:text-slate-800 dark:hover:text-emerald-100'
+                      ? `bg-gradient-to-b from-white to-[#faf4e7] dark:from-[#1f4232] dark:to-[#13291f] ${activeCls} border border-[#dfd2ba] dark:border-emerald-400/40 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_0_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.18)]`
+                      : 'text-slate-500 dark:text-emerald-300/60 hover:text-slate-800 dark:hover:text-emerald-100 border border-transparent'
                   }`}
                 >
                   <AppIcon name={icon} size={15} />
@@ -1657,7 +1657,7 @@ export default function App() {
             {/* ── Refresh / Sync Icon ── */}
             <button
               onClick={() => { fetchDashboard(); fetchTransactions(); fetchRecommendations(); }}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex-shrink-0"
+              className="p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex-shrink-0 outline-none focus:outline-none"
               title="Refresh"
             >
               <AppIcon name="refresh-cw" size={18} className={`text-gray-500 dark:text-emerald-300/80 ${loadingDashboard ? 'animate-spin' : ''}`} />
@@ -1666,7 +1666,7 @@ export default function App() {
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
             <button
               onClick={() => setShowTransactionModal(true)}
-              className="mm-neon-btn hidden md:flex items-center gap-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0"
+              className="mm-neon-btn hidden md:flex items-center gap-2 bg-gradient-to-b from-emerald-500 via-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0 outline-none focus:outline-none"
             >
               <AppIcon name="plus" size={16} />
               <span>Add Transaction</span>
@@ -1729,10 +1729,10 @@ export default function App() {
                       setDashYear(nowD.getFullYear());
                       fetchDashboard(null);
                     }}
-                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all outline-none focus:outline-none ${
                       dashScope === 'month' && !dashFilterActive
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
+                        : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
                     }`}
                   >
                     {t('this_month')}
@@ -1751,12 +1751,12 @@ export default function App() {
                         setDashFilterActive(true);
                         fetchDashboard({ month: lm.month, year: lm.year });
                       }}
-                      className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                      className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all outline-none focus:outline-none ${
                         dashScope === 'month' && dashFilterActive &&
                         dashMonth === dashboardData.current_month.latest_active_month.month &&
                         dashYear === dashboardData.current_month.latest_active_month.year
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                          ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
+                          : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
                       }`}
                     >
                       {new Date(
@@ -1776,10 +1776,10 @@ export default function App() {
                       setDashFilterActive(false);
                       fetchDashboard({ scope: 'all' });
                     }}
-                    className={`px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all outline-none focus:outline-none ${
                       dashScope === 'all'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                        ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
+                        : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
                     }`}
                   >
                     {t('all_time')}
@@ -2058,7 +2058,7 @@ export default function App() {
             whileHover={{ scale: 1.09 }}
             whileTap={{ scale: 0.93 }}
             onClick={() => setShowTransactionModal(true)}
-            className="mm-neon-btn w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 text-white rounded-full ring-2 ring-amber-400/65 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-emerald-300"
+            className="mm-neon-btn mm-gloss-icon w-14 h-14 bg-gradient-to-b from-emerald-400 via-teal-500 to-cyan-600 text-white rounded-full ring-2 ring-amber-300/65 flex items-center justify-center outline-none focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
             aria-label="Add Transaction"
           >
             <AppIcon name="plus" size={26} />

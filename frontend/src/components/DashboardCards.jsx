@@ -36,7 +36,7 @@ const StatCard = ({ title, value, subtitle, icon, colorClass, accentClass = 'fro
     <div className={`absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r ${accentClass} shadow-[0_0_12px_rgba(16,185,129,0.65)]`} />
     <div className={`pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full ${orbColor} blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300`} />
     <div className="flex items-start justify-between mb-4 relative z-10">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center shadow-sm transition-transform duration-200 group-hover:scale-110 ${colorClass}`}>
+      <div className={`w-11 h-11 rounded-xl flex items-center justify-center mm-gloss-icon transition-transform duration-200 group-hover:scale-110 ${colorClass}`}>
         <AppIcon name={icon} size={23} className="text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.25)]" />
       </div>
       {trend !== undefined && (

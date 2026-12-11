@@ -45,16 +45,16 @@ export default function Sidebar({
 
       {/* Main Sidebar Aside */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-900 border-r border-gray-100 dark:border-slate-800 transform transition-all duration-300 flex flex-col ${
+        className={`mm-glossy-shell fixed inset-y-0 left-0 z-40 w-64 bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-r border-[#e4dac6] dark:border-emerald-500/20 transform transition-all duration-300 flex flex-col ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } lg:translate-x-0 lg:static`}
       >
         {/* ── Brand Logo Header ────────────────────────────────────────── */}
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 dark:border-slate-800 relative">
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-[#e4dac6] dark:border-emerald-500/20 relative">
           <img
             src="/logo.png"
             alt="Money Manager AI"
-            className="w-11 h-11 rounded-xl object-cover shadow-[0_0_20px_rgba(16,185,129,0.3)] ring-1 ring-emerald-400/50 dark:ring-amber-400/40 flex-shrink-0"
+            className="w-11 h-11 rounded-xl object-cover shadow-[0_0_22px_rgba(16,185,129,0.35)] ring-1 ring-emerald-400/50 dark:ring-amber-400/40 flex-shrink-0"
           />
           <div className="min-w-0">
             <h1 className="font-bold text-gray-800 dark:text-slate-100 text-sm leading-tight tracking-tight flex items-center gap-1">
@@ -76,40 +76,40 @@ export default function Sidebar({
                   setActiveView(item.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative outline-none focus:outline-none ${
                   active
-                    ? 'text-emerald-700 dark:text-emerald-200 font-semibold'
-                    : 'text-gray-500 dark:text-emerald-100/70 hover:bg-gray-50 dark:hover:bg-emerald-950/40 hover:text-gray-800 dark:hover:text-white'
+                    ? 'text-emerald-800 dark:text-emerald-200 font-semibold'
+                    : 'text-[#4e6057] dark:text-emerald-100/70 hover:bg-[#efe8d8]/75 dark:hover:bg-emerald-950/45 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/20 via-cyan-500/12 to-transparent dark:from-emerald-500/25 dark:via-cyan-500/12 dark:to-transparent border border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.32)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/18 via-teal-400/10 to-white/70 dark:from-emerald-500/24 dark:via-cyan-500/12 dark:to-emerald-950/20 border border-emerald-500/40 dark:border-emerald-400/45 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_0_24px_-4px_rgba(16,185,129,0.34),inset_0_1px_0_rgba(255,255,255,0.16)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_12px_#34d399] z-10"
+                    className="absolute left-1.5 top-2 bottom-2 w-1 bg-gradient-to-b from-emerald-400 via-teal-400 to-cyan-400 rounded-full shadow-[0_0_10px_rgba(52,211,153,0.9)] z-10"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-dot"
                     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-300 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
                 <AppIcon
                   name={item.icon}
                   size={19}
-                  className={`relative z-10 ${
+                  className={`relative z-10 transition-all duration-150 ${
                     active
-                      ? `${item.iconColor} dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]`
-                      : `${item.iconColor} opacity-80 group-hover:opacity-100 transition-opacity`
+                      ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
+                      : `${item.iconColor} opacity-85 group-hover:opacity-100`
                   }`}
                 />
                 <span className="relative z-10 truncate">{t(item.i18nKey) || item.label}</span>
@@ -119,14 +119,14 @@ export default function Sidebar({
         </nav>
 
         {/* ── Bottom Section: Mobile Theme Switcher, Settings, Logout & User Profile ─ */}
-        <div className="px-3 pb-4 pt-2 border-t border-gray-100 dark:border-slate-800 space-y-0.5">
+        <div className="px-3 pb-4 pt-2 border-t border-[#e4dac6] dark:border-emerald-500/20 space-y-0.5">
           {/* Mobile Drawer Theme Toggle (hidden on md+ where it lives in top header) */}
           {setTheme && (
             <div className="md:hidden px-2 py-2 mb-1">
               <p className="text-[11px] font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 px-1">
                 Appearance
               </p>
-              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="grid grid-cols-3 gap-1 bg-[#efe8d8] dark:bg-[#0d1c15] p-1 rounded-xl border border-[#e0d4be] dark:border-emerald-800/45 shadow-inner">
                 {[
                   { id: 'light',  icon: 'sun',     label: 'Light'  },
                   { id: 'dark',   icon: 'moon',    label: 'Dark'   },
@@ -136,10 +136,10 @@ export default function Sidebar({
                     key={id}
                     type="button"
                     onClick={() => setTheme(id)}
-                    className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-all duration-150 ${
+                    className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-all duration-150 outline-none focus:outline-none ${
                       theme === id
-                        ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-[0_0_12px_-3px_rgba(16,185,129,0.4)] ring-1 ring-emerald-500/30'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        ? 'bg-gradient-to-b from-white to-[#faf4e7] dark:from-[#1d3e2f] dark:to-[#13281e] text-emerald-700 dark:text-emerald-300 shadow-[0_2px_8px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[0_0_12px_-2px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.16)] border border-[#e3d7c0] dark:border-emerald-400/35'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
                     }`}
                   >
                     <AppIcon name={icon} size={14} />
@@ -160,40 +160,40 @@ export default function Sidebar({
                   setActiveView(settingsItem.id);
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative outline-none focus:outline-none ${
                   active
-                    ? 'text-emerald-700 dark:text-emerald-200 font-semibold'
-                    : 'text-gray-500 dark:text-emerald-100/70 hover:bg-gray-50 dark:hover:bg-emerald-950/40 hover:text-gray-800 dark:hover:text-white'
+                    ? 'text-emerald-800 dark:text-emerald-200 font-semibold'
+                    : 'text-[#4e6057] dark:text-emerald-100/70 hover:bg-[#efe8d8]/75 dark:hover:bg-emerald-950/45 hover:text-gray-900 dark:hover:text-white'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/20 via-cyan-500/12 to-transparent dark:from-emerald-500/25 dark:via-cyan-500/12 dark:to-transparent border border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.32)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/18 via-teal-400/10 to-white/70 dark:from-emerald-500/24 dark:via-cyan-500/12 dark:to-emerald-950/20 border border-emerald-500/40 dark:border-emerald-400/45 shadow-[0_6px_18px_-4px_rgba(16,185,129,0.28),inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[0_0_24px_-4px_rgba(16,185,129,0.34),inset_0_1px_0_rgba(255,255,255,0.16)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_12px_#34d399] z-10"
+                    className="absolute left-1.5 top-2 bottom-2 w-1 bg-gradient-to-b from-emerald-400 via-teal-400 to-cyan-400 rounded-full shadow-[0_0_10px_rgba(52,211,153,0.9)] z-10"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-dot"
                     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-300 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
                 <AppIcon
                   name={settingsItem.icon}
                   size={19}
-                  className={`relative z-10 ${
+                  className={`relative z-10 transition-all duration-150 ${
                     active
-                      ? `${settingsItem.iconColor} dark:text-emerald-300`
-                      : `${settingsItem.iconColor} opacity-80 group-hover:opacity-100 transition-opacity`
+                      ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
+                      : `${settingsItem.iconColor} opacity-85 group-hover:opacity-100`
                   }`}
                 />
                 <span className="relative z-10">{t(settingsItem.i18nKey) || settingsItem.label}</span>

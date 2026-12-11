@@ -152,19 +152,19 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             </span>
             {t('weekly_spending_trend')}
           </h3>
-          <div className="flex gap-1.5 bg-slate-100 dark:bg-[#0d1c15] p-1 rounded-xl border border-slate-200/70 dark:border-emerald-900/50">
+          <div className="flex gap-1.5 bg-[#efe8d8] dark:bg-[#0d1c15] p-1 rounded-xl border border-[#dfd3bc] dark:border-emerald-900/50 shadow-inner">
             <button
               onClick={() => setActiveChart('bar')}
-              className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'bar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-[0_0_12px_rgba(16,185,129,0.4)]' : 'text-gray-500 dark:text-emerald-200/70 hover:text-gray-800 dark:hover:text-white'
+              className={`px-3 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
+                activeChart === 'bar' ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white font-semibold shadow-[0_4px_12px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)]' : 'text-gray-600 dark:text-emerald-200/70 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
               Bar
             </button>
             <button
               onClick={() => setActiveChart('line')}
-              className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'line' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-[0_0_12px_rgba(16,185,129,0.4)]' : 'text-gray-500 dark:text-emerald-200/70 hover:text-gray-800 dark:hover:text-white'
+              className={`px-3 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
+                activeChart === 'line' ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white font-semibold shadow-[0_4px_12px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)]' : 'text-gray-600 dark:text-emerald-200/70 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
               Line

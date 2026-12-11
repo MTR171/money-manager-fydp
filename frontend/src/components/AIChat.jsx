@@ -930,7 +930,7 @@ export default function AIChat({
         title="AI Finance Assistant"
         className={`${
           stacked ? 'w-12 h-12' : 'fixed bottom-40 right-6 md:bottom-24 z-40 w-12 h-12'
-        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/70 dark:ring-amber-400/60 flex items-center justify-center transition-shadow`}
+        } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-300 via-amber-400 to-emerald-500 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/75 dark:ring-amber-400/60 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
       >
         <AppIcon name={open ? 'x' : 'bot'} size={22} />
       </motion.button>

@@ -73,7 +73,7 @@ export default function BottomNav({ activeView, onNavigate }) {
       )}
       </AnimatePresence>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/90 dark:bg-[#08130f]/92 backdrop-blur-xl border-t border-emerald-200/50 dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.3)] pb-[env(safe-area-inset-bottom)]">
+      <nav className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-around px-1 py-1">
           {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
             const isActive = activeView === key;

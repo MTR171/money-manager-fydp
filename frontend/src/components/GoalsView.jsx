@@ -267,8 +267,8 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
         </div>
       ) : goals.length === 0 ? (
         <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-emerald-900/45">
-          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/60 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/35 shadow-[0_0_24px_rgba(16,185,129,0.28)]">
-            <AppIcon name="target" size={48} className="text-emerald-600 dark:text-emerald-400" />
+          <div className="w-24 h-24 rounded-full flex items-center justify-center mb-4 bg-gradient-to-br from-emerald-400/20 via-teal-400/15 to-cyan-400/15 dark:from-emerald-400/25 dark:via-teal-500/20 dark:to-cyan-500/15 backdrop-blur-xl border border-emerald-400/45 dark:border-emerald-300/45 shadow-[0_0_36px_-4px_rgba(16,185,129,0.45),inset_0_2px_2px_rgba(255,255,255,0.45),inset_0_-2px_6px_rgba(0,0,0,0.18)]">
+            <AppIcon name="target" size={46} className="text-emerald-600 dark:text-emerald-300 drop-shadow-[0_2px_10px_rgba(16,185,129,0.5)]" />
           </div>
           <h2 className="text-xl font-semibold text-slate-800 dark:text-emerald-50 mb-2">No goals yet</h2>
           <p className="text-slate-500 dark:text-emerald-200/70 mb-6">Create your first savings goal!</p>

@@ -472,7 +472,7 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen(prev => !prev)}
-        className="relative p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors focus:outline-none"
+        className="relative p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl transition-colors outline-none focus:outline-none"
         title="Notifications & Smart Alerts"
         aria-label="Notifications"
       >
