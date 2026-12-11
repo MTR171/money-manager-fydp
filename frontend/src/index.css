@@ -176,10 +176,12 @@ html.dark .mm-blueprint-grid {
 }
 
 /* Global Interactive Neon Glass Card */
-.mm-neon-card {
-    position: relative;
-    transition: transform 0.22s ease, box-shadow 0.25s ease, border-color 0.25s ease;
-    box-shadow: 0 4px 20px -6px rgba(16, 185, 129, 0.14);
+@layer components {
+    .mm-neon-card {
+        position: relative;
+        transition: transform 0.22s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+        box-shadow: 0 4px 20px -6px rgba(16, 185, 129, 0.14);
+    }
 }
 
 .mm-neon-card:hover {

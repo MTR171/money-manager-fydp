@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bot,
@@ -138,58 +139,58 @@ function ParsedTransactionConfirmCard({
 
   if (status === 'saved') {
     return (
-      <div className="mt-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/50 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
-        <div className="flex items-center justify-between font-bold">
+      <div className="mt-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/50 text-xs text-emerald-800 dark:text-emerald-200 space-y-1 min-w-0 w-full max-w-full break-words">
+        <div className="flex items-center justify-between gap-2 flex-wrap font-bold min-w-0">
           <span className="inline-flex items-center gap-1.5">
-            <Check size={14} className="text-emerald-500" />
+            <Check size={14} className="text-emerald-500 flex-shrink-0" />
             Saved to Transactions
           </span>
           {savedInfo?.offline && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-600 dark:text-amber-300 flex-shrink-0">
               Offline Queue
             </span>
           )}
         </div>
-        <p className="text-[11px] opacity-90">
+        <p className="text-[11px] opacity-90 break-words">
           {draft.type === 'income' ? '💰 Income' : '💸 Expense'} • {currencySymbol}
           {Number(draft.amount).toLocaleString()} • {draft.category} • {draft.date}
         </p>
-        {draft.description && <p className="text-[11px] opacity-75">Note: {draft.description}</p>}
+        {draft.description && <p className="text-[11px] opacity-75 break-words">Note: {draft.description}</p>}
       </div>
     );
   }
 
   if (status === 'discarded') {
     return (
-      <div className="mt-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
+      <div className="mt-2 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400 min-w-0 w-full max-w-full break-words">
         Draft discarded — nothing was saved.
       </div>
     );
   }
 
   return (
-    <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0c1a13] border border-cyan-400/45 shadow-[0_0_16px_rgba(6,182,212,0.14)] space-y-2.5 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-          <Zap size={13} className="text-amber-400" />
-          Review Parsed Transaction
+    <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0c1a13] border border-cyan-400/45 shadow-[0_0_16px_rgba(6,182,212,0.14)] space-y-2.5 text-xs min-w-0 w-full max-w-full break-words">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
+          <Zap size={13} className="text-amber-400 flex-shrink-0" />
+          <span className="truncate">Review Parsed Transaction</span>
         </span>
         {initialData.model_used && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-mono">
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-mono flex-shrink-0 truncate max-w-[120px]">
             {initialData.model_used}
           </span>
         )}
       </div>
 
       {/* Expense / Income Toggle */}
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-1.5 min-w-0">
         {['expense', 'income'].map((t) => (
           <button
             key={t}
             type="button"
             disabled={saving}
             onClick={() => setDraft((p) => ({ ...p, type: t }))}
-            className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all ${
+            className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all min-w-0 ${
               draft.type === t
                 ? t === 'expense'
                   ? 'bg-rose-500 text-white shadow-xs'
@@ -203,8 +204,8 @@ function ParsedTransactionConfirmCard({
       </div>
 
       {/* Amount & Date */}
-      <div className="grid grid-cols-2 gap-2">
-        <div>
+      <div className="grid grid-cols-2 gap-2 min-w-0">
+        <div className="min-w-0">
           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
             Amount ({currencySymbol})
           </label>
@@ -215,10 +216,10 @@ function ParsedTransactionConfirmCard({
             value={draft.amount}
             disabled={saving}
             onChange={(e) => setDraft((p) => ({ ...p, amount: e.target.value }))}
-            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
             <Calendar size={10} /> Date
           </label>
@@ -227,14 +228,14 @@ function ParsedTransactionConfirmCard({
             value={draft.date}
             disabled={saving}
             onChange={(e) => setDraft((p) => ({ ...p, date: e.target.value }))}
-            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
         </div>
       </div>
 
       {/* Category & Optional Wallet */}
-      <div className={`grid ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
-        <div>
+      <div className={`grid ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 min-w-0`}>
+        <div className="min-w-0">
           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
             Category
           </label>
@@ -242,7 +243,7 @@ function ParsedTransactionConfirmCard({
             value={draft.category}
             disabled={saving}
             onChange={(e) => setDraft((p) => ({ ...p, category: e.target.value }))}
-            className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
           >
             {mergedCategories.map((cat) => (
               <option key={cat} value={cat}>
@@ -252,7 +253,7 @@ function ParsedTransactionConfirmCard({
           </select>
         </div>
         {wallets.length > 0 && (
-          <div>
+          <div className="min-w-0">
             <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
               <Wallet size={10} /> Wallet
             </label>
@@ -260,7 +261,7 @@ function ParsedTransactionConfirmCard({
               value={draft.wallet_id}
               disabled={saving}
               onChange={(e) => setDraft((p) => ({ ...p, wallet_id: e.target.value }))}
-              className="w-full px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full min-w-0 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="">None / General</option>
               {wallets.map((w) => (
@@ -274,7 +275,7 @@ function ParsedTransactionConfirmCard({
       </div>
 
       {/* Description / Note */}
-      <div>
+      <div className="min-w-0">
         <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
           Description
         </label>
@@ -284,20 +285,20 @@ function ParsedTransactionConfirmCard({
           disabled={saving}
           onChange={(e) => setDraft((p) => ({ ...p, description: e.target.value }))}
           placeholder="Short description..."
-          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          className="w-full min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
         />
       </div>
 
       {errorText && (
-        <p className="text-[11px] text-rose-500 dark:text-rose-400">{errorText}</p>
+        <p className="text-[11px] text-rose-500 dark:text-rose-400 break-words">{errorText}</p>
       )}
 
-      <div className="flex items-center gap-2 pt-0.5">
+      <div className="flex items-center gap-2 pt-0.5 min-w-0">
         <button
           type="button"
           disabled={saving || !draft.amount || Number(draft.amount) <= 0}
           onClick={() => onConfirm(messageId, draft)}
-          className="mm-neon-btn flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+          className="mm-neon-btn flex-1 min-w-0 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
         >
           {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
           {saving ? 'Saving...' : 'Confirm & Save'}
@@ -306,7 +307,7 @@ function ParsedTransactionConfirmCard({
           type="button"
           disabled={saving}
           onClick={() => onDiscard(messageId)}
-          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1"
+          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1 flex-shrink-0"
           aria-label="Discard draft"
         >
           <Trash2 size={13} />
@@ -572,52 +573,58 @@ function AIChatWorkspace({
   const isPage = mode === 'page';
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div className="flex flex-col h-full min-h-0 min-w-0 w-full overflow-x-hidden">
       {/* Header */}
-      <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25">
-            <Sparkles size={16} className="text-amber-300" />
+      <div
+        className={`bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white flex-shrink-0 ${
+          !isPage ? 'pt-[env(safe-area-inset-top)] sm:pt-0' : ''
+        }`}
+      >
+        <div className="px-4 py-3 flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0">
+              <Sparkles size={16} className="text-amber-300" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold leading-tight truncate">Money Manager AI</p>
+              <p className="text-[10px] text-emerald-100 truncate">
+                Gemini FinTech Assistant • Bengali, Banglish & English
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold leading-tight truncate">Money Manager AI</p>
-            <p className="text-[10px] text-emerald-100 truncate">
-              Gemini FinTech Assistant • Bengali, Banglish & English
-            </p>
+          <div className="flex items-center gap-1 flex-shrink-0">
+            {messages.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setMessages([INITIAL_ASSISTANT_MESSAGE])}
+                title="Reset conversation"
+                className="p-1.5 hover:bg-white/15 rounded-lg transition-colors text-emerald-100 hover:text-white"
+                aria-label="Reset conversation"
+              >
+                <RotateCcw size={14} />
+              </button>
+            )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 hover:bg-white/15 rounded-lg transition-colors"
+                aria-label="Close AI Assistant"
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
-        </div>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          {messages.length > 1 && (
-            <button
-              type="button"
-              onClick={() => setMessages([INITIAL_ASSISTANT_MESSAGE])}
-              title="Reset conversation"
-              className="p-1.5 hover:bg-white/15 rounded-lg transition-colors text-emerald-100 hover:text-white"
-              aria-label="Reset conversation"
-            >
-              <RotateCcw size={14} />
-            </button>
-          )}
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 hover:bg-white/15 rounded-lg transition-colors"
-              aria-label="Close AI Assistant"
-            >
-              <X size={16} />
-            </button>
-          )}
         </div>
       </div>
 
       {/* Mode Switcher Bar */}
-      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-[#0d1c15]/90 flex items-center justify-between gap-2 flex-shrink-0">
-        <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-[#0d1c15]/90 flex items-center justify-between gap-2 flex-shrink-0 min-w-0 max-w-full overflow-x-hidden">
+        <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 min-w-0 max-w-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setComposeMode('chat')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex-shrink-0 whitespace-nowrap ${
               composeMode === 'chat'
                 ? 'bg-emerald-600 text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -629,7 +636,7 @@ function AIChatWorkspace({
           <button
             type="button"
             onClick={() => setComposeMode('quick_add')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex-shrink-0 whitespace-nowrap ${
               composeMode === 'quick_add'
                 ? 'bg-amber-500 text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
@@ -647,14 +654,14 @@ function AIChatWorkspace({
 
       {/* Message Stream */}
       <div
-        className={`flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/75 dark:bg-[#08130e]/85 ${
-          isPage ? 'min-h-[300px]' : 'min-h-[180px]'
+        className={`flex-1 overflow-y-auto overflow-x-hidden min-w-0 p-3.5 space-y-3 bg-slate-50/75 dark:bg-[#08130e]/85 ${
+          isPage ? 'min-h-[300px]' : 'min-h-0'
         }`}
       >
         {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div key={m.id} className={`flex min-w-0 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
+              className={`min-w-0 break-words max-w-[90%] sm:max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
                 m.role === 'user'
                   ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white rounded-br-sm'
                   : m.isError
@@ -669,7 +676,7 @@ function AIChatWorkspace({
                 </div>
               )}
 
-              <p className="whitespace-pre-line">{m.text}</p>
+              <p className="whitespace-pre-wrap break-words">{m.text}</p>
 
               {m.parsedTx && (
                 <ParsedTransactionConfirmCard
@@ -712,8 +719,8 @@ function AIChatWorkspace({
 
         {/* Typing Indicator + Loading Skeleton */}
         {sending && (
-          <div className="flex justify-start">
-            <div className="w-[78%] sm:w-[68%] bg-white dark:bg-[#102119] border border-emerald-400/30 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-2 shadow-xs">
+          <div className="flex min-w-0 justify-start">
+            <div className="min-w-0 w-[78%] sm:w-[68%] bg-white dark:bg-[#102119] border border-emerald-400/30 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-2 shadow-xs">
               <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-300 font-medium">
                 <Loader2 size={13} className="animate-spin" />
                 <span>
@@ -733,7 +740,7 @@ function AIChatWorkspace({
       </div>
 
       {/* Starter / Smart Quick Add Chips */}
-      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex gap-1.5 overflow-x-auto bg-white dark:bg-[#102119] flex-shrink-0">
+      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex gap-1.5 overflow-x-auto bg-white dark:bg-[#102119] flex-shrink-0 w-full min-w-0 max-w-full">
         {composeMode === 'quick_add'
           ? QUICK_ADD_EXAMPLES.map((sample) => (
               <button
@@ -741,7 +748,7 @@ function AIChatWorkspace({
                 type="button"
                 onClick={() => submitQuickAddParse(sample)}
                 disabled={sending}
-                className="text-[11px] whitespace-nowrap px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
+                className="text-[11px] whitespace-nowrap flex-shrink-0 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300/70 dark:border-amber-700/70 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors"
               >
                 ⚡ {sample}
               </button>
@@ -752,7 +759,7 @@ function AIChatWorkspace({
                 type="button"
                 onClick={() => handleChipClick(chip)}
                 disabled={sending}
-                className={`text-[11px] whitespace-nowrap px-2.5 py-1 rounded-full border transition-colors ${
+                className={`text-[11px] whitespace-nowrap flex-shrink-0 px-2.5 py-1 rounded-full border transition-colors ${
                   chip.mode === 'quick_add'
                     ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100'
                     : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
@@ -765,50 +772,56 @@ function AIChatWorkspace({
       </div>
 
       {/* Input Composer */}
-      <form
-        onSubmit={handleSubmit}
-        className="p-2.5 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#102119] flex items-center gap-2 flex-shrink-0"
+      <div
+        className={`border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#102119] flex-shrink-0 ${
+          !isPage ? 'pb-[env(safe-area-inset-bottom)] sm:pb-0' : ''
+        }`}
       >
-        <input
-          ref={inputRef}
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder={
-            composeMode === 'quick_add'
-              ? "e.g. 'Ajke burger khelam 450 taka' or 'Paid 630 WiFi bill'"
-              : 'Ask anything in বাংলা, Banglish or English...'
-          }
-          className="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-        />
-
-        {/* Quick Parse shortcut even while in Chat mode */}
-        {composeMode === 'chat' && input.trim().length > 0 && (
-          <button
-            type="button"
-            disabled={sending}
-            onClick={() => submitQuickAddParse()}
-            title="Parse & confirm as transaction"
-            className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1 transition-colors flex-shrink-0"
-          >
-            <Zap size={13} />
-            <span className="hidden sm:inline">Parse</span>
-          </button>
-        )}
-
-        <button
-          type="submit"
-          disabled={!input.trim() || sending}
-          className={`p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
-            composeMode === 'quick_add'
-              ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-              : 'bg-emerald-600 hover:bg-emerald-700'
-          }`}
-          aria-label={composeMode === 'quick_add' ? 'Parse transaction' : 'Send message'}
+        <form
+          onSubmit={handleSubmit}
+          className="p-2.5 flex items-center gap-2 w-full min-w-0"
         >
-          {composeMode === 'quick_add' ? <Zap size={15} /> : <Send size={15} />}
-        </button>
-      </form>
+          <input
+            ref={inputRef}
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={
+              composeMode === 'quick_add'
+                ? "e.g. 'Ajke burger khelam 450 taka' or 'Paid 630 WiFi bill'"
+                : 'Ask anything in বাংলা, Banglish or English...'
+            }
+            className="flex-1 min-w-0 px-3 py-2 text-base sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+
+          {/* Quick Parse shortcut even while in Chat mode */}
+          {composeMode === 'chat' && input.trim().length > 0 && (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => submitQuickAddParse()}
+              title="Parse & confirm as transaction"
+              className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1 transition-colors flex-shrink-0"
+            >
+              <Zap size={13} />
+              <span className="hidden sm:inline">Parse</span>
+            </button>
+          )}
+
+          <button
+            type="submit"
+            disabled={!input.trim() || sending}
+            className={`p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
+              composeMode === 'quick_add'
+                ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
+                : 'bg-emerald-600 hover:bg-emerald-700'
+            }`}
+            aria-label={composeMode === 'quick_add' ? 'Parse transaction' : 'Send message'}
+          >
+            {composeMode === 'quick_add' ? <Zap size={15} /> : <Send size={15} />}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -825,7 +838,7 @@ export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
       transition={{ duration: 0.25 }}
       className="max-w-4xl mx-auto"
     >
-      <div className="mm-neon-card mm-neon-cyan relative overflow-hidden rounded-2xl bg-white dark:bg-[#102119] border border-emerald-400/40 shadow-xl h-[calc(100dvh-11.5rem)] md:h-[calc(100vh-8.5rem)] min-h-[440px] flex flex-col">
+      <div className="mm-neon-card mm-neon-cyan relative overflow-hidden overflow-x-hidden rounded-2xl bg-white dark:bg-[#102119] border border-emerald-400/40 shadow-xl h-[calc(100dvh-11.5rem)] md:h-[calc(100vh-8.5rem)] min-h-[440px] flex flex-col">
         <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(6,182,212,0.7)] flex-shrink-0" />
         <AIChatWorkspace
           mode="page"
@@ -849,7 +862,73 @@ export default function AIChat({
 }) {
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    if (!open || hidden) return undefined;
+
+    const mediaQuery = window.matchMedia('(max-width: 639px)');
+    let isLocked = false;
+    let previousOverflow = '';
+
+    const applyScrollLock = (isMobile) => {
+      if (isMobile) {
+        if (!isLocked) {
+          previousOverflow = document.body.style.overflow;
+          document.body.style.overflow = 'hidden';
+          isLocked = true;
+        }
+      } else if (isLocked) {
+        document.body.style.overflow = previousOverflow;
+        isLocked = false;
+      }
+    };
+
+    applyScrollLock(mediaQuery.matches);
+
+    const handleChange = (e) => {
+      applyScrollLock(e.matches);
+    };
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleChange);
+    } else if (typeof mediaQuery.addListener === 'function') {
+      mediaQuery.addListener(handleChange);
+    }
+
+    return () => {
+      if (typeof mediaQuery.removeEventListener === 'function') {
+        mediaQuery.removeEventListener('change', handleChange);
+      } else if (typeof mediaQuery.removeListener === 'function') {
+        mediaQuery.removeListener(handleChange);
+      }
+      if (isLocked) {
+        document.body.style.overflow = previousOverflow;
+      }
+    };
+  }, [open, hidden]);
+
   if (hidden) return null;
+
+  const drawer = (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12, scale: 0.96 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          className="mm-neon-card mm-neon-cyan fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
+        >
+          <AIChatWorkspace
+            mode="drawer"
+            currency={currency}
+            onTransactionCreated={onTransactionCreated}
+            onClose={() => setOpen(false)}
+          />
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   return (
     <>
@@ -867,24 +946,7 @@ export default function AIChat({
         {open ? <X size={20} /> : <Bot size={21} />}
       </motion.button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, x: 24, y: 12, scale: 0.96 }}
-            animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 24, y: 12, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="mm-neon-card mm-neon-cyan fixed top-16 bottom-[12.75rem] left-3 right-3 sm:top-auto sm:left-auto sm:bottom-6 sm:right-24 z-50 sm:w-[26rem] sm:h-[min(39rem,calc(100vh-5.5rem))] flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden"
-          >
-            <AIChatWorkspace
-              mode="drawer"
-              currency={currency}
-              onTransactionCreated={onTransactionCreated}
-              onClose={() => setOpen(false)}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer}
     </>
   );
 }
