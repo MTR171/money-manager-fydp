@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, AlertTriangle, RefreshCw, ArrowRight, Mail } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { authAPI } from '../api/client';
 
 export default function VerifyEmailView({ onProceedToLogin }) {
@@ -113,19 +113,19 @@ export default function VerifyEmailView({ onProceedToLogin }) {
           {status === 'success' && (
             <div className="py-6 space-y-4 animate-fade-in">
               <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-                <CheckCircle size={36} />
+                <AppIcon name="check-circle" size={36} />
               </div>
-              <h2 className="text-2xl font-bold text-gray-800">Email Verified! 🎉</h2>
+              <h2 className="text-2xl font-bold text-gray-800">Email Verified!</h2>
               <p className="text-sm text-gray-600">{message}</p>
               <div className="p-3 bg-green-50 rounded-xl text-green-700 text-xs font-medium">
                 Redirecting to login in <span className="font-bold">{countdown}</span> seconds...
               </div>
               <button
                 onClick={handleGoToLogin}
-                className="w-full mt-4 flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-semibold text-sm shadow-md hover:shadow-lg transition-all"
+                className="mm-neon-btn w-full mt-4 flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl font-semibold text-sm shadow-md hover:shadow-lg transition-all"
               >
                 <span>Proceed to Sign In</span>
-                <ArrowRight size={16} />
+                <AppIcon name="arrow-right" size={16} />
               </button>
             </div>
           )}
@@ -133,7 +133,7 @@ export default function VerifyEmailView({ onProceedToLogin }) {
           {status === 'error' && (
             <div className="py-6 space-y-4 animate-fade-in">
               <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-                <AlertTriangle size={36} />
+                <AppIcon name="alert-triangle" size={36} />
               </div>
               <h2 className="text-2xl font-bold text-gray-800">Verification Failed</h2>
               <p className="text-sm text-red-600 bg-red-50 p-3 rounded-xl border border-red-100">
@@ -146,7 +146,7 @@ export default function VerifyEmailView({ onProceedToLogin }) {
                   Request New Verification Link
                 </label>
                 <div className="relative">
-                  <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <AppIcon name="mail" size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="email"
                     required

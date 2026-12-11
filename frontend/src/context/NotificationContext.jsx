@@ -1,8 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import {
-  Bell, AlertTriangle, AlertCircle, Info, CheckCircle,
-  X, CheckCheck, Trash2, Flame, Calendar, Wallet, WifiOff, Cloud
-} from 'lucide-react';
+import AppIcon from '../components/AppIcon';
 import { budgetsAPI, billsAPI } from '../api/client';
 
 const NotificationContext = createContext(null);
@@ -442,32 +439,32 @@ export function NotificationBell() {
     critical: {
       badge: 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800',
       card: 'border-l-4 border-l-red-500 bg-red-50/40 dark:bg-red-950/20',
-      icon: AlertTriangle,
+      icon: 'alert-triangle',
       iconCls: 'text-red-500 dark:text-red-400',
       label: 'Critical',
     },
     warning: {
       badge: 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
       card: 'border-l-4 border-l-amber-500 bg-amber-50/30 dark:bg-amber-950/15',
-      icon: AlertCircle,
+      icon: 'alert-circle',
       iconCls: 'text-amber-500 dark:text-amber-400',
       label: 'Warning',
     },
     info: {
       badge: 'bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800',
       card: 'border-l-4 border-l-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/15',
-      icon: Info,
+      icon: 'info',
       iconCls: 'text-emerald-500 dark:text-emerald-400',
       label: 'Info',
     },
   };
 
   const categoryIcon = (cat) => {
-    if (cat === 'Budget') return Wallet;
-    if (cat === 'Bills') return Calendar;
-    if (cat === 'Velocity') return Flame;
-    if (cat === 'System') return Cloud;
-    return Info;
+    if (cat === 'Budget') return 'wallet';
+    if (cat === 'Bills') return 'calendar';
+    if (cat === 'Velocity') return 'flame';
+    if (cat === 'System') return 'cloud';
+    return 'info';
   };
 
   return (
@@ -475,11 +472,11 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen(prev => !prev)}
-        className="relative p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition-colors focus:outline-none"
+        className="relative p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors focus:outline-none"
         title="Notifications & Smart Alerts"
         aria-label="Notifications"
       >
-        <Bell size={18} className="text-gray-600 dark:text-slate-300" />
+        <AppIcon name="bell" size={19} className="text-gray-600 dark:text-emerald-200" />
         {unreadCount > 0 && (
           <span
             className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center shadow-xs ${
@@ -492,11 +489,12 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="fixed sm:absolute right-3 sm:right-0 mt-2 w-[calc(100vw-1.5rem)] sm:w-96 bg-white dark:bg-slate-800 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 z-50 overflow-hidden">
+        <div className="mm-neon-card fixed sm:absolute right-3 sm:right-0 mt-2 w-[calc(100vw-1.5rem)] sm:w-96 bg-white dark:bg-[#102119] rounded-2xl shadow-2xl border border-slate-200 dark:border-emerald-500/35 z-50 overflow-hidden">
+          <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_10px_rgba(34,211,238,0.5)]" />
           {/* Header */}
-          <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between">
+          <div className="px-4 py-3 border-b border-slate-100 dark:border-emerald-900/50 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-gray-800 dark:text-slate-100">Smart Alert Center</h3>
+              <h3 className="text-sm font-bold text-gray-800 dark:text-emerald-50">Smart Alert Center</h3>
               {unreadCount > 0 && (
                 <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
                   {unreadCount} unread
@@ -511,7 +509,7 @@ export function NotificationBell() {
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
                   title="Mark all as read"
                 >
-                  <CheckCheck size={13} /> Mark all read
+                  <AppIcon name="check-check" size={14} /> Mark all read
                 </button>
               )}
               {notifications.length > 0 && (
@@ -521,14 +519,14 @@ export function NotificationBell() {
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-400 hover:text-red-500 dark:text-slate-400 dark:hover:text-red-400 transition-colors"
                   title="Clear all alerts"
                 >
-                  <Trash2 size={12} /> Clear
+                  <AppIcon name="trash-2" size={13} /> Clear
                 </button>
               )}
             </div>
           </div>
 
           {/* Severity Filter Tabs */}
-          <div className="px-3 py-2 bg-slate-50 dark:bg-slate-900/60 border-b border-slate-100 dark:border-slate-700 flex items-center gap-1.5">
+          <div className="px-3 py-2 bg-slate-50 dark:bg-[#0d1c15] border-b border-slate-100 dark:border-emerald-900/50 flex items-center gap-1.5">
             {[
               { id: 'all',      label: `All (${notifications.length})` },
               { id: 'critical', label: `Critical (${notifications.filter(n => n.severity === 'critical').length})` },
@@ -542,7 +540,7 @@ export function NotificationBell() {
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
                   filter === tab.id
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-gray-500 dark:text-slate-400 hover:bg-gray-200/60 dark:hover:bg-slate-800'
+                    : 'text-gray-500 dark:text-slate-400 hover:bg-gray-200/60 dark:hover:bg-emerald-950/60'
                 }`}
               >
                 {tab.label}
@@ -551,20 +549,19 @@ export function NotificationBell() {
           </div>
 
           {/* Alert List */}
-          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/60">
+          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-emerald-900/40">
             {filtered.length === 0 ? (
               <div className="py-10 px-4 text-center">
-                <CheckCircle size={28} className="mx-auto mb-2 text-emerald-500 opacity-70" />
-                <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">All caught up!</p>
-                <p className="text-[11px] text-gray-400 dark:text-slate-400 mt-0.5">
+                <AppIcon name="check-circle" size={30} className="mx-auto mb-2 text-emerald-500 opacity-75" />
+                <p className="text-xs font-semibold text-gray-700 dark:text-emerald-50">All caught up!</p>
+                <p className="text-[11px] text-gray-400 dark:text-emerald-300/60 mt-0.5">
                   No active {filter !== 'all' ? filter : ''} alerts right now.
                 </p>
               </div>
             ) : (
               filtered.map(item => {
                 const meta = severityMeta[item.severity] || severityMeta.info;
-                const SevIcon = meta.icon;
-                const CatIcon = categoryIcon(item.category);
+                const catIcon = categoryIcon(item.category);
                 return (
                   <div
                     key={item.id}
@@ -575,29 +572,29 @@ export function NotificationBell() {
                         setOpen(false);
                       }
                     }}
-                    className={`p-3.5 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-700/40 ${meta.card} ${
+                    className={`p-3.5 transition-colors cursor-pointer hover:bg-slate-50 dark:hover:bg-emerald-950/40 ${meta.card} ${
                       item.isRead ? 'opacity-75' : ''
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <SevIcon size={16} className={`${meta.iconCls} mt-0.5 flex-shrink-0`} />
+                        <AppIcon name={meta.icon} size={17} className={`${meta.iconCls} mt-0.5 flex-shrink-0`} />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
                             <span className={`px-1.5 py-0.2 rounded text-[10px] font-bold uppercase border ${meta.badge}`}>
                               {meta.label}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-400 dark:text-slate-400">
-                              <CatIcon size={10} /> {item.category}
+                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-gray-400 dark:text-emerald-300/60">
+                              <AppIcon name={catIcon} size={11} /> {item.category}
                             </span>
                             {!item.isRead && (
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Unread" />
                             )}
                           </div>
-                          <p className="text-xs font-bold text-gray-800 dark:text-slate-100 leading-snug">
+                          <p className="text-xs font-bold text-gray-800 dark:text-emerald-50 leading-snug">
                             {item.title}
                           </p>
-                          <p className="text-xs text-gray-600 dark:text-slate-300 mt-0.5 leading-snug">
+                          <p className="text-xs text-gray-600 dark:text-emerald-200/75 mt-0.5 leading-snug">
                             {item.message}
                           </p>
                         </div>
@@ -608,10 +605,10 @@ export function NotificationBell() {
                           e.stopPropagation();
                           dismissNotification(item.id);
                         }}
-                        className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 rounded-md"
+                        className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-emerald-200 rounded-md"
                         title="Dismiss"
                       >
-                        <X size={13} />
+                        <AppIcon name="x" size={14} />
                       </button>
                     </div>
                   </div>
@@ -634,23 +631,23 @@ export function ToastContainer() {
 
   const styles = {
     critical: {
-      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-red-500 border border-red-200 dark:border-red-800/70',
-      icon: AlertTriangle,
+      wrap: 'bg-white dark:bg-[#102119] border-l-4 border-l-red-500 border border-red-200 dark:border-red-800/70',
+      icon: 'alert-triangle',
       iconCls: 'text-red-500',
     },
     warning: {
-      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-amber-500 border border-amber-200 dark:border-amber-800/70',
-      icon: AlertCircle,
+      wrap: 'bg-white dark:bg-[#102119] border-l-4 border-l-amber-500 border border-amber-200 dark:border-amber-800/70',
+      icon: 'alert-circle',
       iconCls: 'text-amber-500',
     },
     success: {
-      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-emerald-500 border border-emerald-200 dark:border-emerald-800/70',
-      icon: CheckCircle,
+      wrap: 'bg-white dark:bg-[#102119] border-l-4 border-l-emerald-500 border border-emerald-200 dark:border-emerald-700/70',
+      icon: 'check-circle',
       iconCls: 'text-emerald-500',
     },
     info: {
-      wrap: 'bg-white dark:bg-slate-800 border-l-4 border-l-teal-500 border border-teal-200 dark:border-teal-800/70',
-      icon: Info,
+      wrap: 'bg-white dark:bg-[#102119] border-l-4 border-l-teal-500 border border-teal-200 dark:border-teal-800/70',
+      icon: 'info',
       iconCls: 'text-teal-500',
     },
   };
@@ -659,23 +656,22 @@ export function ToastContainer() {
     <div className="fixed top-16 right-4 z-50 flex flex-col gap-2.5 w-80 max-w-[calc(100vw-2rem)] pointer-events-none">
       {toasts.map(t => {
         const st = styles[t.severity] || styles.info;
-        const Icon = st.icon;
         return (
           <div
             key={t.id}
             className={`pointer-events-auto rounded-xl shadow-xl p-3.5 flex items-start gap-3 transition-all duration-200 animate-fade-in ${st.wrap}`}
           >
-            <Icon size={18} className={`${st.iconCls} mt-0.5 flex-shrink-0`} />
+            <AppIcon name={st.icon} size={18} className={`${st.iconCls} mt-0.5 flex-shrink-0`} />
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-gray-800 dark:text-slate-100 leading-tight">{t.title}</p>
-              <p className="text-xs text-gray-600 dark:text-slate-300 mt-0.5 leading-snug">{t.message}</p>
+              <p className="text-xs font-bold text-gray-800 dark:text-emerald-50 leading-tight">{t.title}</p>
+              <p className="text-xs text-gray-600 dark:text-emerald-200/75 mt-0.5 leading-snug">{t.message}</p>
             </div>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
-              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 rounded-md"
+              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-emerald-200 rounded-md"
             >
-              <X size={14} />
+              <AppIcon name="x" size={14} />
             </button>
           </div>
         );

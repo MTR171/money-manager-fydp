@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Trash2, Calendar, CheckCircle, ChevronDown, ChevronRight, AlertCircle } from 'lucide-react';
+import AppIcon from './AppIcon';
 import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
@@ -199,7 +199,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
           <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
             <span className="font-medium text-slate-900 dark:text-slate-100">{fmt(bill.amount, currency)}</span>
             <div className="flex items-center gap-1">
-              <Calendar size={14} />
+              <AppIcon name="calendar" size={14} className="text-emerald-500" />
               <span>{new Date(bill.due_date).toLocaleDateString()}</span>
             </div>
             {!bill.is_paid && (
@@ -219,14 +219,14 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
                 : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-600'
             }`}
           >
-            <CheckCircle size={18} />
+            <AppIcon name="check-circle" size={18} />
             {bill.is_paid ? 'Paid' : 'Mark Paid'}
           </button>
           <button 
             onClick={() => handleDelete(bill.id)}
             className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
           >
-            <Trash2 size={18} />
+            <AppIcon name="trash-2" size={18} />
           </button>
         </div>
       </motion.div>
@@ -236,12 +236,12 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
   return (
     <div className="p-2 sm:p-4 min-h-screen">
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Bills & Subscriptions</h1>
+        <h1 className="text-2xl font-bold text-slate-800 dark:text-emerald-50">Bills & Subscriptions</h1>
         <button
           onClick={() => setIsModalOpen(true)}
-          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors"
+          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl transition-all"
         >
-          <Plus size={18} /> Add Bill
+          <AppIcon name="plus" size={18} /> Add Bill
         </button>
       </div>
 
@@ -256,24 +256,24 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-4 relative overflow-hidden">
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-emerald-900/45 flex items-center gap-4 relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
-          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center ring-1 ring-amber-400/25 shadow-[0_0_16px_rgba(16,185,129,0.25)]">
-            <Calendar size={24} />
+          <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center ring-1 ring-amber-400/25 shadow-[0_0_16px_rgba(16,185,129,0.25)]">
+            <AppIcon name="calendar" size={24} />
           </div>
           <div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total Upcoming</p>
-            <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{fmt(totalUpcoming, currency)}</p>
+            <p className="text-sm text-slate-500 dark:text-emerald-200/70 font-medium">Total Upcoming</p>
+            <p className="text-2xl font-bold text-slate-800 dark:text-emerald-50 mm-tabular">{fmt(totalUpcoming, currency)}</p>
           </div>
         </motion.div>
         <motion.div whileHover={{ y: -4 }} className={`mm-neon-card ${overdueCount > 0 ? 'mm-neon-rose' : 'mm-neon-amber'} bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex items-center gap-4 relative overflow-hidden`}>
           <div className={`absolute top-0 inset-x-0 h-[3px] ${overdueCount > 0 ? 'bg-gradient-to-r from-rose-500 to-amber-500 shadow-[0_0_12px_rgba(244,63,94,0.6)]' : 'bg-gradient-to-r from-amber-400 to-emerald-400'}`} />
-          <div className={`w-12 h-12 rounded-full flex items-center justify-center ${overdueCount > 0 ? 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400' : 'bg-slate-50 dark:bg-slate-900 text-slate-400'}`}>
-            <AlertCircle size={24} />
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${overdueCount > 0 ? 'bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-rose-400' : 'bg-slate-50 dark:bg-slate-900 text-slate-400'}`}>
+            <AppIcon name="alert-circle" size={24} />
           </div>
           <div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Overdue Bills</p>
-            <p className={`text-2xl font-bold ${overdueCount > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100'}`}>
+            <p className="text-sm text-slate-500 dark:text-emerald-200/70 font-medium">Overdue Bills</p>
+            <p className={`text-2xl font-bold mm-tabular ${overdueCount > 0 ? 'text-red-600 dark:text-rose-400' : 'text-slate-800 dark:text-emerald-50'}`}>
               {overdueCount}
             </p>
           </div>
@@ -300,7 +300,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
           onClick={() => setIsPaidCollapsed(!isPaidCollapsed)}
           className="flex items-center gap-2 text-lg font-semibold text-slate-800 dark:text-slate-100 mb-4 hover:text-emerald-500 transition-colors"
         >
-          {isPaidCollapsed ? <ChevronRight size={20} /> : <ChevronDown size={20} />}
+          <AppIcon name={isPaidCollapsed ? 'chevron-right' : 'chevron-down'} size={20} />
           Paid Bills ({paidBills.length})
         </button>
         

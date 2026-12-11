@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Plus, Sparkles, Wallet } from 'lucide-react';
+import AppIcon from './AppIcon';
 import {
   transactionsAPI,
   analyticsAPI,
@@ -185,23 +185,27 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-slate-700" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+      <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-cyan-500/35 overflow-hidden max-h-[92dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.7)]" />
+        <div className="sm:hidden flex justify-center pt-2.5">
+          <span className="w-10 h-1 rounded-full bg-slate-300 dark:bg-emerald-700/60" />
+        </div>
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-slate-700">
-          <h2 className="text-xl font-bold text-gray-800 dark:text-slate-100 flex items-center gap-2">
-            <div className="p-2 bg-emerald-100 dark:bg-emerald-950/60 rounded-lg">
-              <Plus size={18} className="text-emerald-600 dark:text-emerald-400" />
+        <div className="flex items-center justify-between p-5 border-b border-gray-100 dark:border-emerald-900/50">
+          <h2 className="text-xl font-bold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
+            <div className="p-2 bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-500/35 rounded-xl shadow-[0_0_14px_rgba(16,185,129,0.25)]">
+              <AppIcon name="plus" size={18} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             Add Transaction
           </h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
-            <X size={20} className="text-gray-500 dark:text-slate-400" />
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg transition-colors">
+            <AppIcon name="x" size={20} className="text-gray-500 dark:text-emerald-300" />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 pb-7 sm:pb-5 space-y-4">
           {error && (
             <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-lg text-red-700 dark:text-red-300 text-sm">
               {error}
@@ -210,22 +214,23 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
 
           {/* Type Toggle */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Transaction Type</label>
+            <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Transaction Type</label>
             <div className="flex gap-2">
               {['expense', 'income'].map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setForm((prev) => ({ ...prev, type: t }))}
-                  className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     form.type === t
                       ? t === 'expense'
-                        ? 'bg-red-500 text-white shadow-sm'
-                        : 'bg-emerald-500 text-white shadow-sm'
-                      : 'bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-600'
+                        ? 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-[0_0_16px_rgba(244,63,94,0.4)]'
+                        : 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white shadow-[0_0_16px_rgba(16,185,129,0.4)]'
+                      : 'bg-gray-100 dark:bg-[#0d1c15] border border-transparent dark:border-emerald-900/50 text-gray-600 dark:text-emerald-200/70 hover:bg-gray-200 dark:hover:bg-emerald-950/50'
                   }`}
                 >
-                  {t === 'expense' ? '💸 Expense' : '💰 Income'}
+                  <AppIcon name={t === 'expense' ? 'trending-down' : 'trending-up'} size={16} />
+                  <span>{t === 'expense' ? 'Expense' : 'Income'}</span>
                 </button>
               ))}
             </div>
@@ -234,9 +239,9 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
           {/* Amount + Date */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Amount</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Amount</label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-400 font-medium">{currencySymbol}</span>
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-emerald-400 font-bold">{currencySymbol}</span>
                 <input
                   type="number"
                   name="amount"
@@ -245,19 +250,19 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
                   placeholder="0.00"
                   step="0.01"
                   min="0.01"
-                  className="w-full pl-8 pr-3 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="w-full pl-8 pr-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 mm-tabular font-semibold"
                   required
                 />
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Date</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Date</label>
               <input
                 type="date"
                 name="date"
                 value={form.date}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </div>
           </div>
@@ -265,10 +270,10 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
           {/* Note (with AI Auto-Category detection) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">Note (AI auto-categorizes)</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200">Note (AI auto-categorizes)</label>
               {aiSuggestion && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                  <Sparkles size={11} className="text-amber-500" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700/60">
+                  <AppIcon name="sparkles" size={12} className="text-amber-500 dark:text-amber-400" />
                   AI: {aiSuggestion.category} ({Math.round(aiSuggestion.confidence * 100)}%)
                 </span>
               )}
@@ -279,19 +284,19 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
               value={form.note}
               onChange={handleChange}
               placeholder="e.g. Pathao ride, Kacchi lunch, WiFi bill..."
-              className="w-full px-4 py-2.5 border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full px-4 py-2.5 border border-gray-200 dark:border-emerald-900/60 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
 
           {/* Category + Optional Wallet */}
           <div className={`grid gap-3 ${wallets.length > 0 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">Category</label>
+              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Category</label>
               <select
                 name="category"
                 value={form.category}
                 onChange={handleChange}
-                className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm"
+                className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
               >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
@@ -301,14 +306,14 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
 
             {wallets.length > 0 && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5 flex items-center gap-1">
-                  <Wallet size={13} className="text-emerald-500" /> Wallet
+                <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5 flex items-center gap-1">
+                  <AppIcon name="wallet" size={14} className="text-emerald-500 dark:text-emerald-400" /> Wallet
                 </label>
                 <select
                   name="wallet_id"
                   value={form.wallet_id}
                   onChange={handleChange}
-                  className="w-full px-3 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm"
+                  className="w-full px-3 py-2.5 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-900 dark:text-emerald-50 text-sm"
                 >
                   <option value="">None / Unlinked</option>
                   {wallets.map((w) => (
@@ -323,8 +328,8 @@ const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {
           <button
             type="submit"
             disabled={loading}
-            className={`w-full py-3 rounded-xl font-semibold text-white transition-all ${
-              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 active:scale-[0.98]'
+            className={`mm-neon-btn w-full py-3 rounded-xl font-semibold text-white transition-all ${
+              loading ? 'bg-gray-400 cursor-not-allowed' : 'bg-gradient-to-r from-emerald-600 via-teal-500 to-cyan-500 hover:from-emerald-500 hover:to-cyan-400 active:scale-[0.98]'
             }`}
           >
             {loading ? 'Adding...' : 'Add Transaction'}

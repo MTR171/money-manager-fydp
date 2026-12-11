@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { WifiOff, Wifi, RefreshCw } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { isEffectivelyOffline, getQueue, setManualOffline } from '../services/offlineSyncService';
 import { checkBackendHealth } from '../api/client';
 
@@ -68,12 +68,12 @@ const OfflineBar = () => {
     >
       {isOnline ? (
         <>
-          <Wifi size={13} />
+          <AppIcon name="wifi" size={14} />
           Back online — syncing pending changes with cloud.
         </>
       ) : (
         <>
-          <WifiOff size={13} />
+          <AppIcon name="wifi-off" size={14} />
           <span>
             Offline Mode active — viewing cached data{pendingCount > 0 ? ` (${pendingCount} pending sync)` : ''}.
           </span>
@@ -83,7 +83,7 @@ const OfflineBar = () => {
             disabled={retrying}
             className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold transition-colors disabled:opacity-60"
           >
-            <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
+            <AppIcon name="refresh-cw" size={12} className={retrying ? 'animate-spin' : ''} />
             {retrying ? 'Checking...' : 'Reconnect'}
           </button>
         </>

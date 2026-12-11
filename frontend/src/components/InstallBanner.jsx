@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Download, X, Share, Plus, Smartphone, Check } from 'lucide-react';
+import AppIcon from './AppIcon';
 
 // ── Platform detection utilities ──────────────────────────────────────────────
 const isIOS = () =>
@@ -177,7 +177,7 @@ const InstallBanner = () => {
                   className="flex-shrink-0 p-1.5 hover:bg-slate-700 rounded-lg transition-colors"
                   aria-label="Dismiss install prompt"
                 >
-                  <X size={15} className="text-slate-400" />
+                  <AppIcon name="x" size={16} className="text-slate-400" />
                 </button>
               </div>
 
@@ -210,12 +210,12 @@ const InstallBanner = () => {
                     <span className="animate-pulse">Installing…</span>
                   ) : isIOSDevice ? (
                     <>
-                      <Share size={13} />
+                      <AppIcon name="share" size={14} />
                       How to install
                     </>
                   ) : (
                     <>
-                      <Download size={13} />
+                      <AppIcon name="download" size={14} />
                       Install App
                     </>
                   )}
@@ -243,7 +243,7 @@ const InstallBanner = () => {
             <div className="bg-gradient-to-br from-slate-800 to-slate-900 px-5 py-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center">
-                  <Smartphone size={16} className="text-white" />
+                  <AppIcon name="smartphone" size={17} className="text-white" />
                 </div>
                 <div>
                   <p className="text-white font-bold text-sm">Add to Home Screen</p>
@@ -254,7 +254,7 @@ const InstallBanner = () => {
                 onClick={() => setIosGuideOpen(false)}
                 className="p-1.5 hover:bg-white/10 rounded-lg transition-colors"
               >
-                <X size={16} className="text-slate-300" />
+                <AppIcon name="x" size={16} className="text-slate-300" />
               </button>
             </div>
 
@@ -263,7 +263,7 @@ const InstallBanner = () => {
               <IOSStep number="1">
                 Tap the{' '}
                 <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 font-semibold px-2 py-0.5 rounded-lg text-xs border border-emerald-100">
-                  <Share size={11} />
+                  <AppIcon name="share" size={12} />
                   Share
                 </span>{' '}
                 button in the Safari toolbar{' '}
@@ -273,7 +273,7 @@ const InstallBanner = () => {
               <IOSStep number="2">
                 Scroll down in the share sheet and tap{' '}
                 <span className="inline-flex items-center gap-1 bg-gray-100 text-gray-800 font-semibold px-2 py-0.5 rounded-lg text-xs border border-gray-200">
-                  <Plus size={11} />
+                  <AppIcon name="plus" size={12} />
                   Add to Home Screen
                 </span>.
               </IOSStep>
@@ -287,7 +287,7 @@ const InstallBanner = () => {
 
               <IOSStep number="4">
                 <span className="flex items-center gap-1">
-                  <Check size={14} className="text-green-500 flex-shrink-0" />
+                  <AppIcon name="check" size={15} className="text-green-500 flex-shrink-0" />
                   The app icon appears on your home screen — tap it to launch
                   in full-screen mode!
                 </span>

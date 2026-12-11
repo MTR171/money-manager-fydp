@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, Download, CheckCircle, AlertTriangle, X, MessageSquareText, Camera, Sparkles, Loader2 } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { analyticsAPI } from '../api/client';
 
 const RECOGNIZED_CATEGORIES = [
@@ -308,43 +308,43 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl">
-              <Upload size={18} className="text-emerald-600 dark:text-emerald-400" />
+            <div className="p-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-500/35 rounded-xl shadow-[0_0_12px_rgba(16,185,129,0.25)]">
+              <AppIcon name="upload" size={19} className="text-emerald-600 dark:text-emerald-400" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-gray-800 dark:text-slate-100">Import Transactions</h2>
-              <p className="text-xs text-gray-400 dark:text-slate-400">CSV/JSON files, bKash/Nagad SMS, or Receipt Scan (OCR)</p>
+              <h2 className="text-base font-bold text-gray-800 dark:text-emerald-50">Import Transactions</h2>
+              <p className="text-xs text-gray-400 dark:text-emerald-300/65">CSV/JSON files, bKash/Nagad SMS, or Receipt Scan (OCR)</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors">
-            <X size={18} className="text-gray-500 dark:text-slate-400" />
+          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg transition-colors">
+            <AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" />
           </button>
         </div>
 
         {/* Mode Switcher */}
         <div className="px-6 pt-4">
-          <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl">
+          <div className="flex gap-1 p-1 bg-slate-100 dark:bg-[#0d1c15] rounded-xl border border-slate-200 dark:border-emerald-900/50">
             <button
               type="button"
               onClick={() => { setImportMode('file'); setParseError(''); }}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
                 importMode === 'file'
-                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  ? 'bg-white dark:bg-[#172e23] text-emerald-600 dark:text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-emerald-200'
               }`}
             >
-              <FileText size={14} /> CSV / JSON File
+              <AppIcon name="file-text" size={15} /> CSV / JSON File
             </button>
             <button
               type="button"
               onClick={() => { setImportMode('sms'); setParseError(''); }}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
                 importMode === 'sms'
-                  ? 'bg-white dark:bg-slate-800 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700'
+                  ? 'bg-white dark:bg-[#172e23] text-emerald-600 dark:text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-emerald-200'
               }`}
             >
-              <MessageSquareText size={14} /> bKash / Nagad SMS & Receipt OCR
+              <AppIcon name="message-square-text" size={15} /> bKash / Nagad SMS & Receipt OCR
             </button>
           </div>
         </div>
@@ -354,7 +354,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
           {importMode === 'file' ? (
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-900/60 p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
               <div className="flex items-center gap-3">
-                <FileText size={22} className="text-emerald-500 flex-shrink-0" />
+                <AppIcon name="file-text" size={22} className="text-emerald-500 flex-shrink-0" />
                 <div>
                   <p className="text-xs font-semibold text-gray-700 dark:text-slate-200">
                     {fileName ? `Selected: ${fileName}` : 'Choose a CSV or JSON file to preview'}
@@ -370,10 +370,10 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
                   onClick={handleDownloadSample}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors whitespace-nowrap"
                 >
-                  <Download size={13} /> Sample CSV
+                  <AppIcon name="download" size={14} /> Sample CSV
                 </button>
                 <label className="cursor-pointer flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap">
-                  <Upload size={13} /> Browse File
+                  <AppIcon name="upload" size={14} /> Browse File
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -399,7 +399,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
                     Try Sample bKash/Nagad SMS
                   </button>
                   <label className="cursor-pointer flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg transition-colors">
-                    {ocrLoading ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+                    {ocrLoading ? <AppIcon name="loader-2" size={14} className="animate-spin" /> : <AppIcon name="camera" size={14} />}
                     {ocrLoading ? 'Scanning...' : 'Scan Receipt Image'}
                     <input
                       ref={receiptInputRef}
@@ -426,7 +426,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
                   disabled={parsingSms || !smsText.trim()}
                   className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg transition-colors"
                 >
-                  <Sparkles size={13} />
+                  <AppIcon name="sparkles" size={14} />
                   {parsingSms ? 'Parsing...' : 'Parse SMS / Text'}
                 </button>
               </div>
@@ -435,7 +435,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
 
           {parseError && (
             <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-              <AlertTriangle size={15} className="flex-shrink-0" />
+              <AppIcon name="alert-triangle" size={15} className="flex-shrink-0" />
               <span>{parseError}</span>
             </div>
           )}
@@ -446,14 +446,14 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                    <CheckCircle size={13} /> {validRows.length} Valid
+                    <AppIcon name="check-circle" size={14} /> {validRows.length} Valid
                   </span>
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                     invalidRows.length > 0
                       ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
                   }`}>
-                    <AlertTriangle size={13} /> {invalidRows.length} Invalid
+                    <AppIcon name="alert-triangle" size={14} /> {invalidRows.length} Invalid
                   </span>
                   <span className="text-xs text-gray-400 dark:text-slate-400">
                     ({parsedRows.length} total rows parsed)
@@ -503,11 +503,11 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
                         <td className="px-3 py-2 whitespace-nowrap">
                           {r.isValid ? (
                             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
-                              <CheckCircle size={12} /> Valid
+                              <AppIcon name="check-circle" size={13} /> Valid
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-medium" title={r.errors.join(', ')}>
-                              <AlertTriangle size={12} /> {r.errors[0]}
+                              <AppIcon name="alert-triangle" size={13} /> {r.errors[0]}
                             </span>
                           )}
                         </td>
@@ -532,9 +532,9 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
               type="button"
               onClick={handleCommit}
               disabled={validRows.length === 0 || submitting}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 dark:disabled:bg-slate-700 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold transition-colors"
+              className="mm-neon-btn flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:from-gray-300 disabled:to-gray-300 dark:disabled:from-slate-700 dark:disabled:to-slate-700 disabled:cursor-not-allowed text-white rounded-xl text-xs font-semibold transition-colors"
             >
-              <Upload size={14} />
+              <AppIcon name="upload" size={14} />
               {submitting ? 'Importing…' : `Import ${validRows.length} Valid Transaction${validRows.length === 1 ? '' : 's'}`}
             </button>
           </div>

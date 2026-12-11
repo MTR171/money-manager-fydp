@@ -1,34 +1,19 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import {
-  LayoutDashboard,
-  List,
-  Wallet,
-  Target,
-  Receipt,
-  BarChart3,
-  Settings,
-  LogOut,
-  Sun,
-  Moon,
-  Monitor,
-  HandCoins,
-  PiggyBank,
-  Sparkles
-} from 'lucide-react';
+import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
 export const NAV_ITEMS = [
-  { id: 'dashboard',    label: 'Dashboard',    i18nKey: 'dashboard',    icon: LayoutDashboard, route: '/dashboard',    iconColor: 'text-emerald-500' },
-  { id: 'transactions', label: 'Transactions', i18nKey: 'transactions', icon: List,            route: '/transactions', iconColor: 'text-cyan-500' },
-  { id: 'wallets',      label: 'Wallets',      i18nKey: 'wallets',      icon: Wallet,          route: '/wallets',      iconColor: 'text-amber-500' },
-  { id: 'loans',        label: 'পাওনা-দেনা',   i18nKey: 'loans',        icon: HandCoins,       route: '/loans',        iconColor: 'text-orange-500' },
-  { id: 'budgets',      label: 'Budgets',      i18nKey: 'budgets',      icon: PiggyBank,       route: '/budgets',      iconColor: 'text-violet-500' },
-  { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: Target,          route: '/goals',        iconColor: 'text-pink-500' },
-  { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: Receipt,         route: '/bills',        iconColor: 'text-red-400' },
-  { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: BarChart3,       route: '/reports',      iconColor: 'text-sky-500' },
-  { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: Sparkles,        route: '/ai-assistant', iconColor: 'text-amber-400' },
-  { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: Settings,        route: '/settings',     iconColor: 'text-teal-500' },
+  { id: 'dashboard',    label: 'Dashboard',    i18nKey: 'dashboard',    icon: 'layout-dashboard', route: '/dashboard',    iconColor: 'text-emerald-500 dark:text-emerald-400' },
+  { id: 'transactions', label: 'Transactions', i18nKey: 'transactions', icon: 'list',             route: '/transactions', iconColor: 'text-cyan-500 dark:text-cyan-400' },
+  { id: 'wallets',      label: 'Wallets',      i18nKey: 'wallets',      icon: 'wallet',           route: '/wallets',      iconColor: 'text-amber-500 dark:text-amber-400' },
+  { id: 'loans',        label: 'পাওনা-দেনা',   i18nKey: 'loans',        icon: 'hand-coins',       route: '/loans',        iconColor: 'text-orange-500 dark:text-orange-400' },
+  { id: 'budgets',      label: 'Budgets',      i18nKey: 'budgets',      icon: 'piggy-bank',       route: '/budgets',      iconColor: 'text-violet-500 dark:text-violet-400' },
+  { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: 'target',           route: '/goals',        iconColor: 'text-pink-500 dark:text-rose-400' },
+  { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: 'receipt',          route: '/bills',        iconColor: 'text-red-400' },
+  { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: 'bar-chart-3',      route: '/reports',      iconColor: 'text-sky-500 dark:text-cyan-400' },
+  { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: 'sparkles',         route: '/ai-assistant', iconColor: 'text-amber-400 dark:text-amber-300' },
+  { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: 'settings',         route: '/settings',     iconColor: 'text-teal-500 dark:text-emerald-300/80' },
 ];
 
 export default function Sidebar({
@@ -80,10 +65,9 @@ export default function Sidebar({
           </div>
         </div>
 
-        {/* ── Core Navigation Links (Items 1 - 6) ───────────────────────── */}
-        <nav className="flex-1 px-3 pt-4 pb-2 space-y-0.5 overflow-y-auto">
+        {/* ── Core Navigation Links ────────────────────────────────────── */}
+        <nav className="flex-1 px-3 pt-4 pb-2 space-y-1 overflow-y-auto">
           {mainNavItems.map((item) => {
-            const Icon = item.icon;
             const active = activeView === item.id;
             return (
               <button
@@ -94,22 +78,22 @@ export default function Sidebar({
                 }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
                   active
-                    ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
+                    ? 'text-emerald-700 dark:text-emerald-200 font-semibold'
+                    : 'text-gray-500 dark:text-emerald-100/70 hover:bg-gray-50 dark:hover:bg-emerald-950/40 hover:text-gray-800 dark:hover:text-white'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-transparent dark:from-emerald-500/20 dark:via-cyan-500/10 dark:to-transparent border border-emerald-400/45 shadow-[0_0_22px_rgba(16,185,129,0.24)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/20 via-cyan-500/12 to-transparent dark:from-emerald-500/25 dark:via-cyan-500/12 dark:to-transparent border border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.32)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_10px_#34d399] z-10"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_12px_#34d399] z-10"
                   />
                 )}
                 {active && (
@@ -119,15 +103,16 @@ export default function Sidebar({
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
-                <Icon
-                  size={17}
+                <AppIcon
+                  name={item.icon}
+                  size={19}
                   className={`relative z-10 ${
                     active
-                      ? `${item.iconColor} dark:text-emerald-400`
-                      : `${item.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
+                      ? `${item.iconColor} dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]`
+                      : `${item.iconColor} opacity-80 group-hover:opacity-100 transition-opacity`
                   }`}
                 />
-                <span className="relative z-10">{t(item.i18nKey) || item.label}</span>
+                <span className="relative z-10 truncate">{t(item.i18nKey) || item.label}</span>
               </button>
             );
           })}
@@ -143,21 +128,21 @@ export default function Sidebar({
               </p>
               <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
                 {[
-                  { id: 'light',  icon: Sun,     label: 'Light'  },
-                  { id: 'dark',   icon: Moon,    label: 'Dark'   },
-                  { id: 'system', icon: Monitor, label: 'System' },
-                ].map(({ id, icon: Icon, label }) => (
+                  { id: 'light',  icon: 'sun',     label: 'Light'  },
+                  { id: 'dark',   icon: 'moon',    label: 'Dark'   },
+                  { id: 'system', icon: 'monitor', label: 'System' },
+                ].map(({ id, icon, label }) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => setTheme(id)}
                     className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-medium transition-all duration-150 ${
                       theme === id
-                        ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-xs ring-1 ring-emerald-500/20'
+                        ? 'bg-white dark:bg-[#1a3428] text-emerald-600 dark:text-emerald-300 shadow-[0_0_12px_-3px_rgba(16,185,129,0.4)] ring-1 ring-emerald-500/30'
                         : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                   >
-                    <Icon size={13} />
+                    <AppIcon name={icon} size={14} />
                     <span>{label}</span>
                   </button>
                 ))}
@@ -167,7 +152,6 @@ export default function Sidebar({
 
           {/* Settings Nav Item */}
           {(() => {
-            const Icon = settingsItem.icon;
             const active = activeView === settingsItem.id;
             return (
               <button
@@ -178,22 +162,22 @@ export default function Sidebar({
                 }}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 group relative ${
                   active
-                    ? 'text-emerald-700 dark:text-emerald-300'
-                    : 'text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-800/70 hover:text-gray-800 dark:hover:text-slate-100'
+                    ? 'text-emerald-700 dark:text-emerald-200 font-semibold'
+                    : 'text-gray-500 dark:text-emerald-100/70 hover:bg-gray-50 dark:hover:bg-emerald-950/40 hover:text-gray-800 dark:hover:text-white'
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/15 via-cyan-500/10 to-transparent dark:from-emerald-500/20 dark:via-cyan-500/10 dark:to-transparent border border-emerald-400/45 shadow-[0_0_22px_rgba(16,185,129,0.24)]"
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/20 via-cyan-500/12 to-transparent dark:from-emerald-500/25 dark:via-cyan-500/12 dark:to-transparent border border-emerald-400/50 shadow-[0_0_24px_rgba(16,185,129,0.32)]"
                   />
                 )}
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-bar"
                     transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_10px_#34d399] z-10"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-gradient-to-b from-emerald-400 via-cyan-400 to-amber-400 rounded-r-full shadow-[0_0_12px_#34d399] z-10"
                   />
                 )}
                 {active && (
@@ -203,12 +187,13 @@ export default function Sidebar({
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
-                <Icon
-                  size={17}
+                <AppIcon
+                  name={settingsItem.icon}
+                  size={19}
                   className={`relative z-10 ${
                     active
-                      ? `${settingsItem.iconColor} dark:text-emerald-400`
-                      : `${settingsItem.iconColor} opacity-75 group-hover:opacity-100 transition-opacity`
+                      ? `${settingsItem.iconColor} dark:text-emerald-300`
+                      : `${settingsItem.iconColor} opacity-80 group-hover:opacity-100 transition-opacity`
                   }`}
                 />
                 <span className="relative z-10">{t(settingsItem.i18nKey) || settingsItem.label}</span>
@@ -219,9 +204,9 @@ export default function Sidebar({
           {/* Logout Button */}
           <button
             onClick={onLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-500 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-950/40 transition-colors"
           >
-            <LogOut size={17} />
+            <AppIcon name="log-out" size={18} />
             <span>{t('logout')}</span>
           </button>
 

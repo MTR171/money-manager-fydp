@@ -1,11 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
-import {
-  LogIn, UserPlus, LogOut, Plus, Settings, LayoutDashboard,
-  List, RefreshCw, Search, X, Save, Pencil, Download, Upload, Trash2,
-  TrendingUp, Menu, Bell, Sun, Moon, Monitor, Calendar, Languages,
-  Target, PiggyBank, Receipt, BarChart3, Wallet, HandCoins
-} from 'lucide-react';
+import AppIcon from './components/AppIcon';
 import {
   authAPI, transactionsAPI, analyticsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
   checkBackendHealth, updateCachedTransactions, updateCachedDashboard, clearUserHttpCaches, readCachedResponse, getCurrentUserEmail
@@ -149,7 +144,7 @@ const ForgotPasswordModal = ({ onClose }) => {
             onClick={onClose}
             className="p-1.5 hover:bg-white/20 rounded-lg transition-colors"
           >
-            <X size={16} className="text-white" />
+            <AppIcon name="x" size={16} className="text-white" />
           </button>
         </div>
 
@@ -657,11 +652,14 @@ const ProfileModal = ({ isOpen, onClose, user, onUpdate }) => {
 
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-        <div className="flex items-center justify-between p-6 border-b">
-          <h2 className="text-xl font-bold text-gray-800">Profile & Settings</h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg"><X size={20} /></button>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+      <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-emerald-500/30 overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.6)]" />
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-emerald-900/50">
+          <h2 className="text-xl font-bold text-gray-800 dark:text-emerald-50">Profile & Settings</h2>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg text-gray-500 dark:text-emerald-300">
+            <AppIcon name="x" size={20} />
+          </button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
@@ -738,11 +736,12 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <h2 className="text-lg font-bold text-gray-800">Edit Transaction</h2>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 rounded-lg"><X size={18} className="text-gray-500" /></button>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+      <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-emerald-500/30 overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.6)]" />
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-emerald-900/50">
+          <h2 className="text-lg font-bold text-gray-800 dark:text-emerald-50">Edit Transaction</h2>
+          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
         </div>
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-4">
@@ -873,14 +872,14 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
               onClick={() => setShowImportModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-950/80 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors"
             >
-              <Upload size={13} /> Import Transactions
+              <AppIcon name="upload" size={14} /> Import Transactions
             </button>
             <button
               onClick={handleExportCSV}
               disabled={filtered.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Download size={13} /> Export CSV
+              <AppIcon name="download" size={14} /> Export CSV
             </button>
             <button
               onClick={() => setShowClearConfirm(true)}
@@ -888,32 +887,32 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-950/80 border border-red-200 dark:border-red-800 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               title="Delete all transactions permanently"
             >
-              <Trash2 size={13} /> Clear All
+              <AppIcon name="trash-2" size={14} /> Clear All
             </button>
           </div>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <div className="relative flex-1 min-w-[180px]">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search transactions..." className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            <AppIcon name="search" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-emerald-400/60" />
+            <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search transactions..." className="w-full pl-9 pr-4 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl text-sm bg-white dark:bg-[#0d1c15] text-gray-800 dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
           </div>
-          <select value={filterDateRange} onChange={e => setFilterDateRange(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+          <select value={filterDateRange} onChange={e => setFilterDateRange(e.target.value)} className="px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-700 dark:text-emerald-100">
             <option value="all">All Time</option>
             <option value="this_month">This Month</option>
             <option value="last_30">Last 30 Days</option>
           </select>
-          <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+          <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-700 dark:text-emerald-100">
             <option value="">All Categories</option>
             {getMergedCategories().map(c => <option key={c} value={c}>{c}</option>)}
           </select>
-          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+          <select value={filterType} onChange={e => setFilterType(e.target.value)} className="px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white dark:bg-[#0d1c15] text-gray-700 dark:text-emerald-100">
             <option value="">All Types</option>
             <option value="income">Income</option>
             <option value="expense">Expense</option>
           </select>
           {(search || filterCat || filterType || filterDateRange !== 'all') && (
-            <button onClick={() => { setSearch(''); setFilterCat(''); setFilterType(''); setFilterDateRange('all'); }} className="px-3 py-2 text-sm text-gray-500 hover:bg-gray-100 rounded-lg transition-colors flex items-center gap-1">
-              <X size={14} /> Clear
+            <button onClick={() => { setSearch(''); setFilterCat(''); setFilterType(''); setFilterDateRange('all'); }} className="px-3 py-2 text-sm text-gray-500 dark:text-emerald-300 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex items-center gap-1">
+              <AppIcon name="x" size={14} /> Clear
             </button>
           )}
         </div>
@@ -924,7 +923,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
           <div className="p-8 text-center text-gray-400">Loading transactions...</div>
         ) : filtered.length === 0 ? (
           <div className="p-8 text-center text-gray-400">
-            <List size={40} className="mx-auto mb-2 opacity-30" />
+            <AppIcon name="list" size={40} className="mx-auto mb-2 opacity-30" />
             <p>No transactions found</p>
           </div>
         ) : (
@@ -940,26 +939,26 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
               {paginatedTransactions.map(t => {
                 const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
                 return (
-                <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/60 transition-colors">
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300">{new Date(t.date).toLocaleDateString()}</td>
+                <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-emerald-950/35 transition-colors">
+                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300 mm-tabular">{new Date(t.date).toLocaleDateString()}</td>
                   <td className="px-4 py-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${catColor.bg} ${catColor.text} ${catColor.border}`}>{t.category}</span>
+                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${catColor.bg} ${catColor.text} ${catColor.border}`}>{t.category}</span>
                   </td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
                       t.type === 'income' ? 'bg-green-100 dark:bg-green-950/50 text-green-700 dark:text-green-400' : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400'
                     }`}>{t.type}</span>
                   </td>
-                  <td className={`px-4 py-3 text-sm font-bold ${t.type === 'income' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                  <td className={`px-4 py-3 text-sm font-bold mm-tabular ${t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'}`}>
                     {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                   </td>
                   <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400 max-w-[200px] truncate">{t.note || '-'}</td>
                   <td className="px-4 py-3 flex items-center gap-1">
                     <button onClick={() => setEditingTransaction(t)} className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors group" title="Edit">
-                      <Pencil size={14} className="text-gray-400 group-hover:text-emerald-500" />
+                      <AppIcon name="pencil" size={15} className="text-gray-400 group-hover:text-emerald-500" />
                     </button>
                     <button onClick={() => onDelete(t.id)} className="p-1.5 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-lg transition-colors group" title="Delete">
-                      <X size={14} className="text-gray-400 group-hover:text-red-500" />
+                      <AppIcon name="x" size={15} className="text-gray-400 group-hover:text-red-500" />
                     </button>
                   </td>
                 </tr>
@@ -1016,8 +1015,8 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-red-900/50">
             <div className="p-6 text-center space-y-4">
-              <div className="w-16 h-16 bg-red-100 dark:bg-red-950/60 rounded-full flex items-center justify-center mx-auto">
-                <Trash2 size={28} className="text-red-600 dark:text-red-400" />
+              <div className="w-16 h-16 bg-red-100 dark:bg-red-950/60 rounded-full flex items-center justify-center mx-auto ring-1 ring-red-400/30 shadow-[0_0_20px_rgba(244,63,94,0.3)]">
+                <AppIcon name="trash-2" size={28} className="text-red-600 dark:text-rose-400" />
               </div>
               <div>
                 <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">Clear All Transactions?</h3>
@@ -1557,8 +1556,8 @@ export default function App() {
         <header className="bg-white/90 dark:bg-slate-900/85 backdrop-blur-xl border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative shadow-[0_4px_24px_-12px_rgba(16,185,129,0.2)]">
           <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg flex-shrink-0">
-              <Menu size={20} className="text-gray-600 dark:text-slate-300" />
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl flex-shrink-0 transition-colors" aria-label="Open menu">
+              <AppIcon name="menu" size={21} className="text-gray-600 dark:text-emerald-200" />
             </button>
             <div className="min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-slate-100 truncate">
@@ -1578,9 +1577,9 @@ export default function App() {
               type="button"
               onClick={() => switchLang(lang === 'en' ? 'bn' : 'en')}
               title="Switch English / বাংলা"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-emerald-400 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 dark:border-emerald-700/50 bg-slate-100 dark:bg-[#172e23] text-slate-700 dark:text-emerald-100 hover:border-emerald-400 transition-colors"
             >
-              <Languages size={14} className="text-emerald-500" />
+              <AppIcon name="languages" size={15} className="text-emerald-500 dark:text-emerald-400" />
               <span>{lang === 'en' ? 'EN' : 'বাং'}</span>
             </button>
 
@@ -1629,12 +1628,12 @@ export default function App() {
             )}
 
             {/* ── Desktop Theme Changer (hidden on mobile, accessible via mobile sidebar drawer) ── */}
-            <div className="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div className="hidden md:flex items-center bg-slate-100 dark:bg-[#172e23] p-1 rounded-xl border border-slate-200 dark:border-emerald-800/50">
               {[
-                { id: 'light',  icon: Sun,     label: 'Light Mode',   activeCls: 'text-amber-500' },
-                { id: 'dark',   icon: Moon,    label: 'Dark Mode',    activeCls: 'text-cyan-400' },
-                { id: 'system', icon: Monitor, label: 'System Theme', activeCls: 'text-emerald-500' },
-              ].map(({ id, icon: Icon, label, activeCls }) => (
+                { id: 'light',  icon: 'sun',     label: 'Light Mode',   activeCls: 'text-amber-500' },
+                { id: 'dark',   icon: 'moon',    label: 'Dark Mode',    activeCls: 'text-cyan-400' },
+                { id: 'system', icon: 'monitor', label: 'System Theme', activeCls: 'text-emerald-500' },
+              ].map(({ id, icon, label, activeCls }) => (
                 <button
                   key={id}
                   type="button"
@@ -1643,11 +1642,11 @@ export default function App() {
                   aria-label={label}
                   className={`p-1.5 rounded-lg transition-all duration-150 ${
                     theme === id
-                      ? `bg-white dark:bg-[#1a3428] ${activeCls} shadow-xs ring-1 ring-emerald-500/20`
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      ? `bg-white dark:bg-[#102119] ${activeCls} shadow-[0_0_12px_-3px_rgba(16,185,129,0.45)] ring-1 ring-emerald-500/30`
+                      : 'text-slate-500 dark:text-emerald-300/60 hover:text-slate-800 dark:hover:text-emerald-100'
                   }`}
                 >
-                  <Icon size={15} />
+                  <AppIcon name={icon} size={15} />
                 </button>
               ))}
             </div>
@@ -1658,10 +1657,10 @@ export default function App() {
             {/* ── Refresh / Sync Icon ── */}
             <button
               onClick={() => { fetchDashboard(); fetchTransactions(); fetchRecommendations(); }}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg transition-colors flex-shrink-0"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex-shrink-0"
               title="Refresh"
             >
-              <RefreshCw size={18} className={`text-gray-500 dark:text-slate-400 ${loadingDashboard ? 'animate-spin' : ''}`} />
+              <AppIcon name="refresh-cw" size={18} className={`text-gray-500 dark:text-emerald-300/80 ${loadingDashboard ? 'animate-spin' : ''}`} />
             </button>
 
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
@@ -1669,7 +1668,7 @@ export default function App() {
               onClick={() => setShowTransactionModal(true)}
               className="mm-neon-btn hidden md:flex items-center gap-2 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-4 py-2 rounded-xl text-sm font-semibold transition-all flex-shrink-0"
             >
-              <Plus size={16} />
+              <AppIcon name="plus" size={16} />
               <span>Add Transaction</span>
             </button>
           </div>
@@ -1685,7 +1684,7 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main className="flex-1 overflow-auto pb-20 md:pb-0">
+        <main className="flex-1 overflow-auto pb-28 md:pb-8">
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}
@@ -1698,7 +1697,7 @@ export default function App() {
               {/* ── Dashboard Period Filter Bar ── */}
               <div className="mm-neon-card flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  <Calendar size={15} className="text-emerald-500" />
+                  <AppIcon name="calendar" size={16} className="text-emerald-500 dark:text-emerald-400" />
                   <span>{t('period_filter')}:</span>
                   {dashScope === 'all' ? (
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
@@ -2062,10 +2061,10 @@ export default function App() {
             className="mm-neon-btn w-14 h-14 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-500 text-white rounded-full ring-2 ring-amber-400/65 flex items-center justify-center focus:outline-none focus:ring-4 focus:ring-emerald-300"
             aria-label="Add Transaction"
           >
-            <Plus size={26} strokeWidth={2.5} />
+            <AppIcon name="plus" size={26} />
           </motion.button>
           {/* Hover tooltip */}
-          <span className="absolute right-16 top-1/2 -translate-y-1/2 bg-gray-800 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
+          <span className="absolute right-16 top-1/2 -translate-y-1/2 bg-gray-900 dark:bg-[#102119] border border-emerald-500/30 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
             Add Transaction
           </span>
         </div>

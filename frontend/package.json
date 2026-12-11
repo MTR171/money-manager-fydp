@@ -10,6 +10,7 @@
         "generate-icons": "node public/generate-icons.cjs"
     },
     "dependencies": {
+        "@iconify/react": "^6.0.5",
         "axios": "^1.7.2",
         "date-fns": "^3.6.0",
         "framer-motion": "^14.14.0",

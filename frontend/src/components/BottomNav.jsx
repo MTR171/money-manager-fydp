@@ -1,22 +1,22 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, ArrowUpDown, Wallet, HandCoins, MoreHorizontal, Target, Receipt, BarChart3, PiggyBank, Settings, Sparkles, X } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
 const PRIMARY_ITEMS = [
-  { key: 'dashboard',    i18nKey: 'dashboard',    icon: LayoutDashboard },
-  { key: 'transactions', i18nKey: 'transactions', icon: ArrowUpDown },
-  { key: 'wallets',      i18nKey: 'wallets',      icon: Wallet },
-  { key: 'loans',        i18nKey: 'loans',        icon: HandCoins },
+  { key: 'dashboard',    i18nKey: 'dashboard',    icon: 'layout-dashboard' },
+  { key: 'transactions', i18nKey: 'transactions', icon: 'arrow-up-down' },
+  { key: 'wallets',      i18nKey: 'wallets',      icon: 'wallet' },
+  { key: 'loans',        i18nKey: 'loans',        icon: 'hand-coins' },
 ];
 
 const MORE_ITEMS = [
-  { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: Sparkles,  color: 'text-amber-500' },
-  { key: 'budgets',      i18nKey: 'budgets',      icon: PiggyBank, color: 'text-violet-500' },
-  { key: 'goals',        i18nKey: 'goals',        icon: Target,    color: 'text-pink-500' },
-  { key: 'bills',        i18nKey: 'bills',        icon: Receipt,   color: 'text-orange-500' },
-  { key: 'reports',      i18nKey: 'reports',      icon: BarChart3, color: 'text-sky-500' },
-  { key: 'settings',     i18nKey: 'settings',     icon: Settings,  color: 'text-teal-500' },
+  { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: 'sparkles',    color: 'text-amber-500 dark:text-amber-300' },
+  { key: 'budgets',      i18nKey: 'budgets',      icon: 'piggy-bank',  color: 'text-violet-500 dark:text-violet-400' },
+  { key: 'goals',        i18nKey: 'goals',        icon: 'target',      color: 'text-pink-500 dark:text-rose-400' },
+  { key: 'bills',        i18nKey: 'bills',        icon: 'receipt',     color: 'text-orange-500 dark:text-orange-400' },
+  { key: 'reports',      i18nKey: 'reports',      icon: 'bar-chart-3', color: 'text-sky-500 dark:text-cyan-400' },
+  { key: 'settings',     i18nKey: 'settings',     icon: 'settings',    color: 'text-teal-500 dark:text-emerald-400' },
 ];
 
 export default function BottomNav({ activeView, onNavigate }) {
@@ -46,11 +46,11 @@ export default function BottomNav({ activeView, onNavigate }) {
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">More Tools</p>
               <button onClick={() => setMoreOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                <X size={16} />
+                <AppIcon name="x" size={16} />
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {MORE_ITEMS.map(({ key, i18nKey, icon: Icon, color }) => {
+              {MORE_ITEMS.map(({ key, i18nKey, icon, color }) => {
                 const active = activeView === key;
                 return (
                   <button
@@ -58,11 +58,11 @@ export default function BottomNav({ activeView, onNavigate }) {
                     onClick={() => { onNavigate(key); setMoreOpen(false); }}
                     className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
                       active
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400/70 text-emerald-700 dark:text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.28)]'
+                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.34)]'
                         : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    <Icon size={18} className={active ? 'text-emerald-400' : color} />
+                    <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
                     <span>{t(i18nKey)}</span>
                   </button>
                 );
@@ -73,9 +73,9 @@ export default function BottomNav({ activeView, onNavigate }) {
       )}
       </AnimatePresence>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/90 dark:bg-[#08130f]/90 backdrop-blur-xl border-t border-emerald-200/50 dark:border-emerald-500/25 shadow-[0_-8px_30px_rgba(0,0,0,0.25)]">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 md:hidden bg-white/90 dark:bg-[#08130f]/92 backdrop-blur-xl border-t border-emerald-200/50 dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.3)] pb-[env(safe-area-inset-bottom)]">
         <div className="flex items-center justify-around px-1 py-1">
-          {PRIMARY_ITEMS.map(({ key, i18nKey, icon: Icon }) => {
+          {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
             const isActive = activeView === key;
             return (
               <button
@@ -92,10 +92,10 @@ export default function BottomNav({ activeView, onNavigate }) {
                     <motion.span
                       layoutId="bottomnav-neon-pill"
                       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                      className="absolute inset-0 rounded-xl bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.35)]"
+                      className="absolute inset-0 rounded-xl bg-gradient-to-b from-emerald-500/20 to-cyan-500/10 border border-emerald-400/50 shadow-[0_0_18px_rgba(16,185,129,0.42)]"
                     />
                   )}
-                  <Icon className={`relative z-10 w-5 h-5 transition-all ${isActive ? 'scale-110' : ''}`} />
+                  <AppIcon name={icon} size={20} className={`relative z-10 transition-all ${isActive ? 'scale-110' : ''}`} />
                 </div>
                 <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-500 dark:text-emerald-300 font-semibold' : ''}`}>
                   {t(i18nKey)}
@@ -108,12 +108,12 @@ export default function BottomNav({ activeView, onNavigate }) {
             onClick={() => setMoreOpen((o) => !o)}
             className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
               isMoreActive || moreOpen
-                ? 'text-emerald-500'
+                ? 'text-emerald-500 dark:text-emerald-300'
                 : 'text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300'
             }`}
           >
-            <div className={`p-1.5 rounded-xl transition-all ${isMoreActive || moreOpen ? 'bg-emerald-50 dark:bg-emerald-950/50' : ''}`}>
-              <MoreHorizontal className="w-5 h-5" />
+            <div className={`p-1.5 rounded-xl transition-all ${isMoreActive || moreOpen ? 'bg-emerald-50 dark:bg-emerald-500/20 border border-emerald-400/40 shadow-[0_0_16px_rgba(16,185,129,0.3)]' : ''}`}>
+              <AppIcon name="more-horizontal" size={20} />
             </div>
             <span className="text-[10px] font-medium truncate leading-none">More</span>
           </button>

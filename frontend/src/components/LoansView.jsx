@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { loansAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
-import { HandCoins, Plus, Check, Trash2, X, User, TrendingUp, TrendingDown } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
@@ -176,15 +176,17 @@ export default function LoansView({ currency = 'BDT' }) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
-            <HandCoins className="w-6 h-6 text-amber-500" />
-            {t('loans')} Tracker
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-emerald-50 flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-400/35 shadow-[0_0_16px_rgba(245,190,65,0.28)]">
+              <AppIcon name="hand-coins" size={22} className="text-amber-500 dark:text-amber-400" />
+            </span>
+            <span>{t('loans')} Tracker</span>
           </h2>
-          <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">Lend & Borrow records</p>
+          <p className="text-sm text-gray-500 dark:text-emerald-200/70 mt-1">Lend &amp; Borrow records (পাওনা-দেনা)</p>
         </div>
         <button onClick={() => { setShowModal(true); setForm(f => ({ ...f, type: activeTab })); setError(''); }}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white transition text-sm font-medium shadow">
-          <Plus className="w-4 h-4" /> Add Entry
+          className="mm-neon-btn flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 transition text-sm font-bold shadow-[0_0_20px_rgba(245,190,65,0.4)]">
+          <AppIcon name="plus" size={16} /> Add Entry
         </button>
       </div>
 
@@ -196,45 +198,47 @@ export default function LoansView({ currency = 'BDT' }) {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <motion.div whileHover={{ y: -4 }} className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm relative overflow-hidden">
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-emerald-900/45 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="w-4 h-4 text-emerald-500" />
-            <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('i_lent')}</p>
+            <AppIcon name="trending-up" size={17} className="text-emerald-500 dark:text-emerald-400" />
+            <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">{t('i_lent')}</p>
           </div>
-          <p className="text-xl font-bold text-emerald-500">{fmt(summary.total_lent, currency)}</p>
-          <p className="text-xs text-gray-400 mt-1">People owe you</p>
+          <p className="text-xl font-bold text-emerald-500 dark:text-emerald-400 mm-tabular">{fmt(summary.total_lent, currency)}</p>
+          <p className="text-xs text-gray-400 dark:text-emerald-300/60 mt-1">People owe you</p>
         </motion.div>
-        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm relative overflow-hidden">
+        <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-rose-900/45 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-rose-500 to-orange-400 shadow-[0_0_12px_rgba(244,63,94,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
-            <TrendingDown className="w-4 h-4 text-red-400" />
-            <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">{t('i_borrowed')}</p>
+            <AppIcon name="trending-down" size={17} className="text-red-400 dark:text-rose-400" />
+            <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">{t('i_borrowed')}</p>
           </div>
-          <p className="text-xl font-bold text-red-400">{fmt(summary.total_borrowed, currency)}</p>
-          <p className="text-xs text-gray-400 mt-1">You owe others</p>
+          <p className="text-xl font-bold text-red-400 dark:text-rose-400 mm-tabular">{fmt(summary.total_borrowed, currency)}</p>
+          <p className="text-xs text-gray-400 dark:text-emerald-300/60 mt-1">You owe others</p>
         </motion.div>
         <motion.div whileHover={{ y: -4 }} className={`mm-neon-card ${summary.net >= 0 ? 'mm-neon-amber' : 'mm-neon-rose'} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm relative overflow-hidden ${summary.net >= 0 ? 'border-emerald-100 dark:border-emerald-900/40' : 'border-red-100 dark:border-red-900/40'}`}>
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,158,11,0.55)]" />
           <div className="flex items-center gap-2 mb-2">
-            <HandCoins className="w-4 h-4 text-amber-500" />
-            <p className="text-xs text-gray-500 dark:text-slate-400 uppercase tracking-wider">Net Position</p>
+            <AppIcon name="hand-coins" size={17} className="text-amber-500 dark:text-amber-400" />
+            <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">Net Position</p>
           </div>
-          <p className={`text-xl font-bold ${summary.net >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>{fmt(Math.abs(summary.net), currency)}</p>
-          <p className="text-xs text-gray-400 mt-1">{summary.net >= 0 ? 'Net you receive' : 'Net you owe'}</p>
+          <p className={`text-xl font-bold mm-tabular ${summary.net >= 0 ? 'text-emerald-500 dark:text-emerald-400' : 'text-red-400 dark:text-rose-400'}`}>{fmt(Math.abs(summary.net), currency)}</p>
+          <p className="text-xs text-gray-400 dark:text-emerald-300/60 mt-1">{summary.net >= 0 ? 'Net you receive' : 'Net you owe'}</p>
         </motion.div>
       </div>
 
       {/* Tabs + Show settled toggle */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 p-1 bg-gray-100 dark:bg-slate-800 rounded-xl w-fit border border-slate-200/70 dark:border-emerald-500/20">
+        <div className="flex gap-1 p-1 bg-gray-100 dark:bg-[#0d1c15] rounded-xl w-fit border border-slate-200/70 dark:border-emerald-500/20">
           <button onClick={() => setActiveTab('lent')}
             className={`relative px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'lent' ? 'text-emerald-600 dark:text-emerald-300' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
             {activeTab === 'lent' && (
               <motion.span layoutId="loans-tab-pill" transition={{ type: 'spring', stiffness: 380, damping: 28 }}
                 className="absolute inset-0 rounded-lg bg-white dark:bg-emerald-500/20 border border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.28)]" />
             )}
-            <span className="relative z-10">💸 {t('i_lent')}</span>
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              <AppIcon name="trending-up" size={15} /> {t('i_lent')}
+            </span>
           </button>
           <button onClick={() => setActiveTab('borrowed')}
             className={`relative px-5 py-2 rounded-lg text-sm font-medium transition ${activeTab === 'borrowed' ? 'text-rose-500 dark:text-rose-300' : 'text-gray-500 dark:text-slate-400 hover:text-gray-700'}`}>
@@ -242,7 +246,9 @@ export default function LoansView({ currency = 'BDT' }) {
               <motion.span layoutId="loans-tab-pill" transition={{ type: 'spring', stiffness: 380, damping: 28 }}
                 className="absolute inset-0 rounded-lg bg-white dark:bg-rose-500/20 border border-rose-400/50 shadow-[0_0_16px_rgba(244,63,94,0.28)]" />
             )}
-            <span className="relative z-10">🤲 {t('i_borrowed')}</span>
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              <AppIcon name="trending-down" size={15} /> {t('i_borrowed')}
+            </span>
           </button>
         </div>
 
@@ -254,8 +260,8 @@ export default function LoansView({ currency = 'BDT' }) {
 
       {/* Loan List */}
       {filtered.length === 0 ? (
-        <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-slate-500 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700">
-          <HandCoins className="w-14 h-14 mx-auto mb-3 opacity-30" />
+        <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-emerald-200/50 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-emerald-900/45">
+          <AppIcon name="hand-coins" size={52} className="mx-auto mb-3 opacity-35 text-amber-400" />
           <p className="text-lg font-medium">{activeTab === 'lent' ? 'No money lent' : 'No money borrowed'}</p>
           <p className="text-sm">Add a new entry above</p>
         </div>
@@ -268,33 +274,33 @@ export default function LoansView({ currency = 'BDT' }) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.22, delay: idx * 0.04 }}
               whileHover={{ x: 4, y: -2 }}
-              className={`mm-neon-card ${activeTab === 'borrowed' ? 'mm-neon-rose' : ''} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm flex items-center gap-4 ${l.is_settled ? 'opacity-60 border-gray-100 dark:border-slate-700' : 'border-gray-100 dark:border-slate-700'}`}
+              className={`mm-neon-card ${activeTab === 'borrowed' ? 'mm-neon-rose' : ''} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm flex items-center gap-4 ${l.is_settled ? 'opacity-60 border-gray-100 dark:border-slate-700' : 'border-gray-100 dark:border-emerald-900/45'}`}
             >
-              <div className={`flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center ${activeTab === 'lent' ? 'bg-emerald-50 dark:bg-emerald-950/50' : 'bg-red-50 dark:bg-red-950/50'}`}>
-                <User className={`w-5 h-5 ${activeTab === 'lent' ? 'text-emerald-500' : 'text-red-400'}`} />
+              <div className={`flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center border ${activeTab === 'lent' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-500/35 text-emerald-500 dark:text-emerald-400' : 'bg-red-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-500/35 text-red-400 dark:text-rose-400'}`}>
+                <AppIcon name="user" size={20} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="font-semibold text-gray-900 dark:text-slate-100 truncate">{l.person_name}</p>
+                  <p className="font-semibold text-gray-900 dark:text-emerald-50 truncate">{l.person_name}</p>
                   {l.is_settled && <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 dark:bg-green-950/50 text-green-600 dark:text-green-400">{t('settled')}</span>}
                 </div>
-                {l.note && <p className="text-xs text-gray-400 dark:text-slate-400 truncate">{l.note}</p>}
-                <p className="text-xs text-gray-400 dark:text-slate-500 mt-0.5">
+                {l.note && <p className="text-xs text-gray-400 dark:text-emerald-300/65 truncate">{l.note}</p>}
+                <p className="text-xs text-gray-400 dark:text-emerald-300/50 mt-0.5">
                   {l.date ? new Date(l.date).toLocaleDateString('en-BD', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
                   {l.is_settled && l.settled_date ? ` · ${t('settled')} ${new Date(l.settled_date).toLocaleDateString()}` : ''}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
-                <p className={`font-bold text-lg ${activeTab === 'lent' ? 'text-emerald-500' : 'text-red-400'}`}>{fmt(l.amount, currency)}</p>
+                <p className={`font-bold text-lg mm-tabular ${activeTab === 'lent' ? 'text-emerald-500 dark:text-emerald-400' : 'text-red-400 dark:text-rose-400'}`}>{fmt(l.amount, currency)}</p>
                 {!l.is_settled && (
                   <button onClick={() => handleSettle(l.id)} title={t('mark_settled')}
                     className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-500 hover:bg-emerald-100 transition">
-                    <Check className="w-4 h-4" />
+                    <AppIcon name="check" size={16} />
                   </button>
                 )}
                 <button onClick={() => handleDelete(l.id)} title={t('delete')}
                   className="p-2 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-400 hover:bg-red-100 transition">
-                  <Trash2 className="w-4 h-4" />
+                  <AppIcon name="trash-2" size={16} />
                 </button>
               </div>
             </motion.div>
@@ -304,26 +310,31 @@ export default function LoansView({ currency = 'BDT' }) {
 
       {/* Add Loan Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-100 dark:border-slate-700">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">Add Loan Entry</h3>
-              <button onClick={() => setShowModal(false)} className="p-1 text-gray-400 hover:text-gray-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="flex gap-1 p-1 bg-gray-100 dark:bg-slate-900 rounded-xl">
-                <button type="button" onClick={() => setForm(f => ({ ...f, type: 'lent' }))}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${form.type === 'lent' ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-emerald-400 shadow' : 'text-gray-500'}`}>
-                  💸 {t('i_lent')}
-                </button>
-                <button type="button" onClick={() => setForm(f => ({ ...f, type: 'borrowed' }))}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${form.type === 'borrowed' ? 'bg-white dark:bg-slate-700 text-red-500 shadow' : 'text-gray-500'}`}>
-                  🤲 {t('i_borrowed')}
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowModal(false)}>
+          <div className="mm-neon-card mm-neon-amber bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-amber-500/35 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="h-[3px] w-full bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,190,65,0.65)]" />
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-5">
+                <h3 className="text-lg font-bold text-gray-900 dark:text-emerald-50 flex items-center gap-2">
+                  <AppIcon name="hand-coins" size={20} className="text-amber-500 dark:text-amber-400" />
+                  Add Loan Entry
+                </h3>
+                <button onClick={() => setShowModal(false)} className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-emerald-300 rounded-lg">
+                  <AppIcon name="x" size={20} />
                 </button>
               </div>
+              {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="flex gap-1 p-1 bg-gray-100 dark:bg-[#0d1c15] rounded-xl border border-gray-200 dark:border-emerald-900/50">
+                  <button type="button" onClick={() => setForm(f => ({ ...f, type: 'lent' }))}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'lent' ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 shadow border border-emerald-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
+                    <AppIcon name="trending-up" size={15} /> {t('i_lent')}
+                  </button>
+                  <button type="button" onClick={() => setForm(f => ({ ...f, type: 'borrowed' }))}
+                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'borrowed' ? 'bg-white dark:bg-rose-500/20 text-red-500 dark:text-rose-300 shadow border border-rose-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
+                    <AppIcon name="trending-down" size={15} /> {t('i_borrowed')}
+                  </button>
+                </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('person_name')}</label>
                 <input value={form.person_name} onChange={e => setForm(f => ({ ...f, person_name: e.target.value }))} required
@@ -355,6 +366,7 @@ export default function LoansView({ currency = 'BDT' }) {
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

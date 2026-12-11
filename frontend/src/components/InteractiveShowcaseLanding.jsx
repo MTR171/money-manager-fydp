@@ -5,20 +5,7 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
-import {
-  LayoutGrid,
-  GitBranch,
-  UserCheck,
-  Smartphone,
-  Sparkles,
-  ShieldCheck,
-  TrendingUp,
-  CheckCircle2,
-  ArrowDown,
-  ArrowRight,
-  Cpu,
-  Wallet,
-} from 'lucide-react';
+import AppIcon from './AppIcon';
 
 const STEPS = [
   {
@@ -38,7 +25,7 @@ const STEPS = [
     pillBg: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300',
     titleColor: 'text-emerald-200',
     iconBg: 'bg-emerald-500/20 text-emerald-300',
-    icon: Smartphone,
+    icon: 'smartphone',
   },
   {
     id: '02',
@@ -57,7 +44,7 @@ const STEPS = [
     pillBg: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300',
     titleColor: 'text-cyan-200',
     iconBg: 'bg-cyan-500/20 text-cyan-300',
-    icon: Wallet,
+    icon: 'wallet',
   },
   {
     id: '03',
@@ -76,7 +63,7 @@ const STEPS = [
     pillBg: 'bg-amber-500/15 border-amber-400/40 text-amber-300',
     titleColor: 'text-amber-200',
     iconBg: 'bg-amber-500/20 text-amber-300',
-    icon: Cpu,
+    icon: 'cpu',
   },
   {
     id: '04',
@@ -95,14 +82,14 @@ const STEPS = [
     pillBg: 'bg-violet-500/15 border-violet-400/40 text-violet-300',
     titleColor: 'text-violet-200',
     iconBg: 'bg-violet-500/20 text-violet-300',
-    icon: ShieldCheck,
+    icon: 'shield-check',
   },
 ];
 
 const RAIL_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: LayoutGrid, targetId: 'showcase-overview' },
-  { id: 'how-it-works', label: 'How It Works', icon: GitBranch, targetId: 'showcase-how-it-works' },
-  { id: 'auth', label: 'Login / Register', icon: UserCheck, targetId: 'showcase-auth' },
+  { id: 'overview', label: 'Overview', icon: 'layout-grid', targetId: 'showcase-overview' },
+  { id: 'how-it-works', label: 'How It Works', icon: 'git-branch', targetId: 'showcase-how-it-works' },
+  { id: 'auth', label: 'Login / Register', icon: 'user-check', targetId: 'showcase-auth' },
 ];
 
 const LIVE_FEED_SAMPLES = [
@@ -221,7 +208,7 @@ export default function InteractiveShowcaseLanding({ children }) {
               onClick={() => scrollToSection('showcase-how-it-works', 'how-it-works')}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white border border-white/10 hover:border-cyan-400/50 bg-white/5 transition-all"
             >
-              <GitBranch size={13} className="text-cyan-400" />
+              <AppIcon name="git-branch" size={14} className="text-cyan-400" />
               How It Works
             </button>
             <button
@@ -229,7 +216,7 @@ export default function InteractiveShowcaseLanding({ children }) {
               onClick={() => scrollToSection('showcase-auth', 'auth')}
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all active:scale-95"
             >
-              Sign In / Start <ArrowRight size={13} />
+              Sign In / Start <AppIcon name="arrow-right" size={14} />
             </button>
           </div>
         </div>
@@ -241,7 +228,6 @@ export default function InteractiveShowcaseLanding({ children }) {
         className="hidden lg:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col gap-2 p-2 rounded-[26px] bg-[#0b1613]/85 backdrop-blur-xl border border-white/10 shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
       >
         {RAIL_ITEMS.map((item) => {
-          const Icon = item.icon;
           const isActive = activeSection === item.id;
           return (
             <button
@@ -266,7 +252,7 @@ export default function InteractiveShowcaseLanding({ children }) {
                   className="absolute -right-1 top-1/2 -translate-y-1/2 w-1.5 h-3.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]"
                 />
               )}
-              <Icon size={17} className={`relative z-10 ${isActive ? 'text-emerald-300' : ''}`} />
+              <AppIcon name={item.icon} size={18} className={`relative z-10 ${isActive ? 'text-emerald-300' : ''}`} />
               <span className="relative z-10 text-center leading-tight">{item.label}</span>
             </button>
           );
@@ -317,7 +303,7 @@ export default function InteractiveShowcaseLanding({ children }) {
             className="lg:col-span-7 space-y-6"
           >
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-semibold">
-              <Sparkles size={13} className="text-amber-400 animate-pulse" />
+              <AppIcon name="sparkles" size={14} className="text-amber-400 animate-pulse" />
               <span>AI-Powered Personal Finance · EN &amp; বাংলা</span>
             </div>
 
@@ -338,14 +324,14 @@ export default function InteractiveShowcaseLanding({ children }) {
                 onClick={() => scrollToSection('showcase-auth', 'auth')}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl font-bold text-sm text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] transition-all active:scale-95"
               >
-                Open App / Sign In <ArrowRight size={16} />
+                Open App / Sign In <AppIcon name="arrow-right" size={16} />
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection('showcase-how-it-works', 'how-it-works')}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-semibold text-sm text-slate-200 border border-white/15 bg-white/5 hover:bg-white/10 hover:border-cyan-400/50 transition-all"
               >
-                Explore Pipeline <ArrowDown size={15} className="text-cyan-400 animate-bounce" />
+                Explore Pipeline <AppIcon name="arrow-down" size={15} className="text-cyan-400 animate-bounce" />
               </button>
             </div>
           </motion.div>
@@ -370,11 +356,11 @@ export default function InteractiveShowcaseLanding({ children }) {
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
                   <p className="text-[11px] text-slate-400">bKash + Rocket</p>
-                  <p className="text-lg font-bold text-emerald-300 mt-0.5">৳15,740.00</p>
+                  <p className="text-lg font-bold text-emerald-300 mt-0.5 mm-tabular">৳15,740.00</p>
                 </div>
                 <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
                   <p className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <TrendingUp size={11} className="text-amber-400" /> AI Risk Guard
+                    <AppIcon name="trending-up" size={12} className="text-amber-400" /> AI Risk Guard
                   </p>
                   <p className="text-lg font-bold text-amber-300 mt-0.5">Low · 88%</p>
                 </div>
@@ -408,7 +394,7 @@ export default function InteractiveShowcaseLanding({ children }) {
       >
         <div className="text-center max-w-2xl mx-auto mb-14 md:mb-20 space-y-3">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 text-xs font-semibold">
-            <GitBranch size={12} /> Interactive Money Pipeline
+            <AppIcon name="git-branch" size={13} /> Interactive Money Pipeline
           </span>
           <h2 className="text-2xl sm:text-4xl font-extrabold text-white">
             How Money Manager AI Works
@@ -490,7 +476,6 @@ export default function InteractiveShowcaseLanding({ children }) {
           {/* Alternating Glassmorphic Step Cards */}
           <div className="relative z-10 space-y-12 md:space-y-20">
             {STEPS.map((step, idx) => {
-              const Icon = step.icon;
               const isLeft = step.side === 'left';
               const isSelected = activeStep === step.id;
 
@@ -517,7 +502,7 @@ export default function InteractiveShowcaseLanding({ children }) {
                   >
                     <div className="flex items-center justify-between gap-2 mb-3">
                       <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border ${step.pillBg}`}>
-                        <Icon size={12} />
+                        <AppIcon name={step.icon} size={14} />
                         {step.badge}
                       </span>
                       <span className="text-[11px] text-slate-400 font-medium">{step.meta}</span>
@@ -532,7 +517,7 @@ export default function InteractiveShowcaseLanding({ children }) {
 
                     <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="inline-flex items-center gap-1.5 text-slate-300">
-                        <CheckCircle2 size={14} className="text-emerald-400 flex-shrink-0" />
+                        <AppIcon name="check-circle-2" size={15} className="text-emerald-400 flex-shrink-0" />
                         {step.checkText}
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-[#08100f] border border-white/10 font-mono text-[10px] text-slate-300">
@@ -575,7 +560,7 @@ export default function InteractiveShowcaseLanding({ children }) {
       >
         <div className="text-center max-w-lg mx-auto mb-8 space-y-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-semibold">
-            <UserCheck size={12} /> Ready to Start
+            <AppIcon name="user-check" size={14} /> Ready to Start
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
             Sign In or Create Your Account

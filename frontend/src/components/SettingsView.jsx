@@ -1,9 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  User, Target, Globe, Lock, Mail, Bell, Database, Download, Upload,
-  Trash2, AlertTriangle, CheckCircle, AlertCircle, RefreshCw,
-  ShieldCheck, Cloud, X, Smartphone, Copy, Eye, EyeOff, Send, KeyRound
-} from 'lucide-react';
+import AppIcon from './AppIcon';
 import {
   authAPI, transactionsAPI, budgetsAPI, goalsAPI, billsAPI,
   walletsAPI, loansAPI, categoriesAPI, analyticsAPI, syncAPI,
@@ -23,11 +19,11 @@ const CURRENCY_SYMBOLS = {
 };
 
 // ── Section wrapper ───────────────────────────────────────────────────────────
-const Section = ({ icon: Icon, title, subtitle, children, iconBg = 'bg-emerald-50 dark:bg-emerald-950/60', iconColor = 'text-emerald-600 dark:text-emerald-400', neon = '' }) => (
-  <div className={`mm-neon-card ${neon} bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm overflow-hidden`}>
-    <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-slate-700">
-      <div className={`p-2 rounded-xl ${iconBg}`}>
-        <Icon size={18} className={iconColor} />
+const Section = ({ icon, title, subtitle, children, iconBg = 'bg-emerald-50 dark:bg-emerald-950/60', iconColor = 'text-emerald-600 dark:text-emerald-400', neon = '' }) => (
+  <div className={`mm-neon-card ${neon} bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-emerald-900/45 shadow-sm overflow-hidden`}>
+    <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-emerald-900/45">
+      <div className={`p-2 rounded-xl border border-transparent dark:border-emerald-500/20 ${iconBg}`}>
+        <AppIcon name={icon} size={19} className={iconColor} />
       </div>
       <div>
         <h3 className="font-bold text-gray-800 dark:text-slate-100 text-sm">{title}</h3>
@@ -80,7 +76,7 @@ const Toast = ({ msg, type }) => {
     <div className={`fixed top-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white animate-fade-in ${
       ok ? 'bg-green-500' : 'bg-red-500'
     }`}>
-      {ok ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
+      {ok ? <AppIcon name="check-circle" size={16} /> : <AppIcon name="alert-circle" size={16} />}
       {msg}
     </div>
   );
@@ -590,7 +586,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
             </div>
 
             <div className="mt-4 pt-3 border-t border-gray-100 dark:border-slate-700 flex items-center justify-center gap-1.5 text-xs text-green-600 dark:text-emerald-400">
-              <ShieldCheck size={13} />
+              <AppIcon name="shield-check" size={14} />
               <span>JWT secured account</span>
             </div>
           </div>
@@ -604,7 +600,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     ? 'bg-emerald-50 dark:bg-emerald-950/60'
                     : 'bg-amber-50 dark:bg-amber-950/60'
                 }`}>
-                  <Cloud size={17} className={isOnlineState ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'} />
+                  <AppIcon name="cloud" size={18} className={isOnlineState ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'} />
                 </div>
                 <div>
                   <h3 className="font-bold text-gray-800 dark:text-slate-100 text-sm">Offline Sync Status</h3>
@@ -669,7 +665,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   : 'bg-slate-100 dark:bg-slate-700 hover:bg-emerald-50 dark:hover:bg-slate-600 text-gray-700 dark:text-slate-200 hover:text-emerald-600'
               }`}
             >
-              <RefreshCw size={13} className={syncingNow ? 'animate-spin' : ''} />
+              <AppIcon name="refresh-cw" size={14} className={syncingNow ? 'animate-spin' : ''} />
               {syncingNow
                 ? 'Syncing with Cloud…'
                 : queueCount > 0
@@ -684,7 +680,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
           {/* 1. Profile & Financial Preferences */}
           <Section
-            icon={User}
+            icon="user"
             title="Profile & Financial Preferences"
             subtitle="Changes apply to dashboard calculations and AI recommendations."
           >
@@ -723,7 +719,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   hint="Track progress toward a monthly savings target."
                 >
                   <div className="relative">
-                    <Target size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <AppIcon name="target" size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                       type="number" min="0" step="1"
                       className={`${inputCls} pl-9`}
@@ -737,7 +733,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
               <Field label="Preferred Currency" hint="Dynamically updates currency icons and formatting across the entire app.">
                 <div className="relative">
-                  <Globe size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <AppIcon name="globe" size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <select
                     className={`${inputCls} pl-9 bg-white dark:bg-slate-900`}
                     value={profile.currency}
@@ -785,7 +781,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-sm font-semibold rounded-xl transition-all"
                 >
                   {profileLoading
-                    ? <><RefreshCw size={14} className="animate-spin" /> Saving…</>
+                    ? <><AppIcon name="refresh-cw" size={15} className="animate-spin" /> Saving…</>
                     : 'Save Profile'}
                 </button>
               </div>
@@ -794,7 +790,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
           {/* 2. Notification & Alert Preferences */}
           <Section
-            icon={Bell}
+            icon="bell"
             title="Alert Preferences"
             subtitle="Customize which smart financial triggers appear in your Notification Center and toast pop-ups."
             iconBg="bg-amber-50 dark:bg-amber-950/50"
@@ -824,7 +820,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
           {/* 3. Data Management & Privacy */}
           <Section
-            icon={Database}
+            icon="database"
             title="Data Management & Cloud Persistence"
             subtitle="Auto-Vault protection, full JSON export/restore across updates, and account reset."
             iconBg="bg-emerald-50 dark:bg-emerald-950/60"
@@ -839,7 +835,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
               }`}>
                 <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
                   <span className="font-bold flex items-center gap-1.5">
-                    <ShieldCheck size={14} />
+                    <AppIcon name="shield-check" size={15} />
                     {persistenceInfo.mode === 'postgresql'
                       ? 'Cloud PostgreSQL Active (Permanent Server Storage)'
                       : persistenceInfo.mode === 'persistent-disk-sqlite'
@@ -872,11 +868,11 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     disabled={exportingBackup}
                     className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
                   >
-                    <Download size={14} />
+                    <AppIcon name="download" size={15} />
                     {exportingBackup ? 'Preparing…' : 'Export Backup'}
                   </button>
                   <label className="cursor-pointer flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap">
-                    <Upload size={14} />
+                    <AppIcon name="upload" size={15} />
                     {restoringBackup ? 'Restoring…' : 'Restore Backup'}
                     <input
                       ref={restoreInputRef}
@@ -894,7 +890,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-red-50/60 dark:bg-red-950/25 border border-red-200 dark:border-red-800/70">
                 <div>
                   <div className="flex items-center gap-1.5">
-                    <AlertTriangle size={14} className="text-red-600 dark:text-red-400" />
+                    <AppIcon name="alert-triangle" size={15} className="text-red-600 dark:text-red-400" />
                     <p className="text-sm font-bold text-red-700 dark:text-red-300">Danger Zone — Reset Account Data</p>
                   </div>
                   <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-0.5">
@@ -906,7 +902,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   onClick={() => { setResetConfirmText(''); setShowResetModal(true); }}
                   className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition-colors whitespace-nowrap"
                 >
-                  <Trash2 size={14} /> Reset Account Data
+                  <AppIcon name="trash-2" size={15} /> Reset Account Data
                 </button>
               </div>
             </div>
@@ -914,7 +910,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
           {/* 4. Auto bKash / Nagad / Rocket SMS Sync (Webhook) */}
           <Section
-            icon={Smartphone}
+            icon="smartphone"
             title="Auto bKash / Nagad / Rocket SMS Sync"
             subtitle="Connect Android (MacroDroid / SMS Forwarder) or iOS Shortcuts so incoming MFS & Bank SMS auto-save transactions and update matching Wallets."
             iconBg="bg-emerald-50 dark:bg-emerald-950/60"
@@ -942,7 +938,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     onClick={() => handleCopyText(publicWebhookUrl, 'Webhook URL')}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-xs font-semibold whitespace-nowrap"
                   >
-                    <Copy size={13} /> Copy URL
+                    <AppIcon name="copy" size={14} /> Copy URL
                   </button>
                 </div>
               </div>
@@ -952,7 +948,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                 <label className="block text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">Secret Webhook Token</label>
                 <div className="flex flex-wrap gap-2">
                   <div className="relative flex-1 min-w-[200px]">
-                    <KeyRound size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <AppIcon name="key-round" size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                     <input
                       type={showWebhookToken ? 'text' : 'password'}
                       readOnly
@@ -965,7 +961,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                       title={showWebhookToken ? 'Hide token' : 'Show token'}
                     >
-                      {showWebhookToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                      <AppIcon name={showWebhookToken ? 'eye-off' : 'eye'} size={15} />
                     </button>
                   </div>
                   <button
@@ -974,7 +970,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     onClick={() => handleCopyText(webhookToken, 'Webhook Token')}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 text-xs font-semibold disabled:opacity-50"
                   >
-                    <Copy size={13} /> Copy Token
+                    <AppIcon name="copy" size={14} /> Copy Token
                   </button>
                   <button
                     type="button"
@@ -982,7 +978,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     onClick={handleRotateWebhookToken}
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-200 text-xs font-semibold disabled:opacity-50"
                   >
-                    <RefreshCw size={13} className={rotatingToken ? 'animate-spin' : ''} /> Rotate
+                    <AppIcon name="refresh-cw" size={14} className={rotatingToken ? 'animate-spin' : ''} /> Rotate
                   </button>
                 </div>
               </div>
@@ -1002,7 +998,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     }
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
                   >
-                    <Copy size={12} /> Copy JSON Template
+                    <AppIcon name="copy" size={13} /> Copy JSON Template
                   </button>
                 </div>
                 <ol className="list-decimal list-inside space-y-1 text-gray-600 dark:text-slate-300">
@@ -1054,7 +1050,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                     onClick={handleTestWebhook}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
                   >
-                    <Send size={13} />
+                    <AppIcon name="send" size={14} />
                     {testingWebhook ? 'Syncing SMS...' : 'Test Auto-Sync Now'}
                   </button>
                 </div>
@@ -1075,7 +1071,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
           {/* 5. Account Security */}
           <Section
-            icon={Lock}
+            icon="lock"
             title="Account Security"
             subtitle="Change your login password. You'll need your registered email address."
             iconBg="bg-orange-50 dark:bg-orange-950/60"
@@ -1084,7 +1080,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
             <form onSubmit={handlePasswordReset} className="space-y-4">
               <Field label="Email Address">
                 <div className="relative">
-                  <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <AppIcon name="mail" size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="email"
                     readOnly
@@ -1132,7 +1128,7 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   className="flex items-center gap-2 px-6 py-2.5 bg-orange-500 hover:bg-orange-600 disabled:bg-gray-300 text-white text-sm font-semibold rounded-xl transition-all"
                 >
                   {pwdLoading
-                    ? <><RefreshCw size={14} className="animate-spin" /> Updating…</>
+                    ? <><AppIcon name="refresh-cw" size={15} className="animate-spin" /> Updating…</>
                     : 'Update Password'}
                 </button>
               </div>
@@ -1173,12 +1169,12 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 bg-red-100 dark:bg-red-950/70 rounded-xl">
-                  <AlertTriangle size={20} className="text-red-600 dark:text-red-400" />
+                  <AppIcon name="alert-triangle" size={20} className="text-red-600 dark:text-red-400" />
                 </div>
                 <h3 className="text-base font-bold text-gray-800 dark:text-slate-100">Reset Account Data?</h3>
               </div>
               <button onClick={() => setShowResetModal(false)} className="p-1 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg">
-                <X size={18} className="text-gray-400" />
+                <AppIcon name="x" size={18} className="text-gray-400" />
               </button>
             </div>
 

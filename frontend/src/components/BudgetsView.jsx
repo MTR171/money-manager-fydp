@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { AlertTriangle, X, Edit2, Plus, Info, CheckCircle, RotateCw, Trash2, Tag } from 'lucide-react';
+import AppIcon from './AppIcon';
 import apiClient, { budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
@@ -365,7 +365,7 @@ const MyBudgetsTab = ({ currency }) => {
             onClick={() => { setCatModalOpen(true); setCatError(''); }}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 transition-colors"
           >
-            <Tag size={13} /> + New Category
+            <AppIcon name="tag" size={14} /> + New Category
           </button>
           <button
             type="button"
@@ -373,7 +373,7 @@ const MyBudgetsTab = ({ currency }) => {
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 transition-colors"
             title="Copy last month limits and carry forward unused budget balances"
           >
-            <RotateCw size={13} /> Rollover Last Month
+            <AppIcon name="rotate-cw" size={14} /> Rollover Last Month
           </button>
           <MonthYearPicker month={month} year={year} onMonth={setMonth} onYear={setYear} />
         </div>
@@ -406,13 +406,13 @@ const MyBudgetsTab = ({ currency }) => {
           {alerts.map(cat => (
             <div key={cat} className="flex justify-between items-center bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-4 py-3 rounded-xl border border-red-200 dark:border-red-800">
               <div className="flex items-center gap-2">
-                <AlertTriangle size={18} />
+                <AppIcon name="alert-triangle" size={18} />
                 <span className="text-sm">
                   <strong>Budget Alert:</strong> {cat} has exceeded its limit!
                 </span>
               </div>
               <button onClick={() => setAlerts(prev => prev.filter(a => a !== cat))} className="hover:bg-red-100 dark:hover:bg-red-900/40 rounded p-0.5">
-                <X size={16} />
+                <AppIcon name="x" size={16} />
               </button>
             </div>
           ))}
@@ -468,7 +468,7 @@ const MyBudgetsTab = ({ currency }) => {
                           : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100'
                       }`}
                     >
-                      {hasLimit ? <><Edit2 size={12} /> Edit</> : <><Plus size={12} /> Set Limit</>}
+                      {hasLimit ? <><AppIcon name="edit-2" size={13} /> Edit</> : <><AppIcon name="plus" size={13} /> Set Limit</>}
                     </button>
                     {cat.is_custom && cat.id && (
                       <button
@@ -476,7 +476,7 @@ const MyBudgetsTab = ({ currency }) => {
                         className="p-1.5 text-red-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg"
                         title="Delete custom category"
                       >
-                        <Trash2 size={13} />
+                        <AppIcon name="trash-2" size={14} />
                       </button>
                     )}
                   </div>
@@ -486,21 +486,21 @@ const MyBudgetsTab = ({ currency }) => {
                   <div className="space-y-2">
                     <div className="flex justify-between items-end">
                       <div>
-                        <span className="text-xl font-bold text-slate-800 dark:text-slate-100">{fmt(data.spent, currency)}</span>
-                        <span className="text-slate-400 text-xs ml-1">/ {fmt(cap, currency)}</span>
+                        <span className="text-xl font-bold text-slate-800 dark:text-slate-100 mm-tabular">{fmt(data.spent, currency)}</span>
+                        <span className="text-slate-400 text-xs ml-1 mm-tabular">/ {fmt(cap, currency)}</span>
                       </div>
-                      <span className={`font-bold text-sm ${pctColor}`}>{pct}%</span>
+                      <span className={`font-bold text-sm mm-tabular ${pctColor}`}>{pct}%</span>
                     </div>
                     <ProgressBar pct={pct} />
                     <div className="flex items-center justify-between text-xs text-slate-400">
                       <span>
                         {pct >= 100
-                          ? `⚠️ Over by ${fmt(data.spent - cap, currency)}`
+                          ? `Over by ${fmt(data.spent - cap, currency)}`
                           : `${fmt(Math.max(cap - data.spent, 0), currency)} remaining`}
                       </span>
                       {data.rolloverEnabled && (
                         <span className="text-[11px] text-emerald-500 flex items-center gap-1">
-                          <RotateCw size={10} /> Auto-rollover on
+                          <AppIcon name="rotate-cw" size={11} /> Auto-rollover on
                         </span>
                       )}
                     </div>
@@ -535,7 +535,7 @@ const MyBudgetsTab = ({ currency }) => {
                 </p>
               </div>
               <button onClick={() => setIsModalOpen(false)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
-                <X size={18} className="text-slate-400" />
+                <AppIcon name="x" size={18} className="text-slate-400" />
               </button>
             </div>
 
@@ -596,7 +596,7 @@ const MyBudgetsTab = ({ currency }) => {
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100">Create Custom Category</h2>
               <button onClick={() => setCatModalOpen(false)} className="p-1 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">
-                <X size={18} className="text-slate-400" />
+                <AppIcon name="x" size={18} className="text-slate-400" />
               </button>
             </div>
             {catError && <p className="text-xs text-red-500 mb-3">{catError}</p>}
@@ -678,12 +678,11 @@ const BenchmarkTab = ({ currency }) => {
   if (!data) return <div className="text-center py-12 text-slate-400">Failed to load benchmark data.</div>;
 
   const summaryConfig = {
-    'On Track':        { color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800', icon: CheckCircle, iconColor: 'text-emerald-500' },
-    'Needs Attention': { color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800', icon: AlertTriangle, iconColor: 'text-amber-500' },
-    'High Risk':       { color: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800', icon: AlertTriangle, iconColor: 'text-red-500' },
+    'On Track':        { color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800', icon: 'check-circle',   iconColor: 'text-emerald-500' },
+    'Needs Attention': { color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',       icon: 'alert-triangle', iconColor: 'text-amber-500'   },
+    'High Risk':       { color: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800',                   icon: 'alert-triangle', iconColor: 'text-red-500'     },
   };
   const cfg = summaryConfig[data.summary] || summaryConfig['Needs Attention'];
-  const SummaryIcon = cfg.icon;
 
   const pillars = [
     { label: 'Needs (50%)', desc: 'Housing, Transport, Utilities, Healthcare', spent: data.needs_spent, target: data.needs_target, pct: data.needs_pct },
@@ -695,7 +694,7 @@ const BenchmarkTab = ({ currency }) => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="flex items-start gap-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-xl px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200 max-w-md">
-          <Info size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />
+          <AppIcon name="info" size={15} className="flex-shrink-0 mt-0.5 text-amber-500" />
           <span>
             <strong>Advisory only.</strong> The 50/30/20 rule is a benchmark, not a constraint.
           </span>
@@ -704,7 +703,7 @@ const BenchmarkTab = ({ currency }) => {
       </div>
 
       <div className={`flex items-center gap-3 px-4 py-3 rounded-xl border ${cfg.color}`}>
-        <SummaryIcon size={20} className={cfg.iconColor} />
+        <AppIcon name={cfg.icon} size={20} className={cfg.iconColor} />
         <div>
           <p className="font-semibold text-sm">{data.summary}</p>
           <p className="text-xs opacity-80">

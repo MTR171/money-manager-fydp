@@ -1,21 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Bot,
-  Send,
-  X,
-  Sparkles,
-  Loader2,
-  Zap,
-  Check,
-  Trash2,
-  RotateCcw,
-  AlertTriangle,
-  MessageSquare,
-  Wallet,
-  Calendar,
-} from 'lucide-react';
+import AppIcon from './AppIcon';
 import {
   aiAPI,
   transactionsAPI,
@@ -142,7 +128,7 @@ function ParsedTransactionConfirmCard({
       <div className="mt-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-400/50 text-xs text-emerald-800 dark:text-emerald-200 space-y-1 min-w-0 w-full max-w-full break-words">
         <div className="flex items-center justify-between gap-2 flex-wrap font-bold min-w-0">
           <span className="inline-flex items-center gap-1.5">
-            <Check size={14} className="text-emerald-500 flex-shrink-0" />
+            <AppIcon name="check" size={15} className="text-emerald-500 flex-shrink-0" />
             Saved to Transactions
           </span>
           {savedInfo?.offline && (
@@ -151,9 +137,10 @@ function ParsedTransactionConfirmCard({
             </span>
           )}
         </div>
-        <p className="text-[11px] opacity-90 break-words">
-          {draft.type === 'income' ? '💰 Income' : '💸 Expense'} • {currencySymbol}
-          {Number(draft.amount).toLocaleString()} • {draft.category} • {draft.date}
+        <p className="text-[11px] opacity-90 break-words flex items-center gap-1 flex-wrap mm-tabular">
+          <AppIcon name={draft.type === 'income' ? 'trending-up' : 'trending-down'} size={13} />
+          <span>{draft.type === 'income' ? 'Income' : 'Expense'}</span>
+          <span>• {currencySymbol}{Number(draft.amount).toLocaleString()} • {draft.category} • {draft.date}</span>
         </p>
         {draft.description && <p className="text-[11px] opacity-75 break-words">Note: {draft.description}</p>}
       </div>
@@ -171,8 +158,8 @@ function ParsedTransactionConfirmCard({
   return (
     <div className="mt-2 p-3 rounded-xl bg-slate-50 dark:bg-[#0c1a13] border border-cyan-400/45 shadow-[0_0_16px_rgba(6,182,212,0.14)] space-y-2.5 text-xs min-w-0 w-full max-w-full break-words">
       <div className="flex items-center justify-between gap-2 min-w-0">
-        <span className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0">
-          <Zap size={13} className="text-amber-400 flex-shrink-0" />
+        <span className="font-bold text-slate-800 dark:text-emerald-50 flex items-center gap-1.5 min-w-0">
+          <AppIcon name="zap" size={15} className="text-amber-400 flex-shrink-0" />
           <span className="truncate">Review Parsed Transaction</span>
         </span>
         {initialData.model_used && (
@@ -190,15 +177,16 @@ function ParsedTransactionConfirmCard({
             type="button"
             disabled={saving}
             onClick={() => setDraft((p) => ({ ...p, type: t }))}
-            className={`py-1.5 rounded-lg text-[11px] font-semibold transition-all min-w-0 ${
+            className={`inline-flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-semibold transition-all min-w-0 ${
               draft.type === t
                 ? t === 'expense'
-                  ? 'bg-rose-500 text-white shadow-xs'
-                  : 'bg-emerald-500 text-white shadow-xs'
+                  ? 'bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.35)]'
+                  : 'bg-emerald-500 text-white shadow-[0_0_12px_rgba(16,185,129,0.35)]'
                 : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
             }`}
           >
-            {t === 'expense' ? '💸 Expense' : '💰 Income'}
+            <AppIcon name={t === 'expense' ? 'trending-down' : 'trending-up'} size={13} />
+            <span>{t === 'expense' ? 'Expense' : 'Income'}</span>
           </button>
         ))}
       </div>
@@ -221,7 +209,7 @@ function ParsedTransactionConfirmCard({
         </div>
         <div className="min-w-0">
           <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
-            <Calendar size={10} /> Date
+            <AppIcon name="calendar" size={11} /> Date
           </label>
           <input
             type="date"
@@ -255,7 +243,7 @@ function ParsedTransactionConfirmCard({
         {wallets.length > 0 && (
           <div className="min-w-0">
             <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
-              <Wallet size={10} /> Wallet
+              <AppIcon name="wallet" size={11} /> Wallet
             </label>
             <select
               value={draft.wallet_id}
@@ -300,7 +288,7 @@ function ParsedTransactionConfirmCard({
           onClick={() => onConfirm(messageId, draft)}
           className="mm-neon-btn flex-1 min-w-0 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
         >
-          {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
+          {saving ? <AppIcon name="loader-2" size={14} className="animate-spin" /> : <AppIcon name="check" size={14} />}
           {saving ? 'Saving...' : 'Confirm & Save'}
         </button>
         <button
@@ -310,7 +298,7 @@ function ParsedTransactionConfirmCard({
           className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium flex items-center gap-1 flex-shrink-0"
           aria-label="Discard draft"
         >
-          <Trash2 size={13} />
+          <AppIcon name="trash-2" size={14} />
         </button>
       </div>
     </div>
@@ -582,8 +570,8 @@ function AIChatWorkspace({
       >
         <div className="px-4 py-3 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0">
-              <Sparkles size={16} className="text-amber-300" />
+            <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0 shadow-[0_0_12px_rgba(245,190,65,0.3)]">
+              <AppIcon name="sparkles" size={17} className="text-amber-300" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold leading-tight truncate">Money Manager AI</p>
@@ -601,7 +589,7 @@ function AIChatWorkspace({
                 className="p-1.5 hover:bg-white/15 rounded-lg transition-colors text-emerald-100 hover:text-white"
                 aria-label="Reset conversation"
               >
-                <RotateCcw size={14} />
+                <AppIcon name="rotate-ccw" size={15} />
               </button>
             )}
             {onClose && (
@@ -611,7 +599,7 @@ function AIChatWorkspace({
                 className="p-1.5 hover:bg-white/15 rounded-lg transition-colors"
                 aria-label="Close AI Assistant"
               >
-                <X size={16} />
+                <AppIcon name="x" size={17} />
               </button>
             )}
           </div>
@@ -619,18 +607,18 @@ function AIChatWorkspace({
       </div>
 
       {/* Mode Switcher Bar */}
-      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-[#0d1c15]/90 flex items-center justify-between gap-2 flex-shrink-0 min-w-0 max-w-full overflow-x-hidden">
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-emerald-900/50 bg-white/80 dark:bg-[#0d1c15]/90 flex items-center justify-between gap-2 flex-shrink-0 min-w-0 max-w-full overflow-x-hidden">
         <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 min-w-0 max-w-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setComposeMode('chat')}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex-shrink-0 whitespace-nowrap ${
               composeMode === 'chat'
-                ? 'bg-emerald-600 text-white shadow-xs'
+                ? 'bg-emerald-600 text-white shadow-[0_0_12px_rgba(16,185,129,0.4)]'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <MessageSquare size={12} />
+            <AppIcon name="message-square" size={13} />
             <span>Ask AI</span>
           </button>
           <button
@@ -638,16 +626,16 @@ function AIChatWorkspace({
             onClick={() => setComposeMode('quick_add')}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all flex-shrink-0 whitespace-nowrap ${
               composeMode === 'quick_add'
-                ? 'bg-amber-500 text-slate-950 shadow-xs'
+                ? 'bg-amber-500 text-slate-950 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Zap size={12} />
+            <AppIcon name="zap" size={13} />
             <span>Smart Quick Add</span>
           </button>
         </div>
 
-        <span className="text-[10px] font-medium text-slate-400 dark:text-slate-400 hidden sm:inline">
+        <span className="text-[10px] font-medium text-slate-400 dark:text-emerald-300/70 hidden sm:inline">
           {composeMode === 'quick_add' ? '1-Tap Confirm Card' : 'BDT (৳) Context Active'}
         </span>
       </div>
@@ -671,7 +659,7 @@ function AIChatWorkspace({
             >
               {m.isError && (
                 <div className="flex items-center gap-1.5 font-semibold mb-1 text-amber-700 dark:text-amber-300">
-                  <AlertTriangle size={13} />
+                  <AppIcon name="alert-triangle" size={14} />
                   <span>AI Notice</span>
                 </div>
               )}
@@ -701,7 +689,7 @@ function AIChatWorkspace({
                   disabled={sending}
                   className="mt-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-semibold transition-colors"
                 >
-                  <RotateCcw size={11} />
+                  <AppIcon name="rotate-ccw" size={12} />
                   Retry
                 </button>
               )}
@@ -722,7 +710,7 @@ function AIChatWorkspace({
           <div className="flex min-w-0 justify-start">
             <div className="min-w-0 w-[78%] sm:w-[68%] bg-white dark:bg-[#102119] border border-emerald-400/30 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-2 shadow-xs">
               <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-300 font-medium">
-                <Loader2 size={13} className="animate-spin" />
+                <AppIcon name="loader-2" size={14} className="animate-spin" />
                 <span>
                   {composeMode === 'quick_add'
                     ? 'Parsing transaction with Gemini...'
@@ -803,7 +791,7 @@ function AIChatWorkspace({
               title="Parse & confirm as transaction"
               className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1 transition-colors flex-shrink-0"
             >
-              <Zap size={13} />
+              <AppIcon name="zap" size={14} />
               <span className="hidden sm:inline">Parse</span>
             </button>
           )}
@@ -811,14 +799,14 @@ function AIChatWorkspace({
           <button
             type="submit"
             disabled={!input.trim() || sending}
-            className={`p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
+            className={`mm-neon-btn p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
               composeMode === 'quick_add'
                 ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                : 'bg-emerald-600 hover:bg-emerald-700'
+                : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400'
             }`}
             aria-label={composeMode === 'quick_add' ? 'Parse transaction' : 'Send message'}
           >
-            {composeMode === 'quick_add' ? <Zap size={15} /> : <Send size={15} />}
+            {composeMode === 'quick_add' ? <AppIcon name="zap" size={16} /> : <AppIcon name="send" size={16} />}
           </button>
         </form>
       </div>
@@ -917,8 +905,9 @@ export default function AIChat({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-          className="mm-neon-card mm-neon-cyan fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl shadow-2xl border border-emerald-400/50 dark:border-emerald-400/40 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
+          className="mm-neon-card mm-neon-cyan fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl shadow-2xl border border-emerald-400/50 dark:border-cyan-400/40 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
         >
+          <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.75)] flex-shrink-0" />
           <AIChatWorkspace
             mode="drawer"
             currency={currency}
@@ -941,9 +930,9 @@ export default function AIChat({
         title="AI Finance Assistant"
         className={`${
           stacked ? 'w-12 h-12' : 'fixed bottom-40 right-6 md:bottom-24 z-40 w-12 h-12'
-        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 text-white shadow-[0_0_24px_rgba(245,158,11,0.45)] ring-2 ring-amber-300/70 dark:ring-amber-400/60 flex items-center justify-center transition-shadow`}
+        } rounded-full bg-gradient-to-br from-amber-500 via-amber-400 to-emerald-500 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/70 dark:ring-amber-400/60 flex items-center justify-center transition-shadow`}
       >
-        {open ? <X size={20} /> : <Bot size={21} />}
+        <AppIcon name={open ? 'x' : 'bot'} size={22} />
       </motion.button>
 
       {typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer}

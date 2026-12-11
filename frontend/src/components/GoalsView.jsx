@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Trash2, Calendar, Target, Pencil, X } from 'lucide-react';
+import AppIcon, { resolveGoalIcon } from './AppIcon';
 import apiClient, { writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
@@ -243,9 +243,9 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Saving Goals</h1>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors text-sm font-semibold"
+          className="mm-neon-btn flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl transition-all text-sm font-semibold"
         >
-          <Plus size={16} /> New Goal
+          <AppIcon name="plus" size={16} /> New Goal
         </button>
       </div>
 
@@ -266,14 +266,14 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
           ))}
         </div>
       ) : goals.length === 0 ? (
-        <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-slate-700">
-          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/50 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/30 shadow-[0_0_24px_rgba(16,185,129,0.25)]">
-            <Target className="w-12 h-12 text-emerald-600 dark:text-emerald-400" />
+        <div className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-12 text-center flex flex-col items-center border border-slate-100 dark:border-emerald-900/45">
+          <div className="w-24 h-24 bg-emerald-50 dark:bg-emerald-950/60 rounded-full flex items-center justify-center mb-4 ring-1 ring-amber-400/35 shadow-[0_0_24px_rgba(16,185,129,0.28)]">
+            <AppIcon name="target" size={48} className="text-emerald-600 dark:text-emerald-400" />
           </div>
-          <h2 className="text-xl font-semibold text-slate-800 dark:text-slate-100 mb-2">No goals yet</h2>
-          <p className="text-slate-500 dark:text-slate-400 mb-6">Create your first savings goal!</p>
-          <button onClick={() => setIsCreateOpen(true)} className="mm-neon-btn flex items-center gap-2 px-6 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 text-sm font-semibold">
-            <Plus size={16} /> Create Goal
+          <h2 className="text-xl font-semibold text-slate-800 dark:text-emerald-50 mb-2">No goals yet</h2>
+          <p className="text-slate-500 dark:text-emerald-200/70 mb-6">Create your first savings goal!</p>
+          <button onClick={() => setIsCreateOpen(true)} className="mm-neon-btn flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-sm font-semibold">
+            <AppIcon name="plus" size={16} /> Create Goal
           </button>
         </div>
       ) : (
@@ -281,6 +281,8 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
           {goals.map((goal, idx) => {
             const progress = calculateProgress(goal.current_amount, goal.target_amount);
             const colorClass = getProgressBarColor(progress, goal.deadline, goal.current_amount, goal.target_amount);
+            const goalIcon = resolveGoalIcon(goal.title, goal.icon);
+            const isComplete = progress >= 100;
             return (
               <motion.div
                 key={goal.id}
@@ -288,18 +290,24 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25, delay: idx * 0.05 }}
                 whileHover={{ y: -5, scale: 1.015 }}
-                className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-6 border border-slate-100 dark:border-slate-700 relative overflow-hidden group"
+                className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-6 border border-slate-100 dark:border-emerald-900/45 relative overflow-hidden group"
               >
-                <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
+                <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.55)]" />
                 <div className="flex justify-between items-start mb-4">
                   <div className="flex items-center gap-3">
-                    <span className="text-3xl">{goal.icon}</span>
-                    <h3 className="text-lg font-semibold text-slate-800 dark:text-slate-100">{goal.title}</h3>
+                    <span className={`w-11 h-11 rounded-xl flex items-center justify-center border transition-transform group-hover:scale-105 ${
+                      isComplete
+                        ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-400/50 text-amber-500 dark:text-amber-300 shadow-[0_0_16px_rgba(245,190,65,0.32)]'
+                        : 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-400/40 text-emerald-600 dark:text-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.28)]'
+                    }`}>
+                      <AppIcon name={goalIcon} size={22} />
+                    </span>
+                    <h3 className="text-lg font-semibold text-slate-800 dark:text-emerald-50">{goal.title}</h3>
                   </div>
                   <div className="flex gap-1.5 items-center">
                     <button
                       onClick={() => { setSelectedGoal(goal); setIsDepositOpen(true); }}
-                      className="px-3 py-1 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-semibold border border-emerald-200 dark:border-emerald-700"
+                      className="px-3 py-1 bg-emerald-50 dark:bg-emerald-900/35 text-emerald-700 dark:text-emerald-300 rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/55 text-xs font-semibold border border-emerald-200 dark:border-emerald-600/50"
                     >
                       + Deposit
                     </button>
@@ -308,34 +316,34 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
                       className="p-1.5 text-gray-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-colors"
                       title="Edit goal"
                     >
-                      <Pencil size={15} />
+                      <AppIcon name="pencil" size={16} />
                     </button>
                     <button
                       onClick={() => handleDelete(goal.id)}
                       className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-colors"
                       title="Delete goal"
                     >
-                      <Trash2 size={15} />
+                      <AppIcon name="trash-2" size={16} />
                     </button>
                   </div>
                 </div>
 
-                <div className="mb-2 flex justify-between text-sm text-slate-600 dark:text-slate-400">
+                <div className="mb-2 flex justify-between text-sm text-slate-600 dark:text-emerald-200/75 mm-tabular">
                   <span>{fmt(goal.current_amount, currency)} / {fmt(goal.target_amount, currency)} saved</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">{progress}%</span>
+                  <span className="font-semibold text-slate-800 dark:text-emerald-50">{progress}%</span>
                 </div>
 
-                <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-2.5 mb-4 overflow-hidden">
+                <div className="w-full bg-slate-100 dark:bg-[#0d1c15] rounded-full h-2.5 mb-4 overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${progress}%` }}
                     transition={{ duration: 0.55, ease: 'easeOut' }}
-                    className={`${colorClass} h-2.5 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.65)]`}
+                    className={`${colorClass} h-2.5 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.7)]`}
                   />
                 </div>
 
-                <div className="flex items-center text-xs text-slate-500 dark:text-slate-400 gap-1.5 pt-3 border-t border-slate-100 dark:border-slate-700">
-                  <Calendar size={13} />
+                <div className="flex items-center text-xs text-slate-500 dark:text-emerald-300/65 gap-1.5 pt-3 border-t border-slate-100 dark:border-emerald-900/45">
+                  <AppIcon name="calendar" size={14} className="text-emerald-500 dark:text-emerald-400" />
                   <span>{getDaysUntil(goal.deadline)}</span>
                 </div>
               </motion.div>
@@ -346,58 +354,66 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
 
       {/* ── Create Modal ─────────────────────────────────────────────────── */}
       {isCreateOpen && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => setIsCreateOpen(false)}>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onClick={() => setIsCreateOpen(false)}>
+          <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-emerald-500/35 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.65)]" />
+            <div className="p-6">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Create New Goal</h2>
-              <button onClick={() => setIsCreateOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg"><X size={17} className="text-gray-500" /></button>
+              <h2 className="text-lg font-bold text-gray-800 dark:text-emerald-50">Create New Goal</h2>
+              <button onClick={() => setIsCreateOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
             </div>
             <form onSubmit={handleCreate} className="space-y-4">
               <div><label className={labelCls}>Title</label><input required type="text" className={inputCls} value={createForm.title} onChange={e => setCreateForm({...createForm, title: e.target.value})} /></div>
               <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" className={inputCls} value={createForm.target_amount} onChange={e => setCreateForm({...createForm, target_amount: e.target.value})} /></div>
               <div><label className={labelCls}>Starting Amount <span className="text-gray-400">(Optional)</span></label><input type="number" step="0.01" className={inputCls} value={createForm.current_amount} onChange={e => setCreateForm({...createForm, current_amount: e.target.value})} /></div>
               <div><label className={labelCls}>Deadline <span className="text-gray-400">(Optional)</span></label><input type="date" className={inputCls} value={createForm.deadline} onChange={e => setCreateForm({...createForm, deadline: e.target.value})} /></div>
-              <div><label className={labelCls}>Icon (Emoji)</label><input required type="text" className={inputCls} value={createForm.icon} onChange={e => setCreateForm({...createForm, icon: e.target.value})} /></div>
+              <div><label className={labelCls}>Icon Theme Tag</label><input required type="text" className={inputCls} value={createForm.icon} onChange={e => setCreateForm({...createForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setIsCreateOpen(false)} className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-                <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold">Create Goal</button>
+                <button type="submit" className="mm-neon-btn flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-sm font-semibold">Create Goal</button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* ── Edit Modal ───────────────────────────────────────────────────── */}
       {isEditOpen && selectedGoal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => setIsEditOpen(false)}>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onClick={() => setIsEditOpen(false)}>
+          <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-emerald-500/35 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.65)]" />
+            <div className="p-6">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Edit Goal</h2>
-              <button onClick={() => setIsEditOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg"><X size={17} className="text-gray-500" /></button>
+              <h2 className="text-lg font-bold text-gray-800 dark:text-emerald-50">Edit Goal</h2>
+              <button onClick={() => setIsEditOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
             </div>
             <form onSubmit={handleEdit} className="space-y-4">
               <div><label className={labelCls}>Title</label><input required type="text" className={inputCls} value={editForm.title} onChange={e => setEditForm({...editForm, title: e.target.value})} /></div>
               <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" className={inputCls} value={editForm.target_amount} onChange={e => setEditForm({...editForm, target_amount: e.target.value})} /></div>
               <div><label className={labelCls}>Deadline <span className="text-gray-400">(Optional)</span></label><input type="date" className={inputCls} value={editForm.deadline} onChange={e => setEditForm({...editForm, deadline: e.target.value})} /></div>
-              <div><label className={labelCls}>Icon (Emoji)</label><input required type="text" className={inputCls} value={editForm.icon} onChange={e => setEditForm({...editForm, icon: e.target.value})} /></div>
+              <div><label className={labelCls}>Icon Theme Tag</label><input required type="text" className={inputCls} value={editForm.icon} onChange={e => setEditForm({...editForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setIsEditOpen(false)} className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-                <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold">Save Changes</button>
+                <button type="submit" className="mm-neon-btn flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-sm font-semibold">Save Changes</button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* ── Deposit Modal ─────────────────────────────────────────────────── */}
       {isDepositOpen && selectedGoal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => setIsDepositOpen(false)}>
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onClick={() => setIsDepositOpen(false)}>
+          <div className="mm-neon-card bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-sm border border-slate-100 dark:border-emerald-500/35 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-teal-400 to-amber-400 shadow-[0_0_12px_rgba(16,185,129,0.65)]" />
+            <div className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-gray-800 dark:text-gray-100">Deposit to {selectedGoal.title}</h2>
-              <button onClick={() => setIsDepositOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg"><X size={17} className="text-gray-500" /></button>
+              <h2 className="text-lg font-bold text-gray-800 dark:text-emerald-50">Deposit to {selectedGoal.title}</h2>
+              <button onClick={() => setIsDepositOpen(false)} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-5">Progress: {fmt(selectedGoal.current_amount, currency)} / {fmt(selectedGoal.target_amount, currency)}</p>
+            <p className="text-sm text-slate-500 dark:text-emerald-200/75 mb-5 mm-tabular">Progress: {fmt(selectedGoal.current_amount, currency)} / {fmt(selectedGoal.target_amount, currency)}</p>
             <form onSubmit={handleDeposit}>
               <div className="mb-5">
                 <label className={labelCls}>Amount</label>
@@ -405,9 +421,10 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
               </div>
               <div className="flex gap-3">
                 <button type="button" onClick={() => setIsDepositOpen(false)} className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-slate-700">Cancel</button>
-                <button type="submit" className="flex-1 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-semibold">Deposit</button>
+                <button type="submit" className="mm-neon-btn flex-1 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white rounded-xl text-sm font-semibold">Deposit</button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

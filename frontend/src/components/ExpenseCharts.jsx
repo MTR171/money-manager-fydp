@@ -5,7 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine,
   AreaChart, Area
 } from 'recharts';
-import { BarChart2, PieChart as PieChartIcon } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
 const COLORS = [
@@ -68,6 +68,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
   }));
 
   const pieData = categoryBreakdown.filter(c => c.amount > 0);
+  const totalPieSpend = pieData.reduce((s, c) => s + Number(c.amount || 0), 0);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -77,51 +78,60 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32 }}
         whileHover={{ y: -3 }}
-        className="mm-neon-card mm-neon-cyan bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden group"
+        className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group"
       >
         <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
-        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-cyan-400/12 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-cyan-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
         <div className="flex items-center justify-between mb-6 relative z-10">
-          <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/30">
-              <PieChartIcon size={18} className="text-emerald-500" />
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/35 shadow-[0_0_12px_rgba(16,185,129,0.28)]">
+              <AppIcon name="pie-chart" size={19} className="text-emerald-500 dark:text-emerald-400" />
             </span>
             {t('expense_breakdown')}
           </h3>
         </div>
         {pieData.length === 0 ? (
-          <div className="flex items-center justify-center h-48 text-gray-400">
+          <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
             <div className="text-center">
-              <PieChartIcon size={48} className="mx-auto mb-2 opacity-30" />
-              <p>{t('no_expense_data')}</p>
+              <AppIcon name="pie-chart" size={44} className="mx-auto mb-2 opacity-35" />
+              <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie
-                data={pieData}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={100}
-                paddingAngle={3}
-                dataKey="amount"
-                nameKey="category"
-              >
-                {pieData.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={CATEGORY_COLORS[entry.category] || COLORS[index % COLORS.length]}
-                  />
-                ))}
-              </Pie>
-              <Tooltip content={<PieTooltip currencySymbol={currencySymbol} />} />
-              <Legend
-                formatter={(value) => <span className="text-xs text-gray-600">{value}</span>}
-              />
-            </PieChart>
-          </ResponsiveContainer>
+          <div className="relative h-[280px]">
+            <ResponsiveContainer width="100%" height={280}>
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="48%"
+                  innerRadius={58}
+                  outerRadius={96}
+                  paddingAngle={3}
+                  stroke="rgba(9, 20, 16, 0.25)"
+                  dataKey="amount"
+                  nameKey="category"
+                >
+                  {pieData.map((entry, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={CATEGORY_COLORS[entry.category] || COLORS[index % COLORS.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip content={<PieTooltip currencySymbol={currencySymbol} />} />
+                <Legend
+                  formatter={(value) => <span className="text-xs text-gray-600 dark:text-emerald-200/80">{value}</span>}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-x-0 top-[44%] -translate-y-1/2 flex flex-col items-center justify-center text-center">
+              <span className="text-[10px] uppercase tracking-wider font-semibold text-gray-400 dark:text-emerald-300/70">Total</span>
+              <span className="text-sm sm:text-base font-bold text-gray-800 dark:text-emerald-50 mm-tabular">
+                {currencySymbol}{totalPieSpend.toLocaleString('en-US', { maximumFractionDigits: 0 })}
+              </span>
+            </div>
+          </div>
         )}
       </motion.div>
 
@@ -131,22 +141,22 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, delay: 0.08 }}
         whileHover={{ y: -3 }}
-        className="mm-neon-card mm-neon-amber bg-white rounded-2xl p-6 shadow-sm border border-slate-100 relative overflow-hidden group"
+        className="mm-neon-card mm-neon-amber bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group"
       >
         <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
-        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-amber-400/12 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-amber-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
         <div className="flex items-center justify-between mb-6 relative z-10">
-          <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 ring-1 ring-amber-400/30">
-              <BarChart2 size={18} className="text-amber-500" />
+          <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 ring-1 ring-amber-400/35 shadow-[0_0_12px_rgba(245,190,65,0.28)]">
+              <AppIcon name="bar-chart-2" size={19} className="text-amber-500 dark:text-amber-400" />
             </span>
             {t('weekly_spending_trend')}
           </h3>
-          <div className="flex gap-1.5 bg-slate-100 dark:bg-[#0d1c15] p-1 rounded-xl">
+          <div className="flex gap-1.5 bg-slate-100 dark:bg-[#0d1c15] p-1 rounded-xl border border-slate-200/70 dark:border-emerald-900/50">
             <button
               onClick={() => setActiveChart('bar')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'bar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-xs' : 'text-gray-500 hover:text-gray-800'
+                activeChart === 'bar' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-[0_0_12px_rgba(16,185,129,0.4)]' : 'text-gray-500 dark:text-emerald-200/70 hover:text-gray-800 dark:hover:text-white'
               }`}
             >
               Bar
@@ -154,7 +164,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
             <button
               onClick={() => setActiveChart('line')}
               className={`px-3 py-1 text-xs rounded-lg transition-colors ${
-                activeChart === 'line' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-xs' : 'text-gray-500 hover:text-gray-800'
+                activeChart === 'line' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-semibold shadow-[0_0_12px_rgba(16,185,129,0.4)]' : 'text-gray-500 dark:text-emerald-200/70 hover:text-gray-800 dark:hover:text-white'
               }`}
             >
               Line
@@ -162,10 +172,10 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
           </div>
         </div>
         {weeklyData.length === 0 ? (
-          <div className="flex items-center justify-center h-48 text-gray-400">
+          <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
             <div className="text-center">
-              <BarChart2 size={48} className="mx-auto mb-2 opacity-30" />
-              <p>{t('no_expense_data')}</p>
+              <AppIcon name="bar-chart-2" size={44} className="mx-auto mb-2 opacity-35" />
+              <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (
@@ -179,9 +189,9 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
                     <stop offset="100%" stopColor="#3b82f6" />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
-                <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(16, 185, 129, 0.14)" />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: '#8fb8a6' }} axisLine={{ stroke: 'rgba(16, 185, 129, 0.2)' }} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#8fb8a6' }} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
                 <Bar dataKey="amount" fill="url(#weeklyBarGrad)" name="Spent" radius={[6, 6, 0, 0]} />
                 {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#f59e0b" strokeDasharray="5 5" strokeWidth={2} label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#f59e0b' }} />}
@@ -200,9 +210,9 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
                     <stop offset="100%" stopColor="#10b981" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2f2ea" />
-                <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(16, 185, 129, 0.14)" />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: '#8fb8a6' }} axisLine={{ stroke: 'rgba(16, 185, 129, 0.2)' }} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: '#8fb8a6' }} axisLine={false} tickLine={false} />
                 <Tooltip content={<CustomTooltip currencySymbol={currencySymbol} />} />
                 <Area type="monotone" dataKey="amount" stroke="url(#weeklyLineStroke)" strokeWidth={3} fill="url(#weeklyAreaFill)" dot={{ fill: '#f59e0b', stroke: '#10b981', strokeWidth: 2, r: 4.5 }} activeDot={{ r: 6, fill: '#f59e0b', stroke: '#ffffff', strokeWidth: 2 }} name="Spent" />
                 {weeklyBudget > 0 && <ReferenceLine y={weeklyBudget} stroke="#f43f5e" strokeDasharray="5 5" strokeWidth={1.75} label={{ value: 'Budget', position: 'right', fontSize: 10, fill: '#f43f5e' }} />}

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, PieChart, Pie, Cell } from 'recharts';
 import apiClient, { analyticsAPI, transactionsAPI } from '../api/client';
-import { Download, TrendingUp, AlertTriangle } from 'lucide-react';
+import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
 const fmt = (amount, currency = 'BDT') => {
@@ -230,22 +230,22 @@ export default function ReportsView({ currency = 'BDT' }) {
             onClick={handleShowForecast}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
               showForecast
-                ? 'bg-emerald-600 text-white border-emerald-600'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-[0_0_16px_rgba(16,185,129,0.4)]'
                 : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
             }`}
           >
-            <TrendingUp size={14} /> {forecastLoading ? 'Loading...' : t('forecast')}
+            <AppIcon name="trending-up" size={15} /> {forecastLoading ? 'Loading...' : t('forecast')}
           </button>
           <button
             type="button"
             onClick={handleShowAnomalies}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
               showAnomalies
-                ? 'bg-amber-500 text-white border-amber-500'
+                ? 'bg-amber-500 text-white border-amber-500 shadow-[0_0_16px_rgba(245,190,65,0.4)]'
                 : 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40'
             }`}
           >
-            <AlertTriangle size={14} /> {anomaliesLoading ? 'Checking...' : t('anomalies')}
+            <AppIcon name="alert-triangle" size={15} /> {anomaliesLoading ? 'Checking...' : t('anomalies')}
           </button>
           <button
             type="button"
@@ -253,7 +253,7 @@ export default function ReportsView({ currency = 'BDT' }) {
             disabled={exportingPdf}
             className="mm-neon-btn flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white transition-all disabled:opacity-60"
           >
-            <Download size={14} /> {exportingPdf ? 'Generating PDF...' : t('export_pdf')}
+            <AppIcon name="download" size={15} /> {exportingPdf ? 'Generating PDF...' : t('export_pdf')}
           </button>
         </div>
       </div>
@@ -268,10 +268,10 @@ export default function ReportsView({ currency = 'BDT' }) {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                <TrendingUp size={17} className="text-emerald-500" /> Personal Spending Forecast ({forecastMeta.forecast_month})
+                <AppIcon name="trending-up" size={18} className="text-emerald-500" /> Personal Spending Forecast ({forecastMeta.forecast_month})
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Projected end-of-month total based on your historical spending velocity: <strong className="text-emerald-500">{fmt(forecastMeta.total_projected, currency)}</strong>
+                Projected end-of-month total based on your historical spending velocity: <strong className="text-emerald-500 mm-tabular">{fmt(forecastMeta.total_projected, currency)}</strong>
               </p>
             </div>
           </div>
@@ -283,9 +283,9 @@ export default function ReportsView({ currency = 'BDT' }) {
                 <div key={item.category} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700">
                   <div className="flex justify-between items-center mb-1">
                     <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.category}</span>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{item.pct_used}%</span>
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mm-tabular">{item.pct_used}%</span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mm-tabular">
                     Spent: <strong>{fmt(item.spent_so_far, currency)}</strong> / Projected: <strong>{fmt(item.projected_total, currency)}</strong>
                   </p>
                   <div className="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-1.5 mt-2 overflow-hidden">
@@ -306,7 +306,7 @@ export default function ReportsView({ currency = 'BDT' }) {
           className="mm-neon-card mm-neon-amber bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-amber-200/70 dark:border-amber-800/50 space-y-3"
         >
           <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
-            <AlertTriangle size={17} className="text-amber-500" /> Anomaly Detection (3x Above Category Average)
+            <AppIcon name="alert-triangle" size={18} className="text-amber-500" /> Anomaly Detection (3x Above Category Average)
           </h2>
           {anomalies.length === 0 ? (
             <p className="text-sm text-emerald-600 dark:text-emerald-400">No unusual spending spikes detected in your transaction history!</p>
