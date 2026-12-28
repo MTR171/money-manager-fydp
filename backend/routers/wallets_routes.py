@@ -15,8 +15,8 @@ class WalletCreate(BaseModel):
     name: str
     type: str = "cash"
     balance: float = 0.0
-    color: str = "#10b981"
-    icon: str = "💵"
+    color: Optional[str] = None
+    icon: Optional[str] = None
 
 class WalletUpdate(BaseModel):
     name: Optional[str] = None
@@ -32,9 +32,26 @@ class TransferCreate(BaseModel):
     note: Optional[str] = None
     date: Optional[str] = None
 
-# ── ICON MAP ─────────────────────────────────────────────────────────────────
-WALLET_ICONS = {"cash": "💵", "bkash": "📱", "nagad": "🟠", "bank": "🏦", "other": "👛"}
-WALLET_COLORS = {"cash": "#f59e0b", "bkash": "#e11d48", "nagad": "#f97316", "bank": "#3b82f6", "other": "#8b5cf6"}
+# ── WALLET SUBTYPE CONFIG ────────────────────────────────────────────────────
+VALID_WALLET_TYPES = {"cash", "bkash", "nagad", "rocket", "bank", "other"}
+WALLET_ICONS = {"cash": "💵", "bkash": "📱", "nagad": "🟠", "rocket": "🚀", "bank": "🏦", "other": "👛"}
+WALLET_COLORS = {"cash": "#f59e0b", "bkash": "#e11d48", "nagad": "#f97316", "rocket": "#9333ea", "bank": "#3b82f6", "other": "#8b5cf6"}
+
+def _normalize_wallet_type(raw_type: Optional[str]) -> str:
+    t = (raw_type or "other").strip().lower()
+    if t in VALID_WALLET_TYPES:
+        return t
+    if "bkash" in t or "b-kash" in t:
+        return "bkash"
+    if "nagad" in t:
+        return "nagad"
+    if "rocket" in t or "dbbl" in t or "16216" in t:
+        return "rocket"
+    if "bank" in t:
+        return "bank"
+    if "cash" in t:
+        return "cash"
+    return "other"
 
 # ── GET all wallets ───────────────────────────────────────────────────────────
 @router.get("")
@@ -60,12 +77,13 @@ def get_wallets(current_user: User = Depends(get_current_user), db: Session = De
 # ── POST create wallet ────────────────────────────────────────────────────────
 @router.post("")
 def create_wallet(payload: WalletCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    icon = payload.icon or WALLET_ICONS.get(payload.type, "👛")
-    color = payload.color or WALLET_COLORS.get(payload.type, "#10b981")
+    w_type = _normalize_wallet_type(payload.type)
+    icon = (payload.icon or "").strip() or WALLET_ICONS.get(w_type, "👛")
+    color = (payload.color or "").strip() or WALLET_COLORS.get(w_type, "#10b981")
     wallet = Wallet(
         user_id=current_user.id,
-        name=payload.name,
-        type=payload.type,
+        name=payload.name.strip(),
+        type=w_type,
         balance=payload.balance,
         color=color,
         icon=icon,
@@ -82,9 +100,9 @@ def update_wallet(wallet_id: int, payload: WalletUpdate, current_user: User = De
     if not wallet:
         raise HTTPException(status_code=404, detail="Wallet not found")
     if payload.name is not None:
-        wallet.name = payload.name
+        wallet.name = payload.name.strip()
     if payload.type is not None:
-        wallet.type = payload.type
+        wallet.type = _normalize_wallet_type(payload.type)
     if payload.balance is not None:
         wallet.balance = payload.balance
     if payload.color is not None:
@@ -93,7 +111,7 @@ def update_wallet(wallet_id: int, payload: WalletUpdate, current_user: User = De
         wallet.icon = payload.icon
     db.commit()
     db.refresh(wallet)
-    return {"message": "Wallet updated", "wallet": {"id": wallet.id, "name": wallet.name, "balance": wallet.balance}}
+    return {"message": "Wallet updated", "wallet": {"id": wallet.id, "name": wallet.name, "type": wallet.type, "balance": wallet.balance, "color": wallet.color, "icon": wallet.icon}}
 
 # ── DELETE wallet ─────────────────────────────────────────────────────────────
 @router.delete("/{wallet_id}")

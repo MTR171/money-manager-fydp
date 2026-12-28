@@ -114,8 +114,8 @@ class Wallet(Base):
     __tablename__ = 'wallets'
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey('users.id'), index=True)
-    name = Column(String)           # e.g. 'My bKash', 'Cash Wallet'
-    type = Column(String, default='cash')  # cash | bkash | nagad | bank | other
+    name = Column(String)           # e.g. 'My bKash', 'Cash Wallet', 'Rocket'
+    type = Column(String, default='cash')  # cash | bkash | nagad | rocket | bank | other
     balance = Column(Float, default=0.0)
     color = Column(String, default='#10b981')   # hex color
     icon = Column(String, default='💵')          # emoji icon

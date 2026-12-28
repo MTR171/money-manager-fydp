@@ -133,20 +133,101 @@ def predict_category(
     return {"category": "Other", "confidence": 0.0, "source": "default"}
 
 
+_SECONDARY_AMOUNT_PREFIX_RE = re.compile(
+    r"(?:fee|charge|comm(?:ission)?|vat|tax|bal(?:ance)?|new\s+bal(?:ance)?|curr(?:ent)?\s+bal(?:ance)?|"
+    r"avbl\.?\s*bal(?:ance)?|available\s+bal(?:ance)?|limit|min(?:imum)?|max(?:imum)?)\s*[:.\-]?\s*$",
+    re.IGNORECASE,
+)
+
+_OTP_KEYWORDS = (
+    "otp", "verification code", "one time password", "one-time password",
+    "pin reset", "secret code", "security code", "do not share", "never share",
+    "login code", "2fa", "passcode", "verify your",
+)
+
+_TX_CONFIRMED_SIGNALS = (
+    "trxid", "trx id", "txnid", "txn id", "ref id",
+    "cash out", "cash-out", "cashout", "cash in", "cash-in", "cashin",
+    "send money", "send-money", "money received", "you have received",
+    "received tk", "received bdt", "received ৳", "received from",
+    "debited", "credited", "payment tk", "payment bdt", "payment ৳",
+    "payment of", "paid tk", "paid bdt", "paid ৳", "bill pay",
+    "recharge successful", "mobile recharge", "purchase of",
+)
+
+
+def detect_mfs_provider(text: str, sender: str = "") -> str:
+    """Detect Bangladesh MFS / Bank provider case-insensitively from sender and SMS body."""
+    combined = f"{sender or ''} {text or ''}".lower()
+    if any(k in combined for k in ("bkash", "b-kash", "b kash", "16247")):
+        return "bKash"
+    if any(k in combined for k in ("nagad", "16167")):
+        return "Nagad"
+    if any(k in combined for k in ("rocket", "dbbl", "16216", "dutch-bangla", "dutch bangla")):
+        return "Rocket"
+    if any(k in combined for k in ("credited", "debited", "a/c", "account", "card", "citybank", "brac", "ebl", "islami bank", "sonali", "scb", "bank")):
+        return "Bank"
+    return "Receipt/SMS"
+
+
+def is_non_transaction_sms(text: str) -> bool:
+    """Return True for OTPs, security alerts, or balance-only SMS that should not log transactions."""
+    low = (text or "").lower()
+    if any(k in low for k in _OTP_KEYWORDS) and not any(sig in low for sig in _TX_CONFIRMED_SIGNALS):
+        return True
+    # Balance-only check SMS with no transaction action verb
+    if any(k in low for k in ("your balance is", "current balance", "available balance")) and not any(
+        sig in low for sig in _TX_CONFIRMED_SIGNALS
+    ):
+        return True
+    return False
+
+
 def _extract_amount(text: str) -> Optional[float]:
-    patterns = [
-        r"(?:amount[:\s]*(?:tk\.?|bdt|৳)?|total[:\s]*(?:tk\.?|bdt|৳)?|net\s+payable[:\s]*|grand\s+total[:\s]*|paid[:\s]*(?:tk\.?|bdt|৳)?|tk\.?|bdt|৳|rs\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
-        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk\.?|bdt|৳|taka)",
+    """
+    Extract primary transaction amount supporting Tk, Tk., Tk:, BDT, ৳, Taka, Rs.
+    Prefers non-fee/non-balance amounts so 'Fee Tk 0.00' or 'Bal Tk 1,200.00' don't hijack the amount.
+    """
+    primary_candidates: List[float] = []
+    secondary_candidates: List[float] = []
+
+    currency_patterns = [
+        r"(?:tk\.?|bdt|৳|rs\.?)\s*[:\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
+        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk\.?|bdt|৳|taka)\b",
     ]
-    for pat in patterns:
-        m = re.search(pat, text, re.IGNORECASE)
-        if m:
+    for pat in currency_patterns:
+        for m in re.finditer(pat, text, re.IGNORECASE):
             try:
                 val = float(m.group(1).replace(",", ""))
-                if val > 0:
-                    return val
             except ValueError:
-                pass
+                continue
+            if val <= 0:
+                continue
+            prefix = text[max(0, m.start() - 22):m.start()]
+            if _SECONDARY_AMOUNT_PREFIX_RE.search(prefix):
+                secondary_candidates.append(val)
+            else:
+                primary_candidates.append(val)
+
+    if primary_candidates:
+        return primary_candidates[0]
+
+    # Explicit labeled amount fallback (e.g. "Amount: 500.00", "Total: 1,200")
+    labeled_pat = r"(?:amount|total|net\s+payable|grand\s+total)\s*[:\-]\s*(?:tk\.?|bdt|৳|rs\.?)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"
+    m_lbl = re.search(labeled_pat, text, re.IGNORECASE)
+    if m_lbl:
+        try:
+            val = float(m_lbl.group(1).replace(",", ""))
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+
+    if secondary_candidates:
+        # Never treat a pure "limit"/"balance" SMS without a transaction verb as a transaction
+        low = text.lower()
+        if any(sig in low for sig in _TX_CONFIRMED_SIGNALS):
+            return secondary_candidates[0]
     return None
 
 
@@ -168,9 +249,14 @@ def _extract_date_iso(text: str) -> str:
     return datetime.utcnow().strftime("%Y-%m-%dT12:00:00.000Z")
 
 
-def parse_sms_or_receipt(raw_text: str, user_id: Optional[int] = None, db: Any = None) -> List[Dict[str, Any]]:
+def parse_sms_or_receipt(
+    raw_text: str,
+    user_id: Optional[int] = None,
+    db: Any = None,
+    sender: str = "",
+) -> List[Dict[str, Any]]:
     """
-    Parse Bangladeshi MFS/Bank SMS messages (bKash, Nagad, Rocket, DBBL, Bank)
+    Parse Bangladeshi MFS/Bank SMS messages (bKash, Nagad, Rocket, 16216, DBBL, Bank)
     or receipt OCR text into structured transaction drafts.
     """
     if not raw_text or not raw_text.strip():
@@ -182,7 +268,7 @@ def parse_sms_or_receipt(raw_text: str, user_id: Optional[int] = None, db: Any =
         lines = [l.strip() for l in text.splitlines() if l.strip()]
         sms_like_lines = [
             l for l in lines
-            if re.search(r"\b(bkash|nagad|rocket|received|cash in|cash out|send money|payment|debited|credited|recharge)\b", l, re.IGNORECASE)
+            if re.search(r"\b(bkash|b-kash|nagad|rocket|dbbl|16216|received|cash[\s-]?in|cash[\s-]?out|send[\s-]?money|payment|debited|credited|recharge)\b", l, re.IGNORECASE)
             and _extract_amount(l)
         ]
         if len(sms_like_lines) > 1:
@@ -190,9 +276,12 @@ def parse_sms_or_receipt(raw_text: str, user_id: Optional[int] = None, db: Any =
 
     parsed: List[Dict[str, Any]] = []
     for chunk in chunks:
+        if is_non_transaction_sms(chunk):
+            continue
+
         amt = _extract_amount(chunk)
         if amt is None:
-            total_line = re.search(r"(?:total|payable|amount|net|bill)\D{0,15}([0-9][0-9,]*(?:\.[0-9]{1,2})?)", chunk, re.IGNORECASE)
+            total_line = re.search(r"(?:total|payable|grand\s+total|net\s+payable)\D{0,15}([0-9][0-9,]*(?:\.[0-9]{1,2})?)", chunk, re.IGNORECASE)
             if total_line:
                 try:
                     amt = float(total_line.group(1).replace(",", ""))
@@ -202,30 +291,32 @@ def parse_sms_or_receipt(raw_text: str, user_id: Optional[int] = None, db: Any =
             continue
 
         low = chunk.lower()
-        provider = "Receipt/SMS"
-        if "bkash" in low or "b-kash" in low:
-            provider = "bKash"
-        elif "nagad" in low:
-            provider = "Nagad"
-        elif "rocket" in low or "dbbl" in low:
-            provider = "Rocket/DBBL"
-        elif "credited" in low or "debited" in low or "a/c" in low or "card" in low:
-            provider = "Bank"
+        provider = detect_mfs_provider(chunk, sender=sender)
 
-        income_signals = [
-            "you have received", "money received", "cash in", "cash-in",
-            "credited", "received tk", "received bdt", "deposit", "refund"
-        ]
-        expense_signals = [
-            "cash out", "cash-out", "send money", "payment", "paid",
-            "debited", "purchase", "recharge", "bill pay", "total", "payable"
-        ]
+        income_signals = (
+            "you have received", "money received", "received from",
+            "received tk", "received bdt", "received ৳", "cash in", "cash-in",
+            "cashin", "add money", "credited", "deposit", "refund", "remittance",
+            "salary", "bonus",
+        )
+        expense_signals = (
+            "cash out", "cash-out", "cashout", "send money", "send-money",
+            "sent tk", "sent bdt", "sent ৳", "sent to", "payment", "paid",
+            "pay bill", "bill pay", "debited", "debit", "purchase", "recharge",
+            "airtime", "transfer to", "withdrawn", "total", "payable",
+        )
+        has_income = any(sig in low for sig in income_signals) or bool(re.search(r"\breceived\b", low))
+        has_expense = any(sig in low for sig in expense_signals)
         tx_type = "expense"
-        if any(sig in low for sig in income_signals) and not any(
-            es in low for es in ["cash out", "payment", "send money", "debited", "purchase", "recharge"]
+        if has_income and not any(
+            es in low for es in (
+                "cash out", "cash-out", "cashout", "payment", "send money", "send-money",
+                "sent to", "sent tk", "sent bdt", "sent ৳", "debited", "purchase",
+                "recharge", "bill pay", "pay bill", "withdrawn",
+            )
         ):
             tx_type = "income"
-        elif any(sig in low for sig in expense_signals):
+        elif has_expense:
             tx_type = "expense"
 
         merchant_match = re.search(r"(?:to|at|from|merchant|ref)[:\s]+([A-Za-z0-9 ._\-&]{2,40})", chunk, re.IGNORECASE)
@@ -238,7 +329,7 @@ def parse_sms_or_receipt(raw_text: str, user_id: Optional[int] = None, db: Any =
 
         cat_pred = predict_category(chunk, amt, user_id=user_id, db=db)
         if cat_pred["category"] == "Other":
-            if "recharge" in low or "bill" in low:
+            if "recharge" in low or "bill" in low or "airtime" in low:
                 cat_pred["category"] = "Utilities"
 
         parsed.append({

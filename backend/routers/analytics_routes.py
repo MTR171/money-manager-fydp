@@ -1,4 +1,7 @@
 import calendar
+import hmac
+import json
+import logging
 import os
 import re
 import secrets
@@ -7,13 +10,18 @@ from typing import Dict, Any, List, Optional
 
 import joblib
 from fastapi import APIRouter, Depends, Query, Header, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, case
 from sqlalchemy.orm import Session
 
 from auth import get_current_user
 from database import get_db
-from ml.auto_categorizer import predict_category, parse_sms_or_receipt
+from ml.auto_categorizer import (
+    detect_mfs_provider,
+    is_non_transaction_sms,
+    parse_sms_or_receipt,
+    predict_category,
+)
 from models import User, Transaction, Budget, CategoryBudget, Wallet, LoanEntry, Goal, Bill
 from schemas import (
     RuleBasedAnalysis, RecommendationAlert, MLPredictRequest, MLPredictResponse,
@@ -964,6 +972,71 @@ def conversational_assistant(
 
 # ─── Automatic MFS / Bank SMS Webhook (bKash, Nagad, Rocket, Bank) ──────────
 
+_sms_logger = logging.getLogger("money_manager.sms_webhook")
+if not _sms_logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s %(message)s"))
+    _sms_logger.addHandler(_handler)
+_sms_logger.setLevel(logging.INFO)
+_sms_logger.propagate = False
+
+
+def _log_sms_event(
+    *,
+    http_status: int,
+    parse_status: str,
+    sender: str = "",
+    matched_provider: str = "",
+    matched_wallet: Optional[str] = None,
+    user_id: Optional[int] = None,
+    token_present: bool = False,
+    reason: str = "",
+) -> None:
+    """Emit structured log for Render debugging without EVER logging raw secret tokens."""
+    _sms_logger.info(
+        json.dumps(
+            {
+                "event": "sms_webhook",
+                "http_status": http_status,
+                "parse_status": parse_status,
+                "sender": (sender or "")[:40],
+                "matched_provider": matched_provider or "unknown",
+                "matched_wallet": matched_wallet,
+                "user_id": user_id,
+                "token_present": bool(token_present),
+                "reason": reason,
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
+class SmsWebhookRequest(BaseModel):
+    token: Optional[str] = None
+    sender: Optional[str] = ""
+    text: Optional[str] = None
+    # Optional legacy aliases kept for backward compatibility with forwarder apps
+    from_sender: Optional[str] = Field(default=None, alias="from")
+    message: Optional[str] = None
+    sms: Optional[str] = None
+    body: Optional[str] = None
+    content: Optional[str] = None
+    wallet_name: Optional[str] = None
+    wallet: Optional[str] = None
+
+    model_config = ConfigDict(populate_by_name=True, extra="ignore")
+
+
+def _first_non_empty(*values: Any) -> str:
+    for v in values:
+        if v is None:
+            continue
+        s = str(v).strip()
+        if s:
+            return s
+    return ""
+
+
 def _ensure_webhook_token(user: User, db: Session) -> str:
     if not user.sms_webhook_token:
         user.sms_webhook_token = secrets.token_urlsafe(24)
@@ -995,24 +1068,41 @@ def _match_user_wallet(
             if w.name and w.name.strip().lower() == ew:
                 return w
 
-    # Priority 2: MFS / Bank keyword match against wallet name or type
-    tokens = []
-    if "bkash" in joined or "b-kash" in joined:
-        tokens.extend(["bkash", "b-kash"])
-    if "nagad" in joined:
-        tokens.append("nagad")
-    if "rocket" in joined or "dbbl" in joined or "16216" in joined:
-        tokens.extend(["rocket", "dbbl"])
-    if "bank" in joined:
-        tokens.append("bank")
-    if "cash" in joined and "cash in" not in joined and "cash out" not in joined:
-        tokens.append("cash")
+    # Priority 2: Ordered provider matching (exact subtype first, then name aliases for existing Postgres rows)
+    def _find_by(target_types, name_tokens):
+        for w in wallets:
+            if (w.type or "").strip().lower() in target_types:
+                return w
+        for w in wallets:
+            w_name = (w.name or "").strip().lower()
+            if any(tok in w_name for tok in name_tokens):
+                return w
+        return None
 
-    for w in wallets:
-        w_name = (w.name or "").lower()
-        w_type = (w.type or "").lower()
-        if any(tok in w_name or tok == w_type for tok in tokens):
-            return w
+    if any(k in joined for k in ("bkash", "b-kash", "b kash", "16247")):
+        match = _find_by({"bkash"}, ("bkash", "b-kash", "b kash"))
+        if match:
+            return match
+    if any(k in joined for k in ("nagad", "16167")):
+        match = _find_by({"nagad"}, ("nagad",))
+        if match:
+            return match
+    if any(k in joined for k in ("rocket", "dbbl", "16216", "dutch-bangla", "dutch bangla")):
+        # Prefer dedicated Rocket wallet (or wallet named "rocket") over a generic DBBL Bank account
+        match = _find_by({"rocket"}, ("rocket",))
+        if match:
+            return match
+        match = _find_by(set(), ("dbbl", "16216", "dutch-bangla", "dutch bangla"))
+        if match:
+            return match
+    if "bank" in joined:
+        match = _find_by({"bank"}, ("bank",))
+        if match:
+            return match
+    if "cash" in joined and not re.search(r"cash[\s-]?in|cash[\s-]?out", joined):
+        match = _find_by({"cash"}, ("cash",))
+        if match:
+            return match
     return None
 
 
@@ -1058,75 +1148,136 @@ async def receive_sms_webhook(
     """
     Receive forwarded bKash / Nagad / Rocket / Bank SMS from Android (MacroDroid, Tasker,
     SMS Forwarder) or iOS Shortcuts, parse amount/type/category, auto-match Wallet & save Transaction.
-    Token can be sent in JSON body ('token'), query (?token=...), or header ('X-Webhook-Token').
+    Canonical JSON schema: { "token": "...", "sender": "...", "text": "..." }.
+    Token can also be supplied via query (?token=...) or header ('X-Webhook-Token').
     """
-    body_data: Dict[str, Any] = {}
+    raw_dict: Dict[str, Any] = {}
     content_type = (request.headers.get("content-type") or "").lower()
     try:
         if "application/json" in content_type:
             parsed_json = await request.json()
-            if isinstance(parsed_json, dict):
-                body_data = parsed_json
+            if not isinstance(parsed_json, dict):
+                _log_sms_event(http_status=400, parse_status="bad_request", reason="JSON body must be an object")
+                raise HTTPException(status_code=400, detail="JSON body must be an object with { token, sender, text }")
+            raw_dict = parsed_json
         elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
             form = await request.form()
-            body_data = dict(form)
+            raw_dict = dict(form)
         else:
             raw_bytes = await request.body()
             raw_str = raw_bytes.decode("utf-8", errors="ignore").strip()
             if raw_str.startswith("{"):
-                import json
-                body_data = json.loads(raw_str)
+                parsed_json = json.loads(raw_str)
+                if isinstance(parsed_json, dict):
+                    raw_dict = parsed_json
             elif raw_str:
-                body_data = {"text": raw_str}
-    except Exception:
-        body_data = {}
+                raw_dict = {"text": raw_str}
+    except HTTPException:
+        raise
+    except (json.JSONDecodeError, ValueError):
+        _log_sms_event(http_status=400, parse_status="bad_request", reason="Malformed JSON body")
+        raise HTTPException(status_code=400, detail="Malformed JSON body. Expected { token, sender, text }.")
 
-    auth_token = (
-        x_webhook_token
-        or body_data.get("token")
-        or token
-        or ""
-    ).strip()
+    try:
+        payload = SmsWebhookRequest.model_validate(raw_dict)
+    except Exception:
+        _log_sms_event(http_status=400, parse_status="bad_request", reason="Invalid request schema")
+        raise HTTPException(status_code=400, detail="Invalid payload schema. Expected { token, sender, text }.")
+
+    auth_token = _first_non_empty(x_webhook_token, payload.token, token)
+    sender = _first_non_empty(payload.sender, payload.from_sender)
+    explicit_wallet = _first_non_empty(payload.wallet_name, payload.wallet)
+    raw_text = _first_non_empty(payload.text, payload.message, payload.sms, payload.body, payload.content)
+    detected_provider = detect_mfs_provider(raw_text, sender=sender)
+
     if not auth_token:
+        _log_sms_event(
+            http_status=401,
+            parse_status="auth_error",
+            sender=sender,
+            matched_provider=detected_provider,
+            token_present=False,
+            reason="Missing webhook token",
+        )
         raise HTTPException(status_code=401, detail="Missing webhook token")
 
     user = db.query(User).filter(User.sms_webhook_token == auth_token).first()
-    if not user:
+    if not user or not hmac.compare_digest(str(user.sms_webhook_token or "").strip(), auth_token):
+        _log_sms_event(
+            http_status=401,
+            parse_status="auth_error",
+            sender=sender,
+            matched_provider=detected_provider,
+            token_present=True,
+            reason="Invalid webhook token",
+        )
         raise HTTPException(status_code=401, detail="Invalid webhook token")
 
-    sender = str(body_data.get("sender") or body_data.get("from") or "").strip()
-    explicit_wallet = str(body_data.get("wallet_name") or body_data.get("wallet") or "").strip()
-    raw_text = str(
-        body_data.get("text")
-        or body_data.get("message")
-        or body_data.get("sms")
-        or body_data.get("body")
-        or body_data.get("content")
-        or ""
-    ).strip()
-
     if not raw_text:
-        return {"status": "ignored", "imported_count": 0, "message": "Empty SMS body"}
-
-    # Prepend sender hint if SMS body itself doesn't name the provider (e.g. sender='bKash'/'Nagad'/'16216')
-    text_for_parse = raw_text
-    if sender and sender.lower() not in raw_text.lower():
-        text_for_parse = f"{sender} {raw_text}"
-
-    items = parse_sms_or_receipt(text_for_parse, user_id=user.id, db=db)
-    if not items:
+        reason = "Empty SMS body"
+        _log_sms_event(
+            http_status=200,
+            parse_status="ignored",
+            sender=sender,
+            matched_provider=detected_provider,
+            user_id=user.id,
+            token_present=True,
+            reason=reason,
+        )
         return {
             "status": "ignored",
+            "reason": reason,
+            "matched_wallet": None,
+            "matched_provider": detected_provider,
             "imported_count": 0,
-            "message": "No monetary transaction detected (OTP or non-transaction SMS ignored)",
+            "transactions": [],
+            "matched_wallets": [],
+            "message": reason,
+        }
+
+    items = parse_sms_or_receipt(raw_text, user_id=user.id, db=db, sender=sender)
+    if not items:
+        reason = (
+            "Ignored OTP or security/balance alert SMS"
+            if is_non_transaction_sms(raw_text)
+            else "No monetary transaction detected in SMS"
+        )
+        _log_sms_event(
+            http_status=200,
+            parse_status="ignored",
+            sender=sender,
+            matched_provider=detected_provider,
+            user_id=user.id,
+            token_present=True,
+            reason=reason,
+        )
+        return {
+            "status": "ignored",
+            "reason": reason,
+            "matched_wallet": None,
+            "matched_provider": detected_provider,
+            "imported_count": 0,
+            "transactions": [],
+            "matched_wallets": [],
+            "message": reason,
         }
 
     created_list = []
     matched_wallets = []
+    duplicate_wallet_name = None
     dedup_cutoff = datetime.utcnow() - timedelta(minutes=10)
 
     for item in items:
         note_val = item["note"]
+        item_provider = item.get("provider") or detected_provider
+        matched_wallet = _match_user_wallet(
+            db,
+            user.id,
+            provider=item_provider,
+            sender=sender,
+            explicit_wallet=explicit_wallet,
+        )
+
         # Prevent double-logging if SMS forwarder fires twice for the same message
         duplicate = db.query(Transaction).filter(
             Transaction.user_id == user.id,
@@ -1136,15 +1287,10 @@ async def receive_sms_webhook(
             Transaction.created_at >= dedup_cutoff,
         ).first()
         if duplicate:
+            if duplicate_wallet_name is None and matched_wallet:
+                duplicate_wallet_name = matched_wallet.name
             continue
 
-        matched_wallet = _match_user_wallet(
-            db,
-            user.id,
-            provider=item.get("provider", ""),
-            sender=sender,
-            explicit_wallet=explicit_wallet,
-        )
         wallet_id = None
         if matched_wallet:
             wallet_id = matched_wallet.id
@@ -1184,9 +1330,50 @@ async def receive_sms_webhook(
         })
 
     db.commit()
+
+    if created_list:
+        primary_wallet = matched_wallets[0]["name"] if matched_wallets else None
+        primary_provider = items[0].get("provider") or detected_provider
+        reason = f"Created {len(created_list)} transaction(s)"
+        _log_sms_event(
+            http_status=200,
+            parse_status="created",
+            sender=sender,
+            matched_provider=primary_provider,
+            matched_wallet=primary_wallet,
+            user_id=user.id,
+            token_present=True,
+            reason=reason,
+        )
+        return {
+            "status": "created",
+            "reason": reason,
+            "matched_wallet": primary_wallet,
+            "matched_provider": primary_provider,
+            "imported_count": len(created_list),
+            "transactions": created_list,
+            "matched_wallets": matched_wallets,
+            "message": reason,
+        }
+
+    reason = "Duplicate SMS suppressed (matching transaction created within the last 10 minutes)"
+    _log_sms_event(
+        http_status=200,
+        parse_status="duplicate",
+        sender=sender,
+        matched_provider=detected_provider,
+        matched_wallet=duplicate_wallet_name,
+        user_id=user.id,
+        token_present=True,
+        reason=reason,
+    )
     return {
-        "status": "synced" if created_list else "duplicate_ignored",
-        "imported_count": len(created_list),
-        "transactions": created_list,
-        "matched_wallets": matched_wallets,
+        "status": "duplicate",
+        "reason": reason,
+        "matched_wallet": duplicate_wallet_name,
+        "matched_provider": detected_provider,
+        "imported_count": 0,
+        "transactions": [],
+        "matched_wallets": [],
+        "message": reason,
     }

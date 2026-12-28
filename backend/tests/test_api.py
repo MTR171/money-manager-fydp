@@ -254,26 +254,37 @@ def test_sms_webhook_autosync_and_wallet_matching(client):
     })
     assert rejected.status_code == 401
 
-    # 3. Non-transaction / OTP SMS is safely ignored
+    # 3. Non-transaction / OTP SMS is safely ignored (even when containing a limit amount)
     ignored = client.post("/api/analytics/sms-webhook", json={
         "token": new_token,
         "sender": "bKash",
-        "text": "Your bKash OTP is 123456. Never share it with anyone.",
+        "text": "Your bKash OTP is 123456. Never share it with anyone. Max limit Tk 25,000.",
     })
     assert ignored.status_code == 200
     assert ignored.json()["status"] == "ignored"
     assert ignored.json()["imported_count"] == 0
+    assert ignored.json()["reason"]
 
-    # 4. Rocket SMS auto-creates expense transaction & deducts Rocket wallet balance
+    # 3b. Malformed JSON returns 400 clearly instead of misleading 401
+    bad_json = client.post(
+        "/api/analytics/sms-webhook",
+        content="{not valid json",
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_json.status_code == 400
+
+    # 4. Rocket SMS (numeric sender 16216) auto-creates expense transaction & deducts Rocket wallet balance
     rocket_payload = {
-        "token": new_token,
+        "token": f"  {new_token}  ",
         "sender": "16216",
         "text": "DBBL Rocket Cash Out Tk 150.00 to 01700000000. Fee Tk 0.00. TrxID ABC123.",
     }
     synced_rocket = client.post("/api/analytics/sms-webhook", json=rocket_payload)
     assert synced_rocket.status_code == 200
     r_data = synced_rocket.json()
-    assert r_data["status"] == "synced"
+    assert r_data["status"] == "created"
+    assert r_data["matched_provider"] == "Rocket"
+    assert r_data["matched_wallet"] == "Rocket"
     assert r_data["imported_count"] == 1
     assert r_data["transactions"][0]["amount"] == 150.0
     assert r_data["transactions"][0]["type"] == "expense"
@@ -283,21 +294,56 @@ def test_sms_webhook_autosync_and_wallet_matching(client):
     # 5. Immediate duplicate forward of same SMS is suppressed
     dup = client.post("/api/analytics/sms-webhook", json=rocket_payload)
     assert dup.status_code == 200
-    assert dup.json()["status"] == "duplicate_ignored"
+    assert dup.json()["status"] == "duplicate"
+    assert dup.json()["matched_wallet"] == "Rocket"
     assert dup.json()["imported_count"] == 0
 
-    # 6. X-Webhook-Token header works & income SMS credits bKash wallet
+    # 5b. Sender 16216 WITHOUT "rocket" in body still resolves provider=Rocket and matches Rocket wallet
+    rocket_numeric = client.post("/api/analytics/sms-webhook", json={
+        "token": new_token,
+        "sender": "16216",
+        "text": "Cash-Out BDT 50.00 at Agent 01711000000. Bal Tk 300.00.",
+    })
+    assert rocket_numeric.status_code == 200
+    rn_data = rocket_numeric.json()
+    assert rn_data["status"] == "created"
+    assert rn_data["matched_provider"] == "Rocket"
+    assert rn_data["matched_wallet"] == "Rocket"
+    assert rn_data["transactions"][0]["amount"] == 50.0
+    assert rn_data["matched_wallets"][0]["new_balance"] == 300.0
+
+    # 6. X-Webhook-Token header works & income SMS with ৳ symbol credits bKash wallet
     synced_bkash = client.post(
         "/api/analytics/sms-webhook",
-        json={"sender": "bKash", "text": "You have received Tk 250.00 from 01711111111 via bKash. TrxID XYZ999."},
+        json={"sender": "bKash", "text": "You have received ৳250.00 from 01711111111 via bkash. TrxID XYZ999."},
         headers={"X-Webhook-Token": new_token},
     )
     assert synced_bkash.status_code == 200
     b_data = synced_bkash.json()
-    assert b_data["status"] == "synced"
+    assert b_data["status"] == "created"
+    assert b_data["matched_provider"] == "bKash"
+    assert b_data["matched_wallet"] == "bKash"
     assert b_data["transactions"][0]["type"] == "income"
     assert b_data["transactions"][0]["wallet_name"] == "bKash"
     assert b_data["matched_wallets"][0]["new_balance"] == 1250.0
+
+    # 6b. Blank X-Webhook-Token header does not shadow valid body token
+    synced_nagad = client.post(
+        "/api/analytics/sms-webhook",
+        json={"token": new_token, "sender": "nagad", "text": "Money Received. Amount: Tk: 100.00 from 01811000000."},
+        headers={"X-Webhook-Token": "   "},
+    )
+    assert synced_nagad.status_code == 200
+    assert synced_nagad.json()["status"] == "created"
+    assert synced_nagad.json()["matched_provider"] == "Nagad"
+    assert synced_nagad.json()["transactions"][0]["type"] == "income"
+    assert synced_nagad.json()["transactions"][0]["amount"] == 100.0
+
+    # 7. First-class Rocket wallet creation normalizes type and assigns Rocket defaults
+    w_rocket_fc = client.post("/api/wallets", json={"name": "DBBL Rocket", "type": "Rocket", "balance": 200.0}, headers=headers)
+    assert w_rocket_fc.status_code == 200
+    assert w_rocket_fc.json()["wallet"]["type"] == "rocket"
+    assert w_rocket_fc.json()["wallet"]["color"] == "#9333ea"
 
 
 

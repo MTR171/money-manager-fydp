@@ -1057,10 +1057,15 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                 {webhookResult && (
                   <div className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800 text-xs text-gray-700 dark:text-slate-200">
                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">Status: {webhookResult.status}</span>
-                    {' '}— Imported {webhookResult.imported_count || 0} transaction(s).
+                    {webhookResult.reason ? ` — ${webhookResult.reason}.` : ` — Imported ${webhookResult.imported_count || 0} transaction(s).`}
                     {webhookResult.matched_wallets?.length > 0 && (
                       <span className="ml-1">
                         Updated wallet: <strong>{webhookResult.matched_wallets.map(w => `${w.name} (${w.new_balance})`).join(', ')}</strong>
+                      </span>
+                    )}
+                    {!webhookResult.matched_wallets?.length && webhookResult.matched_wallet && (
+                      <span className="ml-1">
+                        Wallet: <strong>{webhookResult.matched_wallet}</strong>
                       </span>
                     )}
                   </div>

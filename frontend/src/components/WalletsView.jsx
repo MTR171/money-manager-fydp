@@ -10,9 +10,16 @@ const WALLET_TYPES = [
   { value: 'cash',   label: 'Cash',    icon: '💵', color: '#f59e0b' },
   { value: 'bkash',  label: 'bKash',   icon: '📱', color: '#e11d48' },
   { value: 'nagad',  label: 'Nagad',   icon: '🟠', color: '#f97316' },
+  { value: 'rocket', label: 'Rocket',  icon: '🚀', color: '#9333ea' },
   { value: 'bank',   label: 'Bank',    icon: '🏦', color: '#3b82f6' },
   { value: 'other',  label: 'Other',   icon: '👛', color: '#8b5cf6' },
 ];
+
+const getWalletTypeLabel = (type = '') => {
+  const key = String(type || 'other').trim().toLowerCase();
+  const match = WALLET_TYPES.find((wt) => wt.value === key);
+  return match ? match.label : (type || 'Other');
+};
 
 const fmt = (n, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
@@ -230,7 +237,7 @@ export default function WalletsView({ currency = 'BDT' }) {
 
   const openEdit = (w) => {
     setEditingWallet(w);
-    setForm({ name: w.name, type: w.type, balance: w.balance, color: w.color, icon: w.icon });
+    setForm({ name: w.name, type: String(w.type || 'other').trim().toLowerCase(), balance: w.balance, color: w.color, icon: w.icon });
     setShowAddModal(true);
   };
 
@@ -278,7 +285,7 @@ export default function WalletsView({ currency = 'BDT' }) {
         <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-emerald-200/50 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-emerald-900/45">
           <AppIcon name="wallet" size={54} className="mx-auto mb-3 opacity-35 text-emerald-400" />
           <p className="text-lg font-medium">{t('no_wallets_yet') || 'No wallets yet'}</p>
-          <p className="text-sm">Add your Cash, bKash, Nagad, or Bank account</p>
+          <p className="text-sm">Add your Cash, bKash, Nagad, Rocket, or Bank account</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -313,7 +320,7 @@ export default function WalletsView({ currency = 'BDT' }) {
                   </div>
                   <div>
                     <p className="font-semibold text-gray-900 dark:text-emerald-50">{w.name}</p>
-                    <p className="text-xs text-gray-400 dark:text-emerald-300/65 capitalize">{w.type}</p>
+                    <p className="text-xs text-gray-400 dark:text-emerald-300/65">{getWalletTypeLabel(w.type)}</p>
                   </div>
                 </div>
                 <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
@@ -387,7 +394,7 @@ export default function WalletsView({ currency = 'BDT' }) {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-2">{t('type')}</label>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {WALLET_TYPES.map(wt => (
                     <button key={wt.value} type="button" onClick={() => handleTypeChange(wt.value)}
                       className={`flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition text-xs font-medium ${form.type === wt.value ? 'border-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 shadow-[0_0_14px_rgba(16,185,129,0.3)]' : 'border-gray-200 dark:border-emerald-900/50 text-gray-500 dark:text-emerald-200/70 hover:border-emerald-500/40'}`}>
