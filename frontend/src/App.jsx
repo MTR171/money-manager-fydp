@@ -15,7 +15,7 @@ import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
-import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync, _isNonSeedTransactionList } from './services/vaultService';
+import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync, _isNonSeedTransactionList, _countNonSeedTxs } from './services/vaultService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
 import InteractiveShowcaseLanding from './components/InteractiveShowcaseLanding';
@@ -1302,7 +1302,7 @@ export default function App() {
     }
   }, [user, dashScope, dashFilterActive, dashMonth, dashYear]);
 
-  const saveAuthoritativeLedger = useCallback((list, markAuthoritative = true) => {
+  const saveAuthoritativeLedger = useCallback((list, markAuthoritative = true, forceOverwrite = false) => {
     try {
       const cleanItems = (list || []).map(t => ({
         amount: Number(t.amount),
@@ -1312,11 +1312,20 @@ export default function App() {
         note: t.note || null,
         wallet_id: t.wallet_id || null,
       }));
-      patchLocalVault(v => ({
-        ...v,
-        transactions: cleanItems,
-        transactions_authoritative: markAuthoritative ? true : Boolean(v.transactions_authoritative),
-      }));
+      patchLocalVault(v => {
+        if (
+          !forceOverwrite &&
+          !v.user_reset_intentional &&
+          _countNonSeedTxs(v.transactions) > _countNonSeedTxs(cleanItems)
+        ) {
+          return v;
+        }
+        return {
+          ...v,
+          transactions: cleanItems,
+          transactions_authoritative: markAuthoritative ? true : Boolean(v.transactions_authoritative),
+        };
+      });
     } catch {
       // ignore storage quota errors
     }
@@ -1564,7 +1573,7 @@ export default function App() {
     const updatedList = transactions.filter(t => t.id !== id);
     // Optimistic remove from UI and cache immediately
     setTransactions(updatedList);
-    saveAuthoritativeLedger(updatedList);
+    saveAuthoritativeLedger(updatedList, true, true);
     updateCachedTransactions(list => list.filter(t => t.id !== id));
     if (targetTx) {
       const updatedDash = updateCachedDashboard(targetTx, -1);
@@ -1597,7 +1606,7 @@ export default function App() {
     try {
       await transactionsAPI.deleteAll();
       setTransactions([]);
-      saveAuthoritativeLedger([], true);
+      saveAuthoritativeLedger([], true, true);
       clearUserHttpCaches();
       scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
       fetchDashboard();
@@ -1992,7 +2001,7 @@ export default function App() {
                 // Optimistic local update
                 setTransactions(prev => {
                   const next = prev.map(t => t.id === id ? { ...t, ...data } : t);
-                  saveAuthoritativeLedger(next);
+                  saveAuthoritativeLedger(next, true, true);
                   return next;
                 });
                 updateCachedTransactions(list => list.map(t => t.id === id ? { ...t, ...data } : t));

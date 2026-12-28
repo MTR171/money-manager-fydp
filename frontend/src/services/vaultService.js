@@ -8,6 +8,7 @@ import { syncAPI, writeCachedResponse, getCurrentUserEmail } from '../api/client
 import { getQueue } from './offlineSyncService';
 
 const VAULT_PREFIX = 'mm_vault_v2:';
+const VAULT_BACKUP_PREFIX = 'mm_vault_backup_v2:';
 const IDB_NAME = 'MoneyManagerVaultDB';
 const IDB_STORE = 'vaults';
 
@@ -16,6 +17,10 @@ let _snapshotTimer = null;
 
 function _keyFor(email) {
     return `${VAULT_PREFIX}${String(email || getCurrentUserEmail()).trim().toLowerCase()}`;
+}
+
+function _backupKeyFor(email) {
+    return `${VAULT_BACKUP_PREFIX}${String(email || getCurrentUserEmail()).trim().toLowerCase()}`;
 }
 
 function _openIdb() {
@@ -73,34 +78,67 @@ async function _writeToIdb(vault) {
 }
 
 export function readVaultSync(email) {
+    let primary = null;
+    let backup = null;
     try {
         const raw = localStorage.getItem(_keyFor(email));
-        if (raw) {
-            return JSON.parse(raw);
-        }
+        if (raw) primary = JSON.parse(raw);
     } catch {
         // ignore parse error
     }
-    return null;
+    try {
+        const rawBak = localStorage.getItem(_backupKeyFor(email));
+        if (rawBak) backup = JSON.parse(rawBak);
+    } catch {
+        // ignore parse error
+    }
+    if (!primary) return backup;
+    if (
+        backup &&
+        !primary.user_reset_intentional &&
+        _countNonSeedTxs(backup.transactions) > _countNonSeedTxs(primary.transactions)
+    ) {
+        return {
+            ...primary,
+            transactions: backup.transactions,
+            transactions_authoritative: true,
+        };
+    }
+    return primary;
 }
 
-export function writeVaultSync(vault) {
+export function writeVaultSync(vault, options = {}) {
     if (!vault || !vault.email) return;
+    const normEmail = String(vault.email).trim().toLowerCase();
     const norm = {
         version: 2,
         ...vault,
-        email: String(vault.email).trim().toLowerCase(),
+        email: normEmail,
         updatedAt: Date.now(),
     };
     try {
-        localStorage.setItem(_keyFor(norm.email), JSON.stringify(norm));
+        localStorage.setItem(_keyFor(normEmail), JSON.stringify(norm));
     } catch {
         // if localStorage is full, trim cached transactions slightly in localStorage while preserving full IDB copy
         try {
             const trimmed = { ...norm, transactions: (norm.transactions || []).slice(0, 600) };
-            localStorage.setItem(_keyFor(norm.email), JSON.stringify(trimmed));
+            localStorage.setItem(_keyFor(normEmail), JSON.stringify(trimmed));
         } catch {
             // ignore
+        }
+    }
+    // Maintain high-water rolling backup so a partial/post-reset sync can never erase richer history
+    if (!norm.user_reset_intentional) {
+        try {
+            const prevBakRaw = localStorage.getItem(_backupKeyFor(normEmail));
+            const prevBak = prevBakRaw ? JSON.parse(prevBakRaw) : null;
+            const curScore = _countNonSeedTxs(norm.transactions);
+            const prevScore = _countNonSeedTxs(prevBak?.transactions);
+            if (options.forceBackup || !prevBak || curScore >= prevScore) {
+                localStorage.setItem(_backupKeyFor(normEmail), JSON.stringify(norm));
+            }
+        } catch {
+            // ignore quota errors
         }
     }
     _writeToIdb(norm);
@@ -169,13 +207,44 @@ const SEED_TX_COUNTS = new Set([0, 15, 68]);
 export function _isNonSeedTransactionList(txList) {
     if (!Array.isArray(txList) || txList.length === 0) return false;
     if (!SEED_TX_COUNTS.has(txList.length)) return true;
-    // Any transaction dated outside September 2026 (e.g., December 2026) proves real user data
+    // Any transaction dated outside September 2026 (e.g., Oct/Nov/Dec 2026) proves real user data
     return txList.some((t) => t && t.date && !String(t.date).startsWith('2026-09'));
 }
 
 function _isSeedOnlyServerTxs(txList) {
     if (!Array.isArray(txList) || txList.length === 0) return true;
     return SEED_TX_COUNTS.has(txList.length) && !_isNonSeedTransactionList(txList);
+}
+
+export function _countNonSeedTxs(txList) {
+    if (!Array.isArray(txList) || txList.length === 0) return 0;
+    if (_isSeedOnlyServerTxs(txList)) return 0;
+    const nonSepCount = txList.filter((t) => t && t.date && !String(t.date).startsWith('2026-09')).length;
+    return nonSepCount > 0 ? nonSepCount : txList.length;
+}
+
+function _pickRicherTransactions(...lists) {
+    let best = [];
+    let bestScore = -1;
+    for (const list of lists) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        const score = _countNonSeedTxs(list);
+        if (score > bestScore || (score === bestScore && list.length > best.length)) {
+            best = list;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+function _pickRicherArray(...arrays) {
+    let best = [];
+    for (const arr of arrays) {
+        if (Array.isArray(arr) && arr.length > best.length) {
+            best = arr;
+        }
+    }
+    return best;
 }
 
 function _collectCachedTransactionsFromHttpCache(email) {
@@ -185,18 +254,23 @@ function _collectCachedTransactionsFromHttpCache(email) {
             `mm_http_cache:${normEmail}:/api/transactions/`,
             'mm_http_cache:/api/transactions/',
         ];
-        let best = null;
+        const candidates = [];
         for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i);
-            if (!k || !prefixes.some((p) => k.startsWith(p))) continue;
-            const parsed = JSON.parse(localStorage.getItem(k) || 'null');
-            if (Array.isArray(parsed) && _isNonSeedTransactionList(parsed)) {
-                if (!best || parsed.length > best.length) {
-                    best = parsed;
+            if (!k) continue;
+            if (prefixes.some((p) => k.startsWith(p)) || k === 'mm_transactions_cache') {
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (Array.isArray(parsed) && _isNonSeedTransactionList(parsed)) {
+                        candidates.push(parsed);
+                    }
+                } catch {
+                    // ignore
                 }
             }
         }
-        return best;
+        const best = _pickRicherTransactions(...candidates);
+        return best.length > 0 ? best : null;
     } catch {
         return null;
     }
@@ -206,17 +280,26 @@ function _buildVaultFromServer(serverData, existingVault = null) {
     const email = (serverData?.user_profile?.email || existingVault?.email || getCurrentUserEmail()).toLowerCase();
     const serverTxs = serverData.transactions || [];
     const existingTxs = existingVault?.transactions || [];
+    const serverNonSeed = _countNonSeedTxs(serverTxs);
+    const existingNonSeed = _countNonSeedTxs(existingTxs);
     const serverLooksReset = _serverLooksFreshlyReset(serverData) || _isSeedOnlyServerTxs(serverTxs);
-    const localHasRealTxs =
+    const localHasRicherTxs =
         !existingVault?.user_reset_intentional &&
-        (Boolean(existingVault?.transactions_authoritative) || _isNonSeedTransactionList(existingTxs));
-    const chosenTxs = (serverLooksReset && localHasRealTxs && _isNonSeedTransactionList(existingTxs))
+        (
+            existingNonSeed > serverNonSeed ||
+            (serverLooksReset && (Boolean(existingVault?.transactions_authoritative) || _isNonSeedTransactionList(existingTxs)))
+        );
+    const chosenTxs = (localHasRicherTxs && _isNonSeedTransactionList(existingTxs))
         ? existingTxs
         : serverTxs;
     const isAuthoritative = Boolean(
         existingVault?.transactions_authoritative ||
         _isNonSeedTransactionList(chosenTxs)
     );
+    const keepExistingArr = (srvArr, extArr) =>
+        (!existingVault?.user_reset_intentional && (!Array.isArray(srvArr) || srvArr.length === 0) && Array.isArray(extArr) && extArr.length > 0)
+            ? extArr
+            : (srvArr || []);
     return {
         version: 2,
         email,
@@ -224,13 +307,13 @@ function _buildVaultFromServer(serverData, existingVault = null) {
         database: serverData.database || existingVault?.database || 'sqlite',
         persistence_mode: serverData.persistence_mode || existingVault?.persistence_mode || 'local-sqlite',
         user_profile: serverData.user_profile || existingVault?.user_profile || {},
-        custom_categories: serverData.custom_categories || [],
-        wallets: serverData.wallets || [],
-        wallet_transfers: serverData.wallet_transfers || [],
-        loans: serverData.loans || [],
-        bills: serverData.bills || [],
-        goals: serverData.goals || [],
-        category_budgets: serverData.category_budgets || [],
+        custom_categories: keepExistingArr(serverData.custom_categories, existingVault?.custom_categories),
+        wallets: keepExistingArr(serverData.wallets, existingVault?.wallets),
+        wallet_transfers: keepExistingArr(serverData.wallet_transfers, existingVault?.wallet_transfers),
+        loans: keepExistingArr(serverData.loans, existingVault?.loans),
+        bills: keepExistingArr(serverData.bills, existingVault?.bills),
+        goals: keepExistingArr(serverData.goals, existingVault?.goals),
+        category_budgets: keepExistingArr(serverData.category_budgets, existingVault?.category_budgets),
         transactions: chosenTxs,
         transactions_authoritative: isAuthoritative,
         user_reset_intentional: false,
@@ -272,14 +355,45 @@ export async function reconcileWithServerVault(user) {
 
     _reconcilePromise = (async () => {
         const email = String(user.email).trim().toLowerCase();
-        const lsVault = readVaultSync(email);
+        let lsVault = null;
+        let backupVault = null;
+        try {
+            const rawLs = localStorage.getItem(_keyFor(email));
+            if (rawLs) lsVault = JSON.parse(rawLs);
+        } catch {
+            // ignore
+        }
+        try {
+            const rawBak = localStorage.getItem(_backupKeyFor(email));
+            if (rawBak) backupVault = JSON.parse(rawBak);
+        } catch {
+            // ignore
+        }
         const idbVault = await _readFromIdb(email);
-        let localVault = lsVault || idbVault;
-        if (lsVault && idbVault && !_isNonSeedTransactionList(lsVault.transactions) && _isNonSeedTransactionList(idbVault.transactions)) {
+        const baseVault = lsVault || idbVault || backupVault;
+        let localVault = baseVault;
+        if (baseVault) {
+            const richestTxs = _pickRicherTransactions(
+                lsVault?.transactions,
+                idbVault?.transactions,
+                backupVault?.transactions,
+            );
             localVault = {
-                ...lsVault,
-                transactions: idbVault.transactions,
-                transactions_authoritative: true,
+                ...baseVault,
+                custom_categories: _pickRicherArray(lsVault?.custom_categories, idbVault?.custom_categories, backupVault?.custom_categories),
+                wallets: _pickRicherArray(lsVault?.wallets, idbVault?.wallets, backupVault?.wallets),
+                wallet_transfers: _pickRicherArray(lsVault?.wallet_transfers, idbVault?.wallet_transfers, backupVault?.wallet_transfers),
+                loans: _pickRicherArray(lsVault?.loans, idbVault?.loans, backupVault?.loans),
+                bills: _pickRicherArray(lsVault?.bills, idbVault?.bills, backupVault?.bills),
+                goals: _pickRicherArray(lsVault?.goals, idbVault?.goals, backupVault?.goals),
+                category_budgets: _pickRicherArray(lsVault?.category_budgets, idbVault?.category_budgets, backupVault?.category_budgets),
+                transactions: richestTxs.length > 0 ? richestTxs : (baseVault.transactions || []),
+                transactions_authoritative: Boolean(
+                    lsVault?.transactions_authoritative ||
+                    idbVault?.transactions_authoritative ||
+                    backupVault?.transactions_authoritative ||
+                    _isNonSeedTransactionList(richestTxs)
+                ),
             };
         }
 
@@ -344,9 +458,9 @@ export async function reconcileWithServerVault(user) {
         }
 
         try {
-            // Rescue non-seed transactions (e.g. December) from HTTP cache if localVault lacks them
+            // Rescue richer non-seed transactions (e.g. Oct–Dec) from HTTP cache if richer than localVault
             const cachedTxs = _collectCachedTransactionsFromHttpCache(email);
-            if (cachedTxs && (!localVault || !_isNonSeedTransactionList(localVault.transactions))) {
+            if (cachedTxs && (!localVault || _countNonSeedTxs(cachedTxs) > _countNonSeedTxs(localVault.transactions))) {
                 localVault = {
                     version: 2,
                     email,
@@ -387,17 +501,32 @@ export async function reconcileWithServerVault(user) {
                 _hasRestorableLocalData(localVault) &&
                 _serverLooksFreshlyReset(serverData);
 
-            const localHasRealTxs =
+            const localNonSeedCount =
+                (localVault && !localVault.user_reset_intentional)
+                    ? _countNonSeedTxs(localVault.transactions)
+                    : 0;
+            const serverNonSeedCount = _countNonSeedTxs(serverData?.transactions || []);
+            const localHasExtraFeatures =
                 Boolean(localVault) &&
                 !localVault.user_reset_intentional &&
-                (Boolean(localVault.transactions_authoritative) || _isNonSeedTransactionList(localVault.transactions)) &&
-                _isNonSeedTransactionList(localVault.transactions);
-            const serverOnlyHasSeedTxs = _isSeedOnlyServerTxs(serverData?.transactions || []);
-            const needsFullRestore = (instanceChanged || legacyNeedsRestore) && _hasRestorableLocalData(localVault) && _serverLooksFreshlyReset(serverData);
-            const needsTxOnlyRecovery = localHasRealTxs && serverOnlyHasSeedTxs;
+                (
+                    ((localVault.bills?.length || 0) > 0 && (serverData?.bills?.length || 0) === 0) ||
+                    ((localVault.loans?.length || 0) > 0 && (serverData?.loans?.length || 0) === 0) ||
+                    ((localVault.wallets?.length || 0) > 0 && (serverData?.wallets?.length || 0) === 0) ||
+                    ((localVault.goals?.length || 0) > 0 && (serverData?.goals?.length || 0) === 0) ||
+                    ((localVault.category_budgets?.length || 0) > 0 && (serverData?.category_budgets?.length || 0) === 0) ||
+                    ((localVault.custom_categories?.length || 0) > 0 && (serverData?.custom_categories?.length || 0) === 0)
+                );
 
-            // Detect container wipe OR partial wipe (features restored earlier while December transactions stayed seed-only)
-            if (localVault && !localVault.user_reset_intentional && (needsFullRestore || needsTxOnlyRecovery)) {
+            const needsFullRestore = (instanceChanged || legacyNeedsRestore) && _hasRestorableLocalData(localVault) && _serverLooksFreshlyReset(serverData);
+            const needsTxRecovery =
+                Boolean(localVault) &&
+                !localVault.user_reset_intentional &&
+                localNonSeedCount > serverNonSeedCount &&
+                _isNonSeedTransactionList(localVault.transactions);
+
+            // Detect full wipe, partial wipe, or missing local historical transactions even when post-reset items exist
+            if (localVault && !localVault.user_reset_intentional && (needsFullRestore || needsTxRecovery || localHasExtraFeatures)) {
                 const shouldRestoreTxs = Boolean(localVault.transactions_authoritative || _isNonSeedTransactionList(localVault.transactions));
                 const restorePayload = {
                     mode: 'merge_missing',
@@ -515,6 +644,7 @@ export function markVaultReset(dbInstanceId = null) {
     };
     writeVaultSync(emptyVault);
     try {
+        localStorage.removeItem(_backupKeyFor(email));
         localStorage.removeItem('mm_authoritative_ledger_v1');
     } catch {
         // ignore

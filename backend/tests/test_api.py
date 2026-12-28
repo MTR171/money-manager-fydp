@@ -660,3 +660,36 @@ def test_vault_restore_december_transactions_even_when_wallets_already_exist(cli
     dash = client.get("/api/analytics/dashboard-summary", params={"month": 12, "year": 2026}, headers=headers).json()
     assert dash["current_month"]["total_income"] == 1500.0
     assert dash["current_month"]["total_expense"] == 450.0
+
+
+def test_vault_restore_merges_missing_history_even_when_post_reset_tx_exists(client):
+    headers = _auth_headers(client, email="merge_history@example.com")
+    w = client.post("/api/wallets", json={"name": "bKash", "type": "bkash", "balance": 1000.0}, headers=headers).json()["wallet"]
+
+    # Simulate 1 post-reset SMS/manual transaction already present on the reset container
+    client.post("/api/transactions/", json={
+        "amount": 200.0,
+        "type": "expense",
+        "category": "Food/Dining",
+        "date": "2026-12-28T10:00:00",
+        "note": "Post-reset Coffee",
+        "wallet_id": w["id"],
+    }, headers=headers)
+
+    # Restore richer Oct-Dec history alongside the post-reset transaction (including 1 duplicate of the post-reset item)
+    res = client.post("/api/sync/vault/restore", json={
+        "mode": "merge_missing",
+        "restore_transactions": True,
+        "transactions": [
+            {"amount": 200.0, "type": "expense", "category": "Food/Dining", "date": "2026-12-28T10:00:00", "note": "Post-reset Coffee", "wallet_name": "bKash"},
+            {"amount": 3500.0, "type": "income", "category": "Other", "date": "2026-10-15T12:00:00", "note": "October Freelance"},
+            {"amount": 850.0, "type": "expense", "category": "Shopping", "date": "2026-11-20T12:00:00", "note": "November Shoes"},
+        ],
+    }, headers=headers)
+    assert res.status_code == 200
+    assert res.json()["restored"]["transactions"] == 2
+
+    all_txs = client.get("/api/transactions/", headers=headers).json()
+    assert len(all_txs) == 3
+    notes = {t["note"] for t in all_txs}
+    assert notes == {"Post-reset Coffee", "October Freelance", "November Shoes"}

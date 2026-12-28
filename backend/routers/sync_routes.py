@@ -1,4 +1,5 @@
 import uuid
+from collections import Counter
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional
 
@@ -467,17 +468,48 @@ def restore_account_vault(
             ))
             restored["category_budgets"] += 1
 
-        # 9. Restore Transactions (when fresh container seed OR explicit replace_all)
-        if payload.restore_transactions and payload.transactions is not None and should_replace_txs:
-            if not is_replace:
+        # 9. Restore Transactions (replace seed rows OR non-destructively merge missing history)
+        if payload.restore_transactions and payload.transactions:
+            def _tx_sig(amt_val: float, t_type: str, cat_val: str, dt_val: Optional[datetime], note_val: Optional[str]):
+                day_str = dt_val.strftime("%Y-%m-%d") if dt_val else ""
+                return (
+                    round(float(amt_val), 2),
+                    str(t_type or "").strip().lower(),
+                    str(cat_val or "Other").strip().lower(),
+                    day_str,
+                    str(note_val or "").strip().lower(),
+                )
+
+            payload_has_non_seed = any(
+                (item.get("date") and not str(item.get("date")).startswith("2026-09"))
+                for item in payload.transactions
+            ) or len(payload.transactions) not in (0, 15, 68)
+
+            existing_sig_counts: Counter = Counter()
+            if is_replace:
+                pass
+            elif _has_only_seed_transactions(db, uid) and payload_has_non_seed:
                 db.query(Transaction).filter(Transaction.user_id == uid).delete(synchronize_session=False)
                 db.flush()
+            else:
+                existing_txs = db.query(Transaction).filter(Transaction.user_id == uid).all()
+                for et in existing_txs:
+                    existing_sig_counts[_tx_sig(et.amount, et.type, et.category, et.date, et.note)] += 1
+
             for item in payload.transactions:
                 amt = float(item.get("amount") or 0.0)
                 tx_type = item.get("type")
                 cat = str(item.get("category") or "Other").strip() or "Other"
                 if amt <= 0 or tx_type not in ("income", "expense"):
                     continue
+                parsed_dt = _parse_dt(item.get("date"), datetime.utcnow())
+                note_val = item.get("note")
+                if not is_replace and existing_sig_counts:
+                    sig = _tx_sig(amt, tx_type, cat, parsed_dt, note_val)
+                    if existing_sig_counts[sig] > 0:
+                        existing_sig_counts[sig] -= 1
+                        continue
+
                 resolved_wallet_id = None
                 old_wid = item.get("wallet_id")
                 if old_wid is not None and str(old_wid).isdigit():
@@ -491,8 +523,8 @@ def restore_account_vault(
                     amount=amt,
                     type=tx_type,
                     category=cat,
-                    date=_parse_dt(item.get("date"), datetime.utcnow()),
-                    note=item.get("note"),
+                    date=parsed_dt,
+                    note=note_val,
                 ))
                 restored["transactions"] += 1
 
