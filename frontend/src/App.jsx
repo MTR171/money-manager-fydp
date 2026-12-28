@@ -857,6 +857,61 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
     'Savings/Goal Contribution': { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-amber-300/70 dark:border-amber-700/50'   },
   };
 
+  const CATEGORY_ICONS = {
+    'Food/Dining':               'flame',
+    'Housing/Rent':              'bank',
+    'Transport':                 'arrow-right-left',
+    'Entertainment':             'sparkles',
+    'Utilities':                 'zap',
+    'Healthcare':                'shield-check',
+    'Shopping':                  'tag',
+    'Savings/Goal Contribution': 'piggy-bank',
+  };
+
+  const getCategoryIcon = (tx) =>
+    CATEGORY_ICONS[tx.category] || (tx.type === 'income' ? 'trending-up' : 'receipt');
+
+  const getWalletNameMap = () => {
+    const map = {};
+    const cachedWallets = readCachedResponse({ url: '/api/wallets' })?.wallets;
+    const vaultWallets = readVaultSync(getCurrentUserEmail())?.wallets;
+    const list = Array.isArray(cachedWallets) && cachedWallets.length > 0
+      ? cachedWallets
+      : (Array.isArray(vaultWallets) ? vaultWallets : []);
+    list.forEach((w) => {
+      if (w && w.id != null && w.name) map[Number(w.id)] = w.name;
+    });
+    return map;
+  };
+
+  const walletNameMap = getWalletNameMap();
+
+  const getLocalDateKey = (dateStr) => {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return 'unknown';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const formatDateHeader = (dateStr) => {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return 'Unknown Date';
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  const groupedMobileTransactions = paginatedTransactions.reduce((groups, tx) => {
+    const key = getLocalDateKey(tx.date);
+    let group = groups.find((g) => g.key === key);
+    if (!group) {
+      group = { key, label: formatDateHeader(tx.date), items: [] };
+      groups.push(group);
+    }
+    group.items.push(tx);
+    return groups;
+  }, []);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -918,7 +973,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         </div>
       </div>
 
-      <div className="overflow-x-auto">
+      <div>
         {loading ? (
           <div className="p-8 text-center text-gray-400">Loading transactions...</div>
         ) : filtered.length === 0 ? (
@@ -927,45 +982,122 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
             <p>No transactions found</p>
           </div>
         ) : (
-          <table className="w-full">
-            <thead className="bg-gray-50 dark:bg-slate-900/60">
-              <tr>
-                {['Date', 'Category', 'Type', 'Amount', 'Note', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50 dark:divide-slate-800">
-              {paginatedTransactions.map(t => {
-                const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
-                return (
-                <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-emerald-950/35 transition-colors">
-                  <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300 mm-tabular">{new Date(t.date).toLocaleDateString()}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${catColor.bg} ${catColor.text} ${catColor.border}`}>{t.category}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                      t.type === 'income' ? 'bg-green-100 dark:bg-green-950/50 text-green-700 dark:text-green-400' : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400'
-                    }`}>{t.type}</span>
-                  </td>
-                  <td className={`px-4 py-3 text-sm font-bold mm-tabular ${t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'}`}>
-                    {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </td>
-                  <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400 max-w-[200px] truncate">{t.note || '-'}</td>
-                  <td className="px-4 py-3 flex items-center gap-1">
-                    <button onClick={() => setEditingTransaction(t)} className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors group" title="Edit">
-                      <AppIcon name="pencil" size={15} className="text-gray-400 group-hover:text-emerald-500" />
-                    </button>
-                    <button onClick={() => onDelete(t.id)} className="p-1.5 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-lg transition-colors group" title="Delete">
-                      <AppIcon name="x" size={15} className="text-gray-400 group-hover:text-red-500" />
-                    </button>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <>
+            {/* Mobile (<768px): Date-grouped stacked flex rows */}
+            <div className="md:hidden divide-y divide-gray-100 dark:divide-slate-800/80">
+              {groupedMobileTransactions.map((group) => (
+                <section key={group.key} aria-label={group.label}>
+                  <div className="px-4 py-2 bg-gray-50/95 dark:bg-slate-900/75 border-b border-gray-100 dark:border-slate-800/80">
+                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-emerald-300/75">
+                      {group.label}
+                    </h4>
+                  </div>
+                  <div className="divide-y divide-gray-50 dark:divide-slate-800/60">
+                    {group.items.map((t) => {
+                      const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
+                      const walletName = t.wallet_name || (t.wallet && t.wallet.name) || (t.wallet_id != null ? walletNameMap[Number(t.wallet_id)] : null);
+                      const primaryText = (t.note || t.description || '').trim() || t.category;
+                      const subtitleText = walletName ? `${t.category} · ${walletName}` : t.category;
+                      return (
+                        <div
+                          key={t.id}
+                          className="flex items-center gap-3 px-3.5 py-3 hover:bg-gray-50 dark:hover:bg-emerald-950/30 transition-colors"
+                        >
+                          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${catColor.bg} ${catColor.text} ${catColor.border}`}>
+                            <AppIcon name={getCategoryIcon(t)} size={19} />
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="text-sm font-semibold text-gray-900 dark:text-emerald-50 truncate min-w-0">
+                                {primaryText}
+                              </p>
+                              <p
+                                className={`shrink-0 whitespace-nowrap text-sm font-bold text-right ${
+                                  t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'
+                                }`}
+                                style={{ fontVariantNumeric: 'tabular-nums lining-nums' }}
+                              >
+                                {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </p>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 mt-0.5">
+                              <p className="text-xs text-gray-500 dark:text-slate-400 truncate min-w-0">
+                                {subtitleText}
+                              </p>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingTransaction(t)}
+                                  className="p-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors group"
+                                  aria-label={`Edit ${primaryText}`}
+                                  title="Edit"
+                                >
+                                  <AppIcon name="pencil" size={13} className="text-gray-400 group-hover:text-emerald-500" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onDelete(t.id)}
+                                  className="p-1 rounded-lg hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors group"
+                                  aria-label={`Delete ${primaryText}`}
+                                  title="Delete"
+                                >
+                                  <AppIcon name="x" size={13} className="text-gray-400 group-hover:text-red-500" />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+
+            {/* Desktop (>=768px): Existing HTML table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 dark:bg-slate-900/60">
+                  <tr>
+                    {['Date', 'Category', 'Type', 'Amount', 'Note', 'Actions'].map(h => (
+                      <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-slate-400 uppercase tracking-wide">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50 dark:divide-slate-800">
+                  {paginatedTransactions.map(t => {
+                    const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
+                    return (
+                    <tr key={t.id} className="hover:bg-gray-50 dark:hover:bg-emerald-950/35 transition-colors">
+                      <td className="px-4 py-3 text-sm text-gray-600 dark:text-slate-300 mm-tabular">{new Date(t.date).toLocaleDateString()}</td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${catColor.bg} ${catColor.text} ${catColor.border}`}>{t.category}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          t.type === 'income' ? 'bg-green-100 dark:bg-green-950/50 text-green-700 dark:text-green-400' : 'bg-red-100 dark:bg-red-950/50 text-red-700 dark:text-red-400'
+                        }`}>{t.type}</span>
+                      </td>
+                      <td className={`px-4 py-3 text-sm font-bold mm-tabular ${t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'}`}>
+                        {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-500 dark:text-slate-400 max-w-[200px] truncate">{t.note || '-'}</td>
+                      <td className="px-4 py-3 flex items-center gap-1">
+                        <button onClick={() => setEditingTransaction(t)} className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg transition-colors group" title="Edit">
+                          <AppIcon name="pencil" size={15} className="text-gray-400 group-hover:text-emerald-500" />
+                        </button>
+                        <button onClick={() => onDelete(t.id)} className="p-1.5 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-lg transition-colors group" title="Delete">
+                          <AppIcon name="x" size={15} className="text-gray-400 group-hover:text-red-500" />
+                        </button>
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
       {filtered.length > 0 && (
@@ -1553,7 +1685,10 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="mm-glossy-shell bg-[#fcf8ef]/88 dark:bg-[#0b1813]/90 border-b border-[#e4dac6] dark:border-emerald-500/20 px-3 sm:px-4 lg:px-6 py-3.5 flex items-center justify-between sticky top-0 z-20 transition-colors duration-200 gap-2 relative">
+        <header
+          className="mm-glossy-shell bg-[#fcf8ef]/88 dark:bg-[#0b1813]/90 backdrop-blur-xl border-b border-[#e4dac6] dark:border-emerald-500/20 px-3 sm:px-4 lg:px-6 pb-3.5 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
+          style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
+        >
           <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
@@ -1685,7 +1820,7 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main className="flex-1 overflow-auto pb-28 md:pb-8">
+        <main className="flex-1 overflow-auto pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-8">
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}

@@ -12,8 +12,8 @@
 }
 
 html {
-    /* PWA: prevent content from sliding under iOS notch/home-indicator */
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    /* Horizontal safe-area only; top/bottom insets are applied on sticky header, BottomNav, and drawers */
+    padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
 }
 
 body {
@@ -210,12 +210,7 @@ html.dark .recharts-text {
 
 
 /* ── PWA standalone-mode adjustments ────────────────────────────────────────── */
-
-@media all and (display-mode: standalone) {
-    body {
-        padding-top: env(safe-area-inset-top);
-    }
-}
+/* Safe-area insets are handled directly by the sticky header, BottomNav, and portal drawers. */
 
 
 /* ── Blueprint Grid & App-Wide Neon Glass System ────────────────────────────── */

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
+import { Drawer } from 'vaul';
 import { loansAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
@@ -308,68 +309,88 @@ export default function LoansView({ currency = 'BDT' }) {
         </div>
       )}
 
-      {/* Add Loan Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowModal(false)}>
-          <div className="mm-neon-card mm-neon-amber bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-amber-500/35 overflow-hidden" onClick={e => e.stopPropagation()}>
-            <div className="h-[3px] w-full bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,190,65,0.65)]" />
-            <div className="p-6">
-              <div className="flex items-center justify-between mb-5">
-                <h3 className="text-lg font-bold text-gray-900 dark:text-emerald-50 flex items-center gap-2">
-                  <AppIcon name="hand-coins" size={20} className="text-amber-500 dark:text-amber-400" />
-                  Add Loan Entry
-                </h3>
-                <button onClick={() => setShowModal(false)} className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-emerald-300 rounded-lg">
+      {/* Add Loan Entry Drawer (Portal-based bottom sheet) */}
+      <Drawer.Root open={showModal} onOpenChange={setShowModal} shouldScaleBackground={false}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+          <Drawer.Content
+            aria-describedby={undefined}
+            className="mm-neon-card mm-neon-amber fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md flex flex-col max-h-[90dvh] bg-white dark:bg-[#102119] rounded-t-3xl border-t sm:border-x border-slate-100 dark:border-amber-500/35 shadow-2xl overflow-hidden outline-none"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div className="h-[3px] w-full flex-shrink-0 bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,190,65,0.65)]" />
+
+            {/* Centered drag handle inside a ~48px hit target */}
+            <div className="h-12 w-full flex items-center justify-center flex-shrink-0 cursor-grab active:cursor-grabbing">
+              <Drawer.Handle className="!w-10 !h-1.5 !rounded-full !bg-slate-300 dark:!bg-emerald-700/70 !opacity-100 !m-0" />
+            </div>
+
+            <div className="flex items-center justify-between px-6 pb-4 flex-shrink-0">
+              <Drawer.Title className="text-lg font-bold text-gray-900 dark:text-emerald-50 flex items-center gap-2">
+                <AppIcon name="hand-coins" size={20} className="text-amber-500 dark:text-amber-400" />
+                Add Loan Entry
+              </Drawer.Title>
+              <Drawer.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Close Add Loan Entry"
+                  className="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-emerald-300 rounded-lg transition-colors"
+                >
                   <AppIcon name="x" size={20} />
                 </button>
+              </Drawer.Close>
+            </div>
+
+            <form id="add-loan-form" onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pb-4 space-y-4">
+              {error && <p className="text-red-500 text-sm">{error}</p>}
+              <div className="flex gap-1 p-1 bg-gray-100 dark:bg-[#0d1c15] rounded-xl border border-gray-200 dark:border-emerald-900/50">
+                <button type="button" onClick={() => setForm(f => ({ ...f, type: 'lent' }))}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'lent' ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 shadow border border-emerald-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
+                  <AppIcon name="trending-up" size={15} /> {t('i_lent')}
+                </button>
+                <button type="button" onClick={() => setForm(f => ({ ...f, type: 'borrowed' }))}
+                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'borrowed' ? 'bg-white dark:bg-rose-500/20 text-red-500 dark:text-rose-300 shadow border border-rose-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
+                  <AppIcon name="trending-down" size={15} /> {t('i_borrowed')}
+                </button>
               </div>
-              {error && <p className="text-red-500 text-sm mb-3">{error}</p>}
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="flex gap-1 p-1 bg-gray-100 dark:bg-[#0d1c15] rounded-xl border border-gray-200 dark:border-emerald-900/50">
-                  <button type="button" onClick={() => setForm(f => ({ ...f, type: 'lent' }))}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'lent' ? 'bg-white dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 shadow border border-emerald-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
-                    <AppIcon name="trending-up" size={15} /> {t('i_lent')}
-                  </button>
-                  <button type="button" onClick={() => setForm(f => ({ ...f, type: 'borrowed' }))}
-                    className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition ${form.type === 'borrowed' ? 'bg-white dark:bg-rose-500/20 text-red-500 dark:text-rose-300 shadow border border-rose-400/40' : 'text-gray-500 dark:text-slate-400'}`}>
-                    <AppIcon name="trending-down" size={15} /> {t('i_borrowed')}
-                  </button>
-                </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('person_name')}</label>
                 <input value={form.person_name} onChange={e => setForm(f => ({ ...f, person_name: e.target.value }))} required
-                  placeholder="e.g. Imran, Meem" className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                  placeholder="e.g. Imran, Meem" className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('amount')}</label>
                 <input type="number" value={form.amount} onChange={e => setForm(f => ({ ...f, amount: e.target.value }))} required
-                  min="0.01" step="0.01" placeholder="0.00" className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                  min="0.01" step="0.01" placeholder="0.00" className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('date')}</label>
                 <input type="date" value={form.date} onChange={e => setForm(f => ({ ...f, date: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">{t('note')} (optional)</label>
                 <input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} placeholder="Reason or details"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowModal(false)}
-                  className="flex-1 py-2 rounded-xl border border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-300 text-sm font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition">
-                  {t('cancel')}
-                </button>
-                <button type="submit" disabled={submitting}
-                  className={`flex-1 py-2 rounded-xl text-white text-sm font-medium transition disabled:opacity-60 ${form.type === 'lent' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}>
-                  {submitting ? 'Saving...' : 'Add Entry'}
-                </button>
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 text-gray-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400" />
               </div>
             </form>
+
+            {/* Footer pinned above bottom safe area */}
+            <div className="flex gap-3 px-6 pt-3 pb-1 border-t border-slate-100 dark:border-emerald-900/40 flex-shrink-0 bg-white/95 dark:bg-[#102119]/95">
+              <Drawer.Close asChild>
+                <button type="button"
+                  className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 text-gray-600 dark:text-slate-300 text-sm font-medium hover:bg-gray-50 dark:hover:bg-slate-700 transition">
+                  {t('cancel')}
+                </button>
+              </Drawer.Close>
+              <button type="submit" form="add-loan-form" disabled={submitting}
+                className={`flex-1 py-2.5 rounded-xl text-white text-sm font-semibold transition disabled:opacity-60 ${form.type === 'lent' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'}`}>
+                {submitting ? 'Saving...' : 'Add Entry'}
+              </button>
             </div>
-          </div>
-        </div>
-      )}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
     </div>
   );
 }

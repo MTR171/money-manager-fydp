@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import { Drawer } from 'vaul';
 import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -26,60 +27,71 @@ export default function BottomNav({ activeView, onNavigate }) {
 
   return (
     <>
-      <AnimatePresence>
-      {moreOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[45] md:hidden bg-black/55 backdrop-blur-sm"
-          onClick={() => setMoreOpen(false)}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="mm-neon-card fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] left-3 right-3 max-h-[70dvh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-2xl p-4"
-            onClick={(e) => e.stopPropagation()}
+      <Drawer.Root open={moreOpen} onOpenChange={setMoreOpen} shouldScaleBackground={false}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 md:hidden bg-black/60 backdrop-blur-sm" />
+          <Drawer.Content
+            aria-describedby={undefined}
+            className="mm-neon-card fixed bottom-0 left-0 right-0 z-50 md:hidden flex flex-col max-h-[90dvh] bg-white dark:bg-[#102119] rounded-t-3xl border-t border-slate-100 dark:border-emerald-500/30 shadow-2xl overflow-hidden outline-none"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
           >
-            <div className="flex items-center justify-between mb-3">
-              <p className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">More Tools</p>
-              <button onClick={() => setMoreOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
-                <AppIcon name="x" size={16} />
-              </button>
+            {/* Centered drag handle inside a ~48px hit target */}
+            <div className="h-12 w-full flex items-center justify-center flex-shrink-0 cursor-grab active:cursor-grabbing">
+              <Drawer.Handle className="!w-10 !h-1.5 !rounded-full !bg-slate-300 dark:!bg-emerald-700/70 !opacity-100 !m-0" />
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {MORE_ITEMS.map(({ key, i18nKey, icon, color }) => {
-                const active = activeView === key;
-                return (
-                  <button
-                    key={key}
-                    onClick={() => { onNavigate(key); setMoreOpen(false); }}
-                    className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
-                      active
-                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.34)]'
-                        : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
-                    <span>{t(i18nKey)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
 
-      <nav className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-50 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)] pb-[env(safe-area-inset-bottom)]">
-        <div className="flex items-center justify-around px-1 py-1">
+            <div className="flex items-center justify-between px-4 pb-3 flex-shrink-0">
+              <Drawer.Title className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                More Tools
+              </Drawer.Title>
+              <Drawer.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Close More Tools"
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                >
+                  <AppIcon name="x" size={16} />
+                </button>
+              </Drawer.Close>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-2">
+              <div className="grid grid-cols-3 gap-2">
+                {MORE_ITEMS.map(({ key, i18nKey, icon, color }) => {
+                  const active = activeView === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => { onNavigate(key); setMoreOpen(false); }}
+                      className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
+                        active
+                          ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.34)]'
+                          : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
+                      <span>{t(i18nKey)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+
+      <nav
+        className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)]"
+        style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
+      >
+        <div className="flex items-center justify-around px-1 pt-1">
           {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
             const isActive = activeView === key;
             return (
               <button
                 key={key}
+                type="button"
                 onClick={() => { onNavigate(key); setMoreOpen(false); }}
                 className={`relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
                   isActive
@@ -105,6 +117,9 @@ export default function BottomNav({ activeView, onNavigate }) {
           })}
 
           <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-haspopup="dialog"
             onClick={() => setMoreOpen((o) => !o)}
             className={`flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
               isMoreActive || moreOpen
