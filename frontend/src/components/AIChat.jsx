@@ -75,10 +75,93 @@ const INITIAL_ASSISTANT_MESSAGE = {
   id: 'welcome-1',
   role: 'assistant',
   text:
-    'আসসালামু আলাইকুম! আমি Money Manager AI (Gemini Powered).\n' +
-    'আপনার আসল আয়-ব্যয়, বাজেট, বিল ও লক্ষ্যমাত্রা বিশ্লেষণ করে বাংলা, Banglish বা English-এ পরামর্শ দিতে পারি।\n' +
-    'চাইলে ⚡ Smart Quick Add অন করে স্বাভাবিক ভাষায় লিখেই ১ ক্লিকে লেনদেন সেভ করতে পারেন!',
+    'আমি **Money Manager AI** — আপনার পার্সোনাল ফাইন্যান্স অ্যাডভাইজর।\n' +
+    '- বাংলা, Banglish বা English-এ খরচ, বাজেট (50/30/20), সঞ্চয় বা বিল নিয়ে জিজ্ঞাসা করুন।\n' +
+    '- একাধিক খরচ দ্রুত যোগ করতে **Smart Quick Add** ব্যবহার করুন।',
 };
+
+function renderInlineMarkdown(text, keyPrefix = 'in') {
+  if (!text) return null;
+  const tokenRe = /(`[^`]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g;
+  return String(text).split(tokenRe).map((part, idx) => {
+    const key = `${keyPrefix}-${idx}`;
+    if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+      return (
+        <code
+          key={key}
+          className="rounded px-1 py-0.5 font-mono text-[11px] bg-black/5 dark:bg-white/10 text-emerald-700 dark:text-emerald-200"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+      return (
+        <strong key={key} className="font-semibold text-slate-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
+      return <em key={key} className="italic">{part.slice(1, -1)}</em>;
+    }
+    return <React.Fragment key={key}>{part}</React.Fragment>;
+  });
+}
+
+function SafeMarkdownText({ text }) {
+  const lines = String(text || '').split(/\r?\n/);
+  const blocks = [];
+  let listItems = [];
+  let listOrdered = false;
+
+  const flushList = (keyIdx) => {
+    if (listItems.length === 0) return;
+    const Tag = listOrdered ? 'ol' : 'ul';
+    blocks.push(
+      <Tag
+        key={`list-${keyIdx}`}
+        className={`my-1 space-y-1 pl-4 ${listOrdered ? 'list-decimal' : 'list-disc'}`}
+      >
+        {listItems.map((itemText, liIdx) => (
+          <li key={liIdx} className="break-words">
+            {renderInlineMarkdown(itemText, `li-${keyIdx}-${liIdx}`)}
+          </li>
+        ))}
+      </Tag>
+    );
+    listItems = [];
+  };
+
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) {
+      flushList(idx);
+      return;
+    }
+    const bulletMatch = trimmed.match(/^(?:[-*•])\s+(.*)$/);
+    const orderedMatch = trimmed.match(/^\d+\.\s+(.*)$/);
+    if (bulletMatch) {
+      if (listItems.length > 0 && listOrdered) flushList(idx);
+      listOrdered = false;
+      listItems.push(bulletMatch[1]);
+    } else if (orderedMatch) {
+      if (listItems.length > 0 && !listOrdered) flushList(idx);
+      listOrdered = true;
+      listItems.push(orderedMatch[1]);
+    } else {
+      flushList(idx);
+      blocks.push(
+        <p key={`p-${idx}`} className="break-words">
+          {renderInlineMarkdown(trimmed, `p-${idx}`)}
+        </p>
+      );
+    }
+  });
+  flushList(lines.length);
+
+  return <div className="space-y-1">{blocks}</div>;
+}
 
 function formatApiError(err) {
   if (!err) return 'Unable to reach Gemini AI right now. Please try again.';
@@ -372,7 +455,7 @@ function AIChatWorkspace({
 
     const history = messages
       .filter((m) => !m.isError && !m.parsedTx && m.id !== 'welcome-1' && (m.text || '').trim())
-      .slice(-10)
+      .slice(-6)
       .map((m) => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         text: m.text,
@@ -389,6 +472,8 @@ function AIChatWorkspace({
       const res = await aiAPI.chat(text, history);
       const reply = res.data?.reply || 'Sorry, I could not generate a response.';
       const modelUsed = res.data?.model_used || '';
+      const latencyMs = typeof res.data?.latency_ms === 'number' ? res.data.latency_ms : null;
+      const offTopicBlocked = Boolean(res.data?.off_topic_blocked);
       setMessages((prev) => [
         ...prev,
         {
@@ -396,6 +481,8 @@ function AIChatWorkspace({
           role: 'assistant',
           text: reply,
           modelUsed,
+          latencyMs,
+          offTopicBlocked,
         },
       ]);
     } catch (err) {
@@ -722,7 +809,11 @@ function AIChatWorkspace({
                 </div>
               )}
 
-              <p className="whitespace-pre-wrap break-words">{m.text}</p>
+              {m.role === 'assistant' && !m.isError ? (
+                <SafeMarkdownText text={m.text} />
+              ) : (
+                <p className="whitespace-pre-wrap break-words">{m.text}</p>
+              )}
 
               {m.parsedTx && (
                 <ParsedTransactionConfirmCard
@@ -754,8 +845,11 @@ function AIChatWorkspace({
 
               {m.modelUsed && !m.parsedTx && (
                 <div className="mt-1.5 flex justify-end">
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                    {m.modelUsed}
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {m.offTopicBlocked ? 'Instant' : m.modelUsed}
+                    {typeof m.latencyMs === 'number'
+                      ? ` · ${m.latencyMs >= 1000 ? `${(m.latencyMs / 1000).toFixed(1)}s` : `${m.latencyMs}ms`}`
+                      : ''}
                   </span>
                 </div>
               )}
@@ -842,7 +936,7 @@ function AIChatWorkspace({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask anything in বাংলা, Banglish or English..."
-            className="flex-1 min-w-0 px-3 py-2 text-base sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 min-w-0 px-3 py-2 text-[16px] sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
 
           {/* Quick Parse shortcut even while in Chat mode */}
@@ -988,7 +1082,7 @@ export default function AIChat({
           transition={{ type: 'spring', stiffness: 360, damping: 28 }}
           role="dialog"
           aria-label="AI Finance Assistant"
-          className="fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#121A17]/95 backdrop-blur-xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
+          className="fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[390px] sm:max-w-[calc(100vw-2rem)] sm:h-[520px] sm:max-h-[calc(100dvh-6rem)] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#121A17]/95 backdrop-blur-xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
         >
           <AIChatWorkspace
             mode="drawer"

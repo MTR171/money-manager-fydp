@@ -79,6 +79,7 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
     is_all_time = false,
     month,
     year,
+    unassigned_wallet_count = 0,
   } = dashboardData.current_month || {};
   const risk = dashboardData.risk_prediction || {};
   const periodLabel = is_all_time
@@ -165,15 +166,20 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
         ))}
       </div>
       {risk.risk_level && (
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="text-sm text-gray-500 dark:text-slate-400 font-medium">AI Assessment:</span>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
+          <span className="text-sm text-gray-500 dark:text-slate-400 font-medium shrink-0">AI Assessment:</span>
           <RiskBadge riskLevel={risk.risk_level} confidence={risk.confidence_score} />
           {risk.key_drivers && risk.key_drivers.length > 0 && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 sm:gap-2 min-w-0 max-w-full">
               {risk.key_drivers.map((d, i) => (
-                <span key={i} className={`text-xs font-medium px-2.5 py-1 rounded-full border ${driverColors[i % driverColors.length]}`}>{d}</span>
+                <span key={i} className={`text-xs font-medium px-2.5 py-1 rounded-full border whitespace-normal break-words max-w-full mm-tabular ${driverColors[i % driverColors.length]}`}>{d}</span>
               ))}
             </div>
+          )}
+          {unassigned_wallet_count > 0 && (
+            <span className="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-[#121A17] text-slate-500 dark:text-slate-400 mm-tabular">
+              {unassigned_wallet_count} entries untagged (no wallet)
+            </span>
           )}
         </div>
       )}

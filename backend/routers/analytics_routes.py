@@ -150,8 +150,9 @@ def get_recommendations(
     total_income_trans, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
     cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
 
-    income = current_user.monthly_income if current_user.monthly_income > 0 else (
-        total_income_trans if total_income_trans > 0 else 1.0
+    income = (
+        total_income_trans if total_income_trans > 0
+        else (current_user.monthly_income if current_user.monthly_income > 0 else 0.0)
     )
 
     custom_budgets = db.query(CategoryBudget).filter(
@@ -200,7 +201,7 @@ def get_recommendations(
             "💡 No custom category budgets are set yet. Visit the Budgets page to set your own monthly spending limits per category."
         )
 
-    if projected_monthly_spend > income:
+    if projected_monthly_spend > income and income > 0:
         overshoot = projected_monthly_spend - income
         alerts.append(RecommendationAlert(
             type="danger",
@@ -208,7 +209,7 @@ def get_recommendations(
             message=f"At your current daily rate, you'll overspend by {overshoot:.0f} this month. Try to cut back immediately."
         ))
 
-    if actual_savings < 0:
+    if income > 0 and actual_savings < 0:
         alerts.append(RecommendationAlert(
             type="danger",
             title="Negative Savings — Deficit Month",
@@ -218,11 +219,11 @@ def get_recommendations(
         alerts.append(RecommendationAlert(
             type="warning",
             title="Low Savings Rate",
-            message=f"Your savings rate is only {(actual_savings/income*100):.0f}% this month. Consider reducing discretionary spending."
+            message=f"Your savings rate is only {(actual_savings/income*100):.1f}% this month. Consider reducing discretionary spending."
         ))
 
-    if actual_savings >= income * 0.20:
-        recommendations.append(f"✅ Excellent! You're saving {(actual_savings/income*100):.0f}% of your income this month. Consider investing the surplus.")
+    if income > 0 and actual_savings >= income * 0.20:
+        recommendations.append(f"✅ Excellent! You're saving {(actual_savings/income*100):.1f}% of your income this month. Consider investing the surplus.")
     if not alerts:
         recommendations.append("✅ All your custom budgets are healthy this month. Great financial discipline!")
 
@@ -274,8 +275,9 @@ def get_budget_benchmark(
     total_income_trans, total_expense = _sql_period_totals(db, current_user.id, start_dt, end_dt)
     cat_amounts = _sql_category_spend(db, current_user.id, start_dt, end_dt)
 
-    income = current_user.monthly_income if current_user.monthly_income > 0 else (
-        total_income_trans if total_income_trans > 0 else 1.0
+    income = (
+        total_income_trans if total_income_trans > 0
+        else (current_user.monthly_income if current_user.monthly_income > 0 else 0.0)
     )
 
     needs_spent = sum(cat_amounts.get(c, 0) for c in NEEDS_CATEGORIES)
@@ -354,10 +356,15 @@ def predict_risk(
 
             importances = model.feature_importances_
             feat_imp = sorted(zip(feature_names, importances), key=lambda x: -x[1])
-            key_drivers = [
-                f"{name.replace('_', ' ').title()}: {request.model_dump()[name]:.3f}"
-                for name, _ in feat_imp[:3]
-            ]
+            raw_map = request.model_dump()
+            key_drivers = []
+            for name, _ in feat_imp[:3]:
+                val = raw_map[name]
+                label = name.replace('_', ' ').title()
+                if name == 'savings_ratio' and abs(val) < 0.05:
+                    key_drivers.append(f"{label}: {val:.4f}")
+                else:
+                    key_drivers.append(f"{label}: {val:.3f}")
 
             return MLPredictResponse(
                 risk_level=pred,
@@ -430,11 +437,28 @@ def get_dashboard_summary(
             days_elapsed = days_in_target
             days_left = 1
 
-    savings_rate = ((total_income - total_expense) / total_income * 100) if total_income > 0 else 0.0
+    savings_rate = ((total_income - total_expense) / total_income * 100.0) if total_income > 0 else 0.0
 
-    income_ref = current_user.monthly_income if current_user.monthly_income > 0 else (
-        total_income if total_income > 0 else 1.0
+    # Prefer ACTUAL recorded period income over stale profile monthly_income so
+    # Savings Ratio & Spending Velocity never collapse to sentinel -1.000 / 2.000.
+    eff_income_ref = (
+        total_income if total_income > 0
+        else (current_user.monthly_income if current_user.monthly_income > 0 else 0.0)
     )
+    income_ref = eff_income_ref
+
+    # Previous month presence check & unassigned-wallet read-only count
+    prev_y, prev_m = (target_year - 1, 12) if target_month == 1 else (target_year, target_month - 1)
+    p_start_dt, p_end_dt = _month_bounds(prev_y, prev_m)
+    prev_tx_count = db.query(func.count(Transaction.id)).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.date >= p_start_dt,
+        Transaction.date < p_end_dt,
+    ).scalar() or 0
+    unassigned_wallet_count = db.query(func.count(Transaction.id)).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.wallet_id.is_(None),
+    ).scalar() or 0
 
     top_cat_amt = max(cat_amounts.values()) if cat_amounts else 0
     top_category_ratio = (top_cat_amt / total_expense) if total_expense > 0 else 0
@@ -443,7 +467,7 @@ def get_dashboard_summary(
         {
             "category": cat,
             "amount": round(amt, 2),
-            "percentage": round((amt / total_expense * 100) if total_expense > 0 else 0, 1)
+            "percentage": round((amt / total_expense * 100.0) if total_expense > 0 else 0.0, 1)
         }
         for cat, amt in sorted(cat_amounts.items(), key=lambda x: -x[1])
     ]
@@ -454,26 +478,43 @@ def get_dashboard_summary(
             confidence_score=1.0,
             key_drivers=[
                 "No transactions in selected period",
-                "Spending Velocity: 0.000",
-                "Savings Ratio: 0.000",
+            ],
+        )
+    elif eff_income_ref <= 0:
+        risk_response = MLPredictResponse(
+            risk_level="Medium",
+            confidence_score=0.65,
+            key_drivers=[
+                "No income recorded in period",
+                f"Top Category Ratio: {top_category_ratio:.3f}",
             ],
         )
     else:
         daily_avg = total_expense / max(days_elapsed, 1)
-        eff_income_ref = (total_income if (is_all_time and total_income > 0) else income_ref)
-        spending_velocity = (daily_avg * 30) / eff_income_ref
-        actual_or_ref_savings_ratio = (
-            max((eff_income_ref - total_expense) / eff_income_ref, -1.0)
-            if eff_income_ref > 0 else 0.0
-        )
+        raw_velocity = (daily_avg * 30) / eff_income_ref
+        raw_savings_ratio = (eff_income_ref - total_expense) / eff_income_ref
+        # Feed bounded numeric values to ML model, while reporting exact deterministic metrics in drivers
         risk_features = MLPredictRequest(
             daily_avg_spend=round(daily_avg, 2),
-            spending_velocity=round(min(spending_velocity, 2.0), 4),
-            savings_ratio=round(actual_or_ref_savings_ratio, 4),
+            spending_velocity=round(max(0.0, min(raw_velocity, 5.0)), 4),
+            savings_ratio=round(max(-1.0, min(raw_savings_ratio, 1.0)), 4),
             days_left=days_left,
             top_category_ratio=round(top_category_ratio, 4)
         )
         risk_response = predict_risk(risk_features, current_user)
+        # Ensure displayed drivers show exact un-clamped deterministic math (no bogus -1.000 / 2.000)
+        exact_drivers = [
+            f"Spending Velocity: {raw_velocity:.3f}",
+            f"Savings Ratio: {raw_savings_ratio:.4f}",
+            f"Top Category Ratio: {top_category_ratio:.3f}",
+        ]
+        if prev_tx_count == 0 and not is_all_time:
+            exact_drivers.append("No prior-month data")
+        risk_response = MLPredictResponse(
+            risk_level=risk_response.risk_level,
+            confidence_score=risk_response.confidence_score,
+            key_drivers=exact_drivers,
+        )
 
     # Weekly trend: strictly aligned with displayed scope so charts always match totals
     weekly_trend = []
@@ -534,6 +575,8 @@ def get_dashboard_summary(
             "is_filtered": is_filtered,
             "is_all_time": is_all_time,
             "latest_active_month": latest_active_month,
+            "has_prior_month_data": bool(prev_tx_count > 0),
+            "unassigned_wallet_count": int(unassigned_wallet_count),
         },
         "risk_prediction": risk_response.model_dump(),
         "category_breakdown": category_breakdown,

@@ -479,15 +479,15 @@ export const syncAPI = {
 // ── Google Gemini AI API ──────────────────────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = []) =>
-        apiClient.post('/api/ai/chat', { message, history }, { timeout: 50000 }),
+        apiClient.post('/api/ai/chat', { message, history }, { timeout: 15000 }),
     parseTransaction: (text) =>
-        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 45000 }),
+        apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 25000 }),
     parseEntries: (payload) =>
-        apiClient.post('/api/ai/parse-entries', payload, { timeout: 30000 }),
+        apiClient.post('/api/ai/parse-entries', payload, { timeout: 25000 }),
     parseVoice: (formData) =>
         apiClient.post('/api/ai/parse-voice', formData, {
             headers: { 'Content-Type': 'multipart/form-data' },
-            timeout: 35000,
+            timeout: 30000,
         }),
 };
 

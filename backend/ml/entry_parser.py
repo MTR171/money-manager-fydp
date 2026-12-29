@@ -284,17 +284,13 @@ def apply_nagod_ambiguity_guard(item: Dict[str, Any], source_text: str) -> Dict[
     """
     if not is_ambiguous_nagod(source_text):
         return item
-    note_and_label = f"{item.get('note') or ''} {item.get('wallet_label') or ''}".lower()
-    if any(k in note_and_label for k in ("cash", "ক্যাশ", "হাতে")):
-        # If the overall note explicitly has ambiguous bare নগদ with no cash phrase in source_text, flag it
-        pass
     review_fields = list(item.get("needs_review_fields") or [])
     if "wallet_id" not in review_fields:
         review_fields.append("wallet_id")
     item["needs_review_fields"] = review_fields
     item["confidence"] = "medium"
-    if not item.get("wallet_id"):
-        item["wallet_label"] = "Nagad / Cash?"
+    item["wallet_id"] = None
+    item["wallet_label"] = "Nagad / Cash?"
     return item
 
 
