@@ -800,8 +800,10 @@ def test_production_database_url_normalization_and_sqlite_refusal():
     import sys
     import database as db_mod
 
-    assert db_mod._normalize_database_url("  postgres://u:p@h:5432/db  ") == "postgresql://u:p@h:5432/db"
-    assert db_mod._normalize_database_url("postgresql://u:p@h:5432/db") == "postgresql://u:p@h:5432/db"
+    assert db_mod._normalize_database_url("  postgres://u:p@h:5432/db  ") == "postgresql+psycopg://u:p@h:5432/db"
+    assert db_mod._normalize_database_url("postgresql://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
+    assert db_mod._normalize_database_url("postgresql+psycopg://u:p@h:5432/db") == "postgresql+psycopg://u:p@h:5432/db"
+    assert db_mod._normalize_database_url("postgresql+psycopg2://u:p@h:5432/db") == "postgresql+psycopg2://u:p@h:5432/db"
 
     backend_dir = os.path.dirname(db_mod.__file__)
     env = {

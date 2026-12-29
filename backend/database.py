@@ -16,10 +16,12 @@ def is_production_runtime() -> bool:
 
 
 def _normalize_database_url(raw_url: str) -> str:
-    """Normalize Postgres connection URLs for SQLAlchemy compatibility."""
+    """Normalize Postgres connection URLs to use SQLAlchemy's psycopg (v3) driver explicitly."""
     cleaned = raw_url.strip()
     if cleaned.startswith("postgres://"):
-        return cleaned.replace("postgres://", "postgresql://", 1)
+        return cleaned.replace("postgres://", "postgresql+psycopg://", 1)
+    if cleaned.startswith("postgresql://"):
+        return cleaned.replace("postgresql://", "postgresql+psycopg://", 1)
     return cleaned
 
 
