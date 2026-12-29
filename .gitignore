@@ -9,5 +9,7 @@ frontend/dist/
 __pycache__/
 *.pyc
 *.db
+.neon
+.neon/
 .aider*
 .pytest_cache/
