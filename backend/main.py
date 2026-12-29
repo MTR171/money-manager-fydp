@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from database import engine, Base, DATABASE_URL, SessionLocal, get_persistence_mode
+from database import engine, Base, DATABASE_URL, SessionLocal, get_persistence_mode, is_production_runtime
 from models import User, Transaction, SystemMeta
 from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes, ai_routes
 
@@ -178,20 +178,28 @@ def ensure_database_schema():
         )
 
         if is_brand_new_user or has_obsolete_15_seed:
-            if has_obsolete_15_seed:
-                db.query(Transaction).filter(Transaction.user_id == demo_user.id).delete()
+            allow_seed = os.getenv("ALLOW_SEED", "").strip().lower() in ("true", "1", "yes")
+            is_prod_or_postgres = is_production_runtime() or DATABASE_URL.startswith("postgresql")
+            if is_prod_or_postgres and not allow_seed:
+                print(
+                    "[Database] Skipping automatic 68-row September seed in production/PostgreSQL "
+                    "(set ALLOW_SEED=true explicitly to enable)."
+                )
+            else:
+                if has_obsolete_15_seed:
+                    db.query(Transaction).filter(Transaction.user_id == demo_user.id).delete()
+                    db.commit()
+                for item in UP_TO_DATE_TRANSACTIONS:
+                    db.add(Transaction(
+                        user_id=demo_user.id,
+                        amount=item["amount"],
+                        type=item["type"],
+                        category=item["category"],
+                        date=item["date"],
+                        note=item["note"],
+                    ))
                 db.commit()
-            for item in UP_TO_DATE_TRANSACTIONS:
-                db.add(Transaction(
-                    user_id=demo_user.id,
-                    amount=item["amount"],
-                    type=item["type"],
-                    category=item["category"],
-                    date=item["date"],
-                    note=item["note"],
-                ))
-            db.commit()
-            print(f"[Database] Loaded {len(UP_TO_DATE_TRANSACTIONS)} up-to-date transactions for {PRIMARY_DEMO_EMAIL}")
+                print(f"[Database] Loaded {len(UP_TO_DATE_TRANSACTIONS)} up-to-date transactions for {PRIMARY_DEMO_EMAIL}")
 
         if get_persistence_mode() == "ephemeral-sqlite":
             print(
@@ -230,7 +238,7 @@ _env_allowed = [
 ALLOWED_ORIGINS = list(dict.fromkeys(
     ([_env_frontend] if _env_frontend else []) + _env_allowed + _default_origins
 ))
-IS_PRODUCTION = os.getenv("ENVIRONMENT", "development").lower() == "production"
+IS_PRODUCTION = is_production_runtime()
 # Allow Vercel preview URLs for this project in production; allow localhost/LAN/ngrok in dev
 VERCEL_PREVIEW_REGEX = r"^https://money-manager-fydp(?:-[a-zA-Z0-9-]+)?\.vercel\.app$"
 DEV_ORIGIN_REGEX = (

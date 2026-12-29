@@ -11,6 +11,15 @@
     box-sizing: border-box;
 }
 
+html,
+body {
+    touch-action: pan-x pan-y;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+}
+
 html {
     /* Horizontal safe-area only; top/bottom insets are applied on sticky header, BottomNav, and drawers */
     padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
@@ -21,12 +30,16 @@ body {
     font-family: 'Inter', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     background-color: var(--mm-bg);
     color: var(--mm-text);
-    /* Prevent iOS text-size-adjust on orientation change */
-    -webkit-text-size-adjust: 100%;
-    text-size-adjust: 100%;
     /* Smooth scroll everywhere */
     scroll-behavior: smooth;
     transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+button,
+a,
+[role="button"],
+summary {
+    touch-action: manipulation;
 }
 
 html.dark body {
@@ -102,36 +115,36 @@ input[type="date"]::-webkit-date-and-time-value {
 }
 
 
-/* ── Enterprise Dark Mode Overrides (Forest Obsidian / Logo-Matched #102119) ── */
+/* ── Enterprise Dark Mode Overrides (Calm Obsidian #0B0F0E / Card #121A17) ── */
 
 html.dark .bg-slate-50,
 html.dark .bg-gray-50 {
-    background-color: #091410 !important;
+    background-color: #0B0F0E !important;
 }
 
 html.dark .bg-white,
 html.dark .bg-slate-900 {
-    background-color: #102119 !important;
+    background-color: #121A17 !important;
 }
 
 html.dark .bg-slate-900\/85 {
-    background-color: rgba(11, 25, 19, 0.84) !important;
+    background-color: rgba(11, 15, 14, 0.88) !important;
 }
 
 html.dark .bg-slate-800,
 html.dark .bg-slate-800\/90 {
-    background-color: #12261e !important;
+    background-color: #121A17 !important;
 }
 
 html.dark .bg-gray-100,
 html.dark .bg-slate-100,
 html.dark .bg-slate-900\/60 {
-    background-color: #172e23 !important;
+    background-color: #18231F !important;
 }
 
 html.dark .bg-slate-200,
 html.dark .bg-gray-200 {
-    background-color: #1f3a2d !important;
+    background-color: #1F2D28 !important;
 }
 
 html.dark .border-gray-50,
@@ -142,7 +155,7 @@ html.dark .border-slate-200,
 html.dark .border-slate-300,
 html.dark .border-slate-700,
 html.dark .border-slate-800 {
-    border-color: #224032 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html.dark .divide-gray-50> :not([hidden])~ :not([hidden]),
@@ -150,7 +163,7 @@ html.dark .divide-gray-100> :not([hidden])~ :not([hidden]),
 html.dark .divide-slate-50> :not([hidden])~ :not([hidden]),
 html.dark .divide-slate-100> :not([hidden])~ :not([hidden]),
 html.dark .divide-slate-800> :not([hidden])~ :not([hidden]) {
-    border-color: #224032 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
 }
 
 html.dark .text-gray-900,
@@ -213,65 +226,55 @@ html.dark .recharts-text {
 /* Safe-area insets are handled directly by the sticky header, BottomNav, and portal drawers. */
 
 
-/* ── Blueprint Grid & App-Wide Neon Glass System ────────────────────────────── */
+/* ── Calm Surface Canvas & Card System ────────────────────────────────────────── */
 
 .mm-blueprint-grid {
     background-color: #f6f2e8;
     background-image:
-        radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.085) 0%, transparent 44%),
-        radial-gradient(circle at 86% 12%, rgba(233, 175, 49, 0.13) 0%, transparent 40%),
-        radial-gradient(circle at 78% 88%, rgba(6, 182, 212, 0.065) 0%, transparent 42%),
-        linear-gradient(to right, rgba(16, 140, 100, 0.045) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(16, 140, 100, 0.045) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+        radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.05) 0%, transparent 45%),
+        radial-gradient(circle at 86% 12%, rgba(233, 175, 49, 0.07) 0%, transparent 40%);
 }
 
 html.dark .mm-blueprint-grid {
-    background-color: #091410;
+    background-color: #0B0F0E;
     background-image:
-        radial-gradient(circle at 14% 8%, rgba(16, 185, 129, 0.18) 0%, transparent 44%),
-        radial-gradient(circle at 88% 18%, rgba(34, 211, 238, 0.12) 0%, transparent 38%),
-        radial-gradient(circle at 82% 88%, rgba(245, 190, 65, 0.09) 0%, transparent 40%),
-        linear-gradient(to right, rgba(16, 185, 129, 0.075) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(34, 211, 238, 0.055) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+        radial-gradient(circle at 16% 8%, rgba(16, 185, 129, 0.06) 0%, transparent 48%),
+        radial-gradient(circle at 84% 88%, rgba(16, 185, 129, 0.03) 0%, transparent 45%);
 }
 
-/* Global Interactive Glossy Glass Card (Warm Satin Cream in Light / Obsidian Emerald in Dark) */
+/* Global Card Surface (Warm Satin Cream in Light / Calm Dark #121A17 in Dark) */
 @layer components {
     .mm-neon-card {
         position: relative;
         background-image: linear-gradient(155deg, rgba(255, 255, 255, 0.94) 0%, rgba(254, 250, 241, 0.88) 55%, rgba(246, 239, 224, 0.84) 100%);
-        backdrop-filter: blur(20px) saturate(155%);
-        -webkit-backdrop-filter: blur(20px) saturate(155%);
+        backdrop-filter: blur(20px) saturate(145%);
+        -webkit-backdrop-filter: blur(20px) saturate(145%);
         transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
         box-shadow:
-            0 12px 30px -12px rgba(28, 36, 30, 0.11),
-            0 4px 14px -4px rgba(16, 185, 129, 0.09),
-            inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
-            inset 0 -1px 0 rgba(195, 180, 150, 0.22);
+            0 10px 26px -12px rgba(28, 36, 30, 0.09),
+            inset 0 1px 0 rgba(255, 255, 255, 0.96);
     }
     .mm-glossy-shell {
-        backdrop-filter: blur(22px) saturate(165%);
-        -webkit-backdrop-filter: blur(22px) saturate(165%);
+        backdrop-filter: blur(22px) saturate(150%);
+        -webkit-backdrop-filter: blur(22px) saturate(150%);
     }
     html:not(.dark) .mm-glossy-shell {
-        background-image: linear-gradient(175deg, rgba(255, 253, 248, 0.92) 0%, rgba(248, 242, 229, 0.86) 100%) !important;
+        background-image: linear-gradient(175deg, rgba(255, 253, 248, 0.92) 0%, rgba(248, 242, 229, 0.88) 100%) !important;
         box-shadow:
-            0 8px 28px -12px rgba(28, 36, 30, 0.09),
-            inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+            0 8px 24px -12px rgba(28, 36, 30, 0.08),
+            inset 0 1px 0 rgba(255, 255, 255, 0.96);
     }
     html.dark .mm-glossy-shell {
-        background-image: linear-gradient(165deg, rgba(19, 41, 31, 0.88) 0%, rgba(11, 24, 18, 0.92) 100%) !important;
-        box-shadow:
-            0 10px 30px -10px rgba(0, 0, 0, 0.6),
-            inset 0 1px 0 rgba(255, 255, 255, 0.11);
+        background-color: rgba(18, 26, 23, 0.88) !important;
+        background-image: none !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.45);
     }
     .mm-gloss-icon {
         box-shadow:
-            inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
-            inset 0 -2px 4px rgba(0, 0, 0, 0.20),
-            0 8px 18px -4px rgba(16, 185, 129, 0.35);
+            inset 0 1px 1px rgba(255, 255, 255, 0.32),
+            inset 0 -2px 4px rgba(0, 0, 0, 0.18),
+            0 6px 14px -4px rgba(16, 185, 129, 0.25);
     }
     .mm-tabular {
         font-variant-numeric: tabular-nums;
@@ -279,94 +282,62 @@ html.dark .mm-blueprint-grid {
 }
 
 .mm-neon-card:hover {
-    border-color: rgba(16, 185, 129, 0.48) !important;
+    border-color: rgba(16, 185, 129, 0.32) !important;
     box-shadow:
-        0 18px 36px -10px rgba(26, 36, 30, 0.14),
-        0 0 28px -6px rgba(16, 185, 129, 0.24),
-        inset 0 1.5px 0 rgba(255, 255, 255, 1),
-        inset 0 -1px 0 rgba(195, 180, 150, 0.25);
+        0 14px 30px -12px rgba(26, 36, 30, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 html.dark .mm-neon-card {
-    background-color: rgba(16, 33, 25, 0.88) !important;
-    background-image: linear-gradient(155deg, rgba(28, 59, 44, 0.72) 0%, rgba(15, 33, 25, 0.90) 48%, rgba(10, 22, 17, 0.95) 100%) !important;
-    backdrop-filter: blur(20px) saturate(150%);
-    -webkit-backdrop-filter: blur(20px) saturate(150%);
-    border-color: rgba(52, 211, 153, 0.26) !important;
-    box-shadow:
-        0 14px 34px -12px rgba(0, 0, 0, 0.65),
-        0 0 28px -8px rgba(16, 185, 129, 0.28),
-        inset 0 1.5px 0 rgba(255, 255, 255, 0.13),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+    background-color: #121A17 !important;
+    background-image: none !important;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55);
 }
 
 html.dark .mm-neon-card:hover {
-    border-color: rgba(52, 211, 153, 0.65) !important;
-    box-shadow:
-        0 18px 40px -10px rgba(0, 0, 0, 0.72),
-        0 0 38px -4px rgba(16, 185, 129, 0.45),
-        0 0 18px -4px rgba(34, 211, 238, 0.25),
-        inset 0 1.5px 0 rgba(255, 255, 255, 0.20),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.65);
 }
 
-/* Color-tuned Neon Card Accents */
+/* Calm Accent Card States (no bright neon border glare) */
 .mm-neon-cyan:hover,
-html.dark .mm-neon-cyan:hover {
-    border-color: rgba(34, 211, 238, 0.72) !important;
-    box-shadow: 0 0 34px -4px rgba(34, 211, 238, 0.36), inset 0 1px 0 rgba(165, 243, 252, 0.14) !important;
-}
-html.dark .mm-neon-cyan {
-    border-color: rgba(34, 211, 238, 0.28) !important;
-    box-shadow: 0 0 22px -8px rgba(34, 211, 238, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
 .mm-neon-amber:hover,
-html.dark .mm-neon-amber:hover {
-    border-color: rgba(245, 158, 11, 0.72) !important;
-    box-shadow: 0 0 34px -4px rgba(245, 158, 11, 0.34), inset 0 1px 0 rgba(253, 230, 138, 0.14) !important;
-}
-html.dark .mm-neon-amber {
-    border-color: rgba(245, 158, 11, 0.28) !important;
-    box-shadow: 0 0 22px -8px rgba(245, 158, 11, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
 .mm-neon-violet:hover,
-html.dark .mm-neon-violet:hover {
-    border-color: rgba(167, 139, 250, 0.72) !important;
-    box-shadow: 0 0 34px -4px rgba(167, 139, 250, 0.34), inset 0 1px 0 rgba(221, 214, 254, 0.14) !important;
-}
-html.dark .mm-neon-violet {
-    border-color: rgba(167, 139, 250, 0.28) !important;
-    box-shadow: 0 0 22px -8px rgba(167, 139, 250, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+.mm-neon-rose:hover {
+    border-color: rgba(16, 185, 129, 0.28) !important;
 }
 
-.mm-neon-rose:hover,
-html.dark .mm-neon-rose:hover {
-    border-color: rgba(244, 63, 94, 0.7) !important;
-    box-shadow: 0 0 34px -4px rgba(244, 63, 94, 0.32), inset 0 1px 0 rgba(254, 205, 211, 0.12) !important;
-}
+html.dark .mm-neon-cyan,
+html.dark .mm-neon-amber,
+html.dark .mm-neon-violet,
 html.dark .mm-neon-rose {
-    border-color: rgba(244, 63, 94, 0.28) !important;
-    box-shadow: 0 0 22px -8px rgba(244, 63, 94, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55) !important;
+}
+
+html.dark .mm-neon-cyan:hover,
+html.dark .mm-neon-amber:hover,
+html.dark .mm-neon-violet:hover,
+html.dark .mm-neon-rose:hover {
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.65) !important;
 }
 
 .mm-neon-btn {
     box-shadow:
-        0 0 22px -3px rgba(16, 185, 129, 0.46),
-        0 8px 18px -6px rgba(6, 182, 212, 0.30),
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.44),
-        inset 0 -2px 4px rgba(0, 0, 0, 0.16);
+        0 6px 16px -4px rgba(16, 185, 129, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
     transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .mm-neon-btn:hover:not(:disabled) {
     box-shadow:
-        0 0 32px 0 rgba(16, 185, 129, 0.65),
-        0 0 16px rgba(34, 211, 238, 0.42),
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
-        inset 0 -2px 4px rgba(0, 0, 0, 0.20);
-    filter: brightness(1.06);
+        0 10px 22px -4px rgba(16, 185, 129, 0.44),
+        inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    filter: brightness(1.05);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -491,4 +462,13 @@ html.dark ::-webkit-scrollbar-thumb {
 
 html.dark ::-webkit-scrollbar-thumb:hover {
     background: #09b279;
+}
+
+/* Prevent iOS Safari automatic zoom-on-focus for mobile form controls (<768px) */
+@media (max-width: 767.98px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+    select:not(.text-lg):not(.text-xl),
+    textarea:not(.text-lg):not(.text-xl) {
+        font-size: 16px !important;
+    }
 }

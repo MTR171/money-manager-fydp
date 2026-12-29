@@ -1155,7 +1155,13 @@ async def receive_sms_webhook(
     content_type = (request.headers.get("content-type") or "").lower()
     try:
         if "application/json" in content_type:
-            parsed_json = await request.json()
+            raw_bytes = await request.body()
+            raw_str = raw_bytes.decode("utf-8", errors="ignore").strip()
+            try:
+                parsed_json = json.loads(raw_str)
+            except json.JSONDecodeError:
+                # Allow unescaped newlines inside JSON string values sent by mobile shortcuts
+                parsed_json = json.loads(raw_str, strict=False)
             if not isinstance(parsed_json, dict):
                 _log_sms_event(http_status=400, parse_status="bad_request", reason="JSON body must be an object")
                 raise HTTPException(status_code=400, detail="JSON body must be an object with { token, sender, text }")
@@ -1235,7 +1241,7 @@ async def receive_sms_webhook(
             "message": reason,
         }
 
-    items = parse_sms_or_receipt(raw_text, user_id=user.id, db=db, sender=sender)
+    items = parse_sms_or_receipt(raw_text, user_id=user.id, db=db, sender=sender, single_message=True)
     if not items:
         reason = (
             "Ignored OTP or security/balance alert SMS"

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
+import { Drawer } from 'vaul';
 import AppIcon from './components/AppIcon';
 import {
   authAPI, transactionsAPI, analyticsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
@@ -844,6 +845,9 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
   };
 
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [detailTransaction, setDetailTransaction] = useState(null);
+  const [deletingTransaction, setDeletingTransaction] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const CATEGORY_COLORS = {
     'Food/Dining':               { bg: 'bg-amber-50 dark:bg-amber-950/50',     text: 'text-amber-700 dark:text-amber-300',     border: 'border-amber-200 dark:border-amber-800/60'     },
@@ -996,56 +1000,54 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
                     {group.items.map((t) => {
                       const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
                       const walletName = t.wallet_name || (t.wallet && t.wallet.name) || (t.wallet_id != null ? walletNameMap[Number(t.wallet_id)] : null);
-                      const primaryText = (t.note || t.description || '').trim() || t.category;
-                      const subtitleText = walletName ? `${t.category} · ${walletName}` : t.category;
+                      const noteText = (t.note || t.description || '').trim();
+                      const catText = (t.category || 'Other').trim();
+                      const hasDistinctNote = Boolean(noteText) && noteText.toLowerCase() !== catText.toLowerCase();
+                      const primaryText = hasDistinctNote ? noteText : catText;
+                      const typeLabel = t.type === 'income' ? 'Income' : 'Expense';
+                      const subtitleText = hasDistinctNote
+                        ? (walletName ? `${walletName} · ${catText}` : catText)
+                        : (walletName || typeLabel);
                       return (
                         <div
                           key={t.id}
-                          className="flex items-center gap-3 px-3.5 py-3 hover:bg-gray-50 dark:hover:bg-emerald-950/30 transition-colors"
+                          onClick={() => setDetailTransaction(t)}
+                          className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-white/[0.03] active:bg-gray-100/70 dark:active:bg-white/[0.05] transition-colors"
                         >
                           <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${catColor.bg} ${catColor.text} ${catColor.border}`}>
                             <AppIcon name={getCategoryIcon(t)} size={19} />
                           </div>
 
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-baseline justify-between gap-2">
-                              <p className="text-sm font-semibold text-gray-900 dark:text-emerald-50 truncate min-w-0">
-                                {primaryText}
-                              </p>
-                              <p
-                                className={`shrink-0 whitespace-nowrap text-sm font-bold text-right ${
-                                  t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'
-                                }`}
-                                style={{ fontVariantNumeric: 'tabular-nums lining-nums' }}
-                              >
-                                {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </p>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 mt-0.5">
-                              <p className="text-xs text-gray-500 dark:text-slate-400 truncate min-w-0">
-                                {subtitleText}
-                              </p>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingTransaction(t)}
-                                  className="p-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors group"
-                                  aria-label={`Edit ${primaryText}`}
-                                  title="Edit"
-                                >
-                                  <AppIcon name="pencil" size={13} className="text-gray-400 group-hover:text-emerald-500" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDelete(t.id)}
-                                  className="p-1 rounded-lg hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors group"
-                                  aria-label={`Delete ${primaryText}`}
-                                  title="Delete"
-                                >
-                                  <AppIcon name="x" size={13} className="text-gray-400 group-hover:text-red-500" />
-                                </button>
-                              </div>
-                            </div>
+                            <p className="text-sm font-semibold text-gray-900 dark:text-emerald-50 truncate">
+                              {primaryText}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-slate-400 truncate mt-0.5">
+                              {subtitleText}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <p
+                              className={`whitespace-nowrap text-sm font-bold text-right ${
+                                t.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'
+                              }`}
+                              style={{ fontVariantNumeric: 'tabular-nums lining-nums' }}
+                            >
+                              {t.type === 'income' ? '+' : '-'}{currencySymbol}{Number(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDetailTransaction(t);
+                              }}
+                              className="w-11 h-11 -mr-2 flex items-center justify-center rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-emerald-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                              aria-label={`Details for ${primaryText}`}
+                              title="Transaction details"
+                            >
+                              <AppIcon name="more-horizontal" size={18} />
+                            </button>
                           </div>
                         </div>
                       );
@@ -1135,6 +1137,180 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         onSave={(id, data) => { onEdit(id, data); setEditingTransaction(null); }}
         currency={currency}
       />
+
+      {/* ── Mobile Transaction Detail Vaul Drawer ── */}
+      <Drawer.Root
+        open={!!detailTransaction}
+        onOpenChange={(open) => { if (!open) setDetailTransaction(null); }}
+        shouldScaleBackground={false}
+      >
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+          <Drawer.Content
+            aria-describedby={undefined}
+            className="mm-neon-card fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md flex flex-col max-h-[90dvh] bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-100 dark:border-white/10 shadow-2xl overflow-hidden outline-none"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div className="h-12 w-full flex items-center justify-center flex-shrink-0 cursor-grab active:cursor-grabbing">
+              <Drawer.Handle className="!w-10 !h-1.5 !rounded-full !bg-slate-300 dark:!bg-white/20 !opacity-100 !m-0" />
+            </div>
+            {detailTransaction && (() => {
+              const tx = detailTransaction;
+              const catColor = CATEGORY_COLORS[tx.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
+              const walletName = tx.wallet_name || (tx.wallet && tx.wallet.name) || (tx.wallet_id != null ? walletNameMap[Number(tx.wallet_id)] : null);
+              const noteText = (tx.note || tx.description || '').trim();
+              const catText = (tx.category || 'Other').trim();
+              const titleText = noteText || catText;
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-3 px-5 pb-4 border-b border-slate-100 dark:border-white/10 flex-shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${catColor.bg} ${catColor.text} ${catColor.border}`}>
+                        <AppIcon name={getCategoryIcon(tx)} size={21} />
+                      </div>
+                      <div className="min-w-0">
+                        <Drawer.Title className="text-base font-bold text-gray-900 dark:text-emerald-50 truncate">
+                          {titleText}
+                        </Drawer.Title>
+                        <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                          {formatDateHeader(tx.date)}
+                        </p>
+                      </div>
+                    </div>
+                    <Drawer.Close asChild>
+                      <button
+                        type="button"
+                        aria-label="Close transaction details"
+                        className="p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-emerald-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors shrink-0"
+                      >
+                        <AppIcon name="x" size={18} />
+                      </button>
+                    </Drawer.Close>
+                  </div>
+
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F0E] border border-slate-100 dark:border-white/10 text-center">
+                      <p className="text-xs uppercase tracking-wider text-gray-400 dark:text-slate-400 mb-1">
+                        {tx.type === 'income' ? 'Income Amount' : 'Expense Amount'}
+                      </p>
+                      <p
+                        className={`text-2xl font-bold ${
+                          tx.type === 'income' ? 'text-green-600 dark:text-emerald-400' : 'text-red-600 dark:text-rose-400'
+                        }`}
+                        style={{ fontVariantNumeric: 'tabular-nums lining-nums' }}
+                      >
+                        {tx.type === 'income' ? '+' : '-'}{currencySymbol}{Number(tx.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2.5 text-sm">
+                      <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-white/10">
+                        <span className="text-gray-500 dark:text-slate-400">Category</span>
+                        <span className="font-semibold text-gray-900 dark:text-emerald-50">{catText}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-white/10">
+                        <span className="text-gray-500 dark:text-slate-400">Type</span>
+                        <span className="font-semibold capitalize text-gray-900 dark:text-emerald-50">{tx.type}</span>
+                      </div>
+                      <div className="flex items-center justify-between py-2 border-b border-slate-100 dark:border-white/10">
+                        <span className="text-gray-500 dark:text-slate-400">Wallet</span>
+                        <span className="font-semibold text-gray-900 dark:text-emerald-50">{walletName || 'Not linked'}</span>
+                      </div>
+                      {noteText && (
+                        <div className="py-2">
+                          <span className="block text-gray-500 dark:text-slate-400 mb-1">Note</span>
+                          <p className="text-gray-800 dark:text-emerald-50 break-words">{noteText}</p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3 px-5 pt-3 border-t border-slate-100 dark:border-white/10 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTransaction(tx);
+                        setDetailTransaction(null);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"
+                    >
+                      <AppIcon name="pencil" size={16} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeletingTransaction(tx);
+                        setDetailTransaction(null);
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 text-red-600 dark:text-rose-400 border border-red-200 dark:border-red-900/60 text-sm font-semibold transition-colors"
+                    >
+                      <AppIcon name="trash-2" size={16} /> Delete
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
+
+      {/* ── Delete Single Transaction Confirmation Modal ── */}
+      {deletingTransaction && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delete transaction"
+          onClick={() => { if (!deleteLoading) setDeletingTransaction(null); }}
+        >
+          <div
+            className="mm-neon-card bg-white dark:bg-[#121A17] rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-white/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-6 text-center space-y-4">
+              <div className="w-14 h-14 bg-red-100 dark:bg-red-950/50 rounded-full flex items-center justify-center mx-auto">
+                <AppIcon name="trash-2" size={24} className="text-red-600 dark:text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">Delete Transaction?</h3>
+                <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+                  Delete{' '}
+                  <strong className="text-gray-800 dark:text-emerald-50">
+                    {(deletingTransaction.note || deletingTransaction.description || deletingTransaction.category || 'this entry').trim()}
+                  </strong>{' '}
+                  ({deletingTransaction.type === 'income' ? '+' : '-'}{currencySymbol}{Number(deletingTransaction.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})?
+                </p>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setDeletingTransaction(null)}
+                  disabled={deleteLoading}
+                  className="flex-1 py-2.5 border border-gray-200 dark:border-white/10 rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteLoading}
+                  onClick={async () => {
+                    setDeleteLoading(true);
+                    try {
+                      await onDelete(deletingTransaction.id, { skipConfirm: true });
+                      setDeletingTransaction(null);
+                    } finally {
+                      setDeleteLoading(false);
+                    }
+                  }}
+                  className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-60"
+                >
+                  {deleteLoading ? 'Deleting...' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <ImportTransactionsModal
         isOpen={showImportModal}
         onClose={() => setShowImportModal(false)}
@@ -1221,8 +1397,98 @@ export default function App() {
   const [dashMonth, setDashMonth] = useState(new Date().getMonth() + 1);
   const [dashYear, setDashYear] = useState(new Date().getFullYear());
   const [autoFallbackMonth, setAutoFallbackMonth] = useState(false);
+  const [fabHiddenByScroll, setFabHiddenByScroll] = useState(false);
+  const [hasOpenOverlay, setHasOpenOverlay] = useState(false);
+  const mainRef = React.useRef(null);
   const userPickedPeriodRef = React.useRef(false);
   const bootSyncDoneForEmailRef = React.useRef(null);
+
+  // Lock pinch-to-zoom on mobile Safari/PWA while keeping single-finger scrolling, taps, and Vaul drags responsive
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+
+    const preventGesture = (event) => {
+      if (event.cancelable !== false) {
+        event.preventDefault();
+      }
+    };
+
+    const preventPinchTouchMove = (event) => {
+      if (event.touches && event.touches.length > 1 && event.cancelable !== false) {
+        event.preventDefault();
+      }
+    };
+
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('touchmove', preventPinchTouchMove, { passive: false });
+
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('touchmove', preventPinchTouchMove);
+    };
+  }, []);
+
+  // Auto-hide FAB when scrolling down or when any modal/Vaul drawer is open
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+
+    let lastMainY = mainRef.current ? mainRef.current.scrollTop : 0;
+    let lastWinY = window.scrollY || 0;
+
+    const handleScroll = (e) => {
+      const target = e?.target;
+      if (target && target === mainRef.current) {
+        const curY = target.scrollTop;
+        const delta = curY - lastMainY;
+        if (curY <= 32) {
+          setFabHiddenByScroll(false);
+        } else if (delta > 6) {
+          setFabHiddenByScroll(true);
+        } else if (delta < -6) {
+          setFabHiddenByScroll(false);
+        }
+        lastMainY = curY;
+      } else {
+        const curY = window.scrollY || 0;
+        const delta = curY - lastWinY;
+        if (curY <= 32) {
+          setFabHiddenByScroll(false);
+        } else if (delta > 6) {
+          setFabHiddenByScroll(true);
+        } else if (delta < -6) {
+          setFabHiddenByScroll(false);
+        }
+        lastWinY = curY;
+      }
+    };
+
+    const mainEl = mainRef.current;
+    if (mainEl) mainEl.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
+    const checkOverlays = () => {
+      const openDrawer = document.body.querySelector('[data-vaul-drawer][data-state="open"]');
+      const openDialog = document.body.querySelector('[role="dialog"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]');
+      setHasOpenOverlay(Boolean(openDrawer || openDialog));
+    };
+    checkOverlays();
+
+    const observer = new MutationObserver(checkOverlays);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-state', 'role'],
+    });
+
+    return () => {
+      if (mainEl) mainEl.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('scroll', handleScroll);
+      observer.disconnect();
+    };
+  }, [user, activeView]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1567,8 +1833,8 @@ export default function App() {
     setRecommendations(null);
   };
 
-  const handleDeleteTransaction = async (id) => {
-    if (!window.confirm('Delete this transaction?')) return;
+  const handleDeleteTransaction = async (id, { skipConfirm = false } = {}) => {
+    if (!skipConfirm && !window.confirm('Delete this transaction?')) return;
     const targetTx = transactions.find(t => t.id === id);
     const updatedList = transactions.filter(t => t.id !== id);
     // Optimistic remove from UI and cache immediately
@@ -1698,9 +1964,9 @@ export default function App() {
           className="mm-glossy-shell bg-[#fcf8ef]/88 dark:bg-[#0b1813]/90 backdrop-blur-xl border-b border-[#e4dac6] dark:border-emerald-500/20 px-3 sm:px-4 lg:px-6 pb-3.5 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
           style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
         >
-          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_14px_rgba(16,185,129,0.65)]" />
+          <div className="absolute top-0 inset-x-0 h-[1px] bg-emerald-500/20" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
+            <button onClick={() => setSidebarOpen(true)} className="hidden md:inline-flex lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-white/10 rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
               <AppIcon name="menu" size={21} className="text-gray-600 dark:text-emerald-200" />
             </button>
             <div className="min-w-0">
@@ -1796,6 +2062,18 @@ export default function App() {
               ))}
             </div>
 
+            {/* ── AI Finance Assistant Header Trigger ── */}
+            <Suspense fallback={null}>
+              <AIChat
+                variant="header"
+                hidden={activeView === 'ai-assistant'}
+                currency={user.currency || 'BDT'}
+                onTransactionCreated={(result) => {
+                  handleTransactionSuccess(result);
+                }}
+              />
+            </Suspense>
+
             {/* ── Smart Notification Center (Bell Dropdown) ── */}
             <NotificationBell />
 
@@ -1829,7 +2107,7 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main className="flex-1 overflow-auto pb-[calc(8rem+env(safe-area-inset-bottom,0px))] md:pb-8">
+        <main ref={mainRef} className="flex-1 overflow-auto pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-8">
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}
@@ -2186,34 +2464,35 @@ export default function App() {
       <InstallBanner />
       {/* Mobile Bottom Navigation */}
       <BottomNav activeView={activeView} onNavigate={setActiveView} />
-      {/* Stacked Floating Action Controls: AI Assistant + Quick Add FAB */}
-      <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-30 md:bottom-6 flex flex-col items-center gap-3">
-        <Suspense fallback={null}>
-          <AIChat
-            stacked
-            hidden={activeView === 'ai-assistant'}
-            currency={user.currency || 'BDT'}
-            onTransactionCreated={(result) => {
-              handleTransactionSuccess(result);
-            }}
-          />
-        </Suspense>
-        <div className="relative group">
-          <motion.button
-            whileHover={{ scale: 1.09 }}
-            whileTap={{ scale: 0.93 }}
-            onClick={() => setShowTransactionModal(true)}
-            className="mm-neon-btn mm-gloss-icon w-14 h-14 bg-gradient-to-b from-emerald-400 via-teal-500 to-cyan-600 text-white rounded-full ring-2 ring-amber-300/65 flex items-center justify-center outline-none focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
-            aria-label="Add Transaction"
+      {/* Single Quick Add FAB (auto-hides on scroll-down or when any modal/drawer is open) */}
+      {(() => {
+        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen;
+        return (
+          <div
+            aria-hidden={hideFab}
+            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-30 md:bottom-6 transition-all duration-200 ${
+              hideFab ? 'opacity-0 translate-y-3 scale-90 pointer-events-none' : 'opacity-100 translate-y-0 scale-100'
+            }`}
           >
-            <AppIcon name="plus" size={26} />
-          </motion.button>
-          {/* Hover tooltip */}
-          <span className="absolute right-16 top-1/2 -translate-y-1/2 bg-gray-900 dark:bg-[#102119] border border-emerald-500/30 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
-            Add Transaction
-          </span>
-        </div>
-      </div>
+            <div className="relative group">
+              <motion.button
+                whileHover={{ scale: 1.07 }}
+                whileTap={{ scale: 0.93 }}
+                onClick={() => setShowTransactionModal(true)}
+                tabIndex={hideFab ? -1 : 0}
+                className="mm-neon-btn mm-gloss-icon w-14 h-14 bg-gradient-to-b from-emerald-500 to-teal-600 text-white rounded-full ring-1 ring-white/20 flex items-center justify-center outline-none focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
+                aria-label="Add Transaction"
+              >
+                <AppIcon name="plus" size={26} />
+              </motion.button>
+              {/* Hover tooltip */}
+              <span className="hidden md:block absolute right-16 top-1/2 -translate-y-1/2 bg-gray-900 dark:bg-[#121A17] border border-white/10 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
+                Add Transaction
+              </span>
+            </div>
+          </div>
+        );
+      })()}
       <ToastContainer />
     </div>
     </NotificationProvider>

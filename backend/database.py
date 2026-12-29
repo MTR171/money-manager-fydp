@@ -2,39 +2,46 @@ import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# ── Database URL Configuration ───────────────────────────────────────────────
+# ── Environment & Database URL Configuration ──────────────────────────────────
 # Priority:
 # 1. DATABASE_URL from environment (PostgreSQL / Supabase / Neon / Render / Heroku)
 # 2. POSTGRES_URL from environment
-# 3. Persistent SQLite file with absolute path (prevents working-directory mismatch)
+# 3. Local SQLite strictly for explicit local development or test fixtures (SQLITE_DB_PATH)
 
-raw_db_url = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+def is_production_runtime() -> bool:
+    """Detect whether the backend is running in a production host environment."""
+    is_render = (os.getenv("RENDER") or "").strip().lower() in ("true", "1", "yes")
+    env_name = (os.getenv("ENVIRONMENT") or os.getenv("ENV") or "").strip().lower()
+    return is_render or env_name in ("production", "prod")
+
+
+def _normalize_database_url(raw_url: str) -> str:
+    """Normalize Postgres connection URLs for SQLAlchemy compatibility."""
+    cleaned = raw_url.strip()
+    if cleaned.startswith("postgres://"):
+        return cleaned.replace("postgres://", "postgresql://", 1)
+    return cleaned
+
+
+raw_db_url = (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
+explicit_sqlite = (os.getenv("SQLITE_DB_PATH") or "").strip()
 
 if raw_db_url:
-    # SQLAlchemy 1.4+ requires 'postgresql://' instead of legacy 'postgres://'
-    if raw_db_url.startswith("postgres://"):
-        DATABASE_URL = raw_db_url.replace("postgres://", "postgresql://", 1)
-    else:
-        DATABASE_URL = raw_db_url
+    DATABASE_URL = _normalize_database_url(raw_db_url)
     PERSISTENCE_MODE = "postgresql"
-else:
-    # Check optional persistent disk mount paths before falling back to local backend dir
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-    explicit_sqlite = os.getenv("SQLITE_DB_PATH")
-    persistent_dir = (
-        os.getenv("PERSISTENT_DATA_DIR")
-        or os.getenv("RENDER_DISK_PATH")
-        or ("/var/data" if os.name != "nt" and os.path.isdir("/var/data") and os.access("/var/data", os.W_OK) else None)
+elif is_production_runtime() and not explicit_sqlite:
+    raise RuntimeError(
+        "DATABASE_URL must be configured in production (RENDER or ENV/ENVIRONMENT=production). "
+        "Refusing to fall back to ephemeral local SQLite storage."
     )
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     if explicit_sqlite:
         sqlite_path = explicit_sqlite
         PERSISTENCE_MODE = "custom-sqlite"
-    elif persistent_dir and os.path.isdir(persistent_dir) and os.access(persistent_dir, os.W_OK):
-        sqlite_path = os.path.join(persistent_dir, "moneymanager.db")
-        PERSISTENCE_MODE = "persistent-disk-sqlite"
     else:
         sqlite_path = os.path.join(BASE_DIR, "moneymanager.db")
-        PERSISTENCE_MODE = "local-sqlite" if os.name == "nt" else "ephemeral-sqlite"
+        PERSISTENCE_MODE = "local-sqlite"
     DATABASE_URL = f"sqlite:///{sqlite_path}"
 
 

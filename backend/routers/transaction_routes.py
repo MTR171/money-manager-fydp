@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 from typing import List, Optional
+from collections import Counter
 from datetime import datetime, date, timedelta
 
 from database import get_db
@@ -168,15 +169,44 @@ def create_transaction(
     return new_trans
 
 
+def _batch_tx_sig(
+    dt: Optional[datetime],
+    amount: float,
+    tx_type: Optional[str],
+    category: Optional[str],
+    note: Optional[str],
+) -> tuple:
+    """Canonical signature matching date, amount, type, category, and note for safe batch dedup."""
+    day_str = dt.strftime("%Y-%m-%d") if dt else datetime.utcnow().strftime("%Y-%m-%d")
+    return (
+        day_str,
+        round(float(amount or 0.0), 2),
+        str(tx_type or "").strip().lower(),
+        str(category or "Other").strip().lower(),
+        str(note or "").strip().lower(),
+    )
+
+
 @router.post('/batch', response_model=List[TransactionOut], status_code=201)
 def create_transactions_batch(
     items: List[TransactionCreate],
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    existing_sig_counts: Counter = Counter()
+    existing_txs = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
+    for et in existing_txs:
+        existing_sig_counts[_batch_tx_sig(et.date, et.amount, et.type, et.category, et.note)] += 1
+
     created: List[Transaction] = []
     for trans_in in items:
         note_val = trans_in.note if trans_in.note is not None else trans_in.description
+        tx_dt = trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow()
+        sig = _batch_tx_sig(tx_dt, trans_in.amount, trans_in.type, trans_in.category, note_val)
+        if existing_sig_counts[sig] > 0:
+            existing_sig_counts[sig] -= 1
+            continue
+
         if trans_in.wallet_id:
             _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
         new_trans = Transaction(
@@ -185,7 +215,7 @@ def create_transactions_batch(
             amount=trans_in.amount,
             type=trans_in.type,
             category=trans_in.category,
-            date=trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow(),
+            date=tx_dt,
             note=note_val
         )
         db.add(new_trans)

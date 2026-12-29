@@ -847,6 +847,7 @@ export default function AIChat({
   stacked = false,
   hidden = false,
   currency = 'BDT',
+  variant = 'fab',
 }) {
   const [open, setOpen] = useState(false);
 
@@ -905,9 +906,10 @@ export default function AIChat({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-          className="mm-neon-card mm-neon-cyan fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#0f1f17]/95 backdrop-blur-xl shadow-2xl border border-emerald-400/50 dark:border-cyan-400/40 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
+          role="dialog"
+          aria-label="AI Finance Assistant"
+          className="fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[420px] sm:max-w-[calc(100vw-2rem)] sm:h-[620px] sm:max-h-[85vh] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#121A17]/95 backdrop-blur-xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
         >
-          <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.75)] flex-shrink-0" />
           <AIChatWorkspace
             mode="drawer"
             currency={currency}
@@ -921,19 +923,36 @@ export default function AIChat({
 
   return (
     <>
-      <motion.button
-        type="button"
-        whileHover={{ scale: 1.09 }}
-        whileTap={{ scale: 0.93 }}
-        onClick={() => setOpen((o) => !o)}
-        aria-label="Toggle AI Assistant"
-        title="AI Finance Assistant"
-        className={`${
-          stacked ? 'w-12 h-12' : 'fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 md:bottom-24 z-30 w-12 h-12'
-        } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-500 via-amber-500 to-emerald-600 text-white shadow-[0_0_26px_rgba(245,158,11,0.5)] ring-2 ring-amber-300/80 dark:ring-amber-400/60 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
-      >
-        <AppIcon name={open ? 'x' : 'bot'} size={22} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
-      </motion.button>
+      {variant === 'header' ? (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-label="Toggle AI Assistant"
+          aria-expanded={open}
+          title="AI Finance Assistant"
+          className={`relative p-2 rounded-xl transition-colors flex-shrink-0 outline-none focus:outline-none ${
+            open
+              ? 'bg-emerald-50 dark:bg-white/10 text-emerald-600 dark:text-emerald-300'
+              : 'hover:bg-[#efe8d8] dark:hover:bg-white/10 text-gray-600 dark:text-emerald-200'
+          }`}
+        >
+          <AppIcon name={open ? 'x' : 'sparkles'} size={19} className={open ? '' : 'text-amber-500 dark:text-amber-300'} />
+        </button>
+      ) : (
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.09 }}
+          whileTap={{ scale: 0.93 }}
+          onClick={() => setOpen((o) => !o)}
+          aria-label="Toggle AI Assistant"
+          title="AI Finance Assistant"
+          className={`${
+            stacked ? 'w-12 h-12' : 'fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 md:bottom-24 z-30 w-12 h-12'
+          } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-500 via-amber-500 to-emerald-600 text-white shadow-lg ring-1 ring-white/20 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
+        >
+          <AppIcon name={open ? 'x' : 'bot'} size={22} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+        </motion.button>
+      )}
 
       {typeof document !== 'undefined' ? createPortal(drawer, document.body) : drawer}
     </>

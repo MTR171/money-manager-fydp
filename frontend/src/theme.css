@@ -24,20 +24,20 @@
 }
 
 html.dark {
-  --mm-primary: #10b981;         /* Luminous Emerald */
-  --mm-primary-bright: #34d399;  /* Mint-Emerald glow */
-  --mm-mint-soft: #0b2d21;       /* Deep Emerald tint */
+  --mm-primary: #10b981;         /* Calm Emerald */
+  --mm-primary-bright: #34d399;  /* Mint-Emerald */
+  --mm-mint-soft: #12221c;       /* Deep Emerald tint */
   --mm-mint-bright: #6ee7b7;
   --mm-gold: #f5be41;            /* Warm Light Gold */
-  --mm-gold-soft: #2b2310;
+  --mm-gold-soft: #262014;
 
-  --mm-bg: #091410;              /* Deep Forest Obsidian canvas */
-  --mm-surface: #102119;         /* Matches Money Manager AI logo bg */
-  --mm-surface-muted: #172e23;   /* Elevated pine slate */
-  --mm-border: #224032;          /* Forest emerald hairline border */
+  --mm-bg: #0B0F0E;              /* Calm dark canvas */
+  --mm-surface: #121A17;         /* Calm dark card surface */
+  --mm-surface-muted: #18231F;   /* Elevated muted dark fill */
+  --mm-border: rgba(255, 255, 255, 0.08); /* Subtle border */
   --mm-text: #ecfdf5;            /* Crisp mint-white text */
-  --mm-text-muted: #8fb8a6;      /* Sage-mint secondary text */
+  --mm-text-muted: #8fa89d;      /* Calm sage secondary text */
 
-  --color-bg-dark: #091410;
+  --color-bg-dark: #0B0F0E;
   --color-text-dark: #ecfdf5;
 }

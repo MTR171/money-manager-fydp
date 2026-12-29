@@ -156,9 +156,19 @@ _TX_CONFIRMED_SIGNALS = (
 )
 
 
+_BANGLA_TO_ENGLISH_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
+def normalize_bangla_digits(text: str) -> str:
+    """Normalize Bangla numerals (০-৯) to ASCII numerals (0-9) before SMS extraction."""
+    if not text:
+        return ""
+    return text.translate(_BANGLA_TO_ENGLISH_DIGITS)
+
+
 def detect_mfs_provider(text: str, sender: str = "") -> str:
     """Detect Bangladesh MFS / Bank provider case-insensitively from sender and SMS body."""
-    combined = f"{sender or ''} {text or ''}".lower()
+    combined = normalize_bangla_digits(f"{sender or ''} {text or ''}").lower()
     if any(k in combined for k in ("bkash", "b-kash", "b kash", "16247")):
         return "bKash"
     if any(k in combined for k in ("nagad", "16167")):
@@ -172,7 +182,7 @@ def detect_mfs_provider(text: str, sender: str = "") -> str:
 
 def is_non_transaction_sms(text: str) -> bool:
     """Return True for OTPs, security alerts, or balance-only SMS that should not log transactions."""
-    low = (text or "").lower()
+    low = normalize_bangla_digits(text).lower()
     if any(k in low for k in _OTP_KEYWORDS) and not any(sig in low for sig in _TX_CONFIRMED_SIGNALS):
         return True
     # Balance-only check SMS with no transaction action verb
@@ -185,25 +195,26 @@ def is_non_transaction_sms(text: str) -> bool:
 
 def _extract_amount(text: str) -> Optional[float]:
     """
-    Extract primary transaction amount supporting Tk, Tk., Tk:, BDT, ৳, Taka, Rs.
+    Extract primary transaction amount supporting Tk, Tk., Tk:, BDT, ৳, Taka, টাকা, Rs.
     Prefers non-fee/non-balance amounts so 'Fee Tk 0.00' or 'Bal Tk 1,200.00' don't hijack the amount.
     """
+    norm = normalize_bangla_digits(text)
     primary_candidates: List[float] = []
     secondary_candidates: List[float] = []
 
     currency_patterns = [
         r"(?:tk\.?|bdt|৳|rs\.?)\s*[:\-]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)",
-        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk\.?|bdt|৳|taka)\b",
+        r"([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:tk\.?\b|bdt\b|৳|taka\b|টাকা)",
     ]
     for pat in currency_patterns:
-        for m in re.finditer(pat, text, re.IGNORECASE):
+        for m in re.finditer(pat, norm, re.IGNORECASE):
             try:
                 val = float(m.group(1).replace(",", ""))
             except ValueError:
                 continue
             if val <= 0:
                 continue
-            prefix = text[max(0, m.start() - 22):m.start()]
+            prefix = norm[max(0, m.start() - 22):m.start()]
             if _SECONDARY_AMOUNT_PREFIX_RE.search(prefix):
                 secondary_candidates.append(val)
             else:
@@ -214,7 +225,7 @@ def _extract_amount(text: str) -> Optional[float]:
 
     # Explicit labeled amount fallback (e.g. "Amount: 500.00", "Total: 1,200")
     labeled_pat = r"(?:amount|total|net\s+payable|grand\s+total)\s*[:\-]\s*(?:tk\.?|bdt|৳|rs\.?)?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"
-    m_lbl = re.search(labeled_pat, text, re.IGNORECASE)
+    m_lbl = re.search(labeled_pat, norm, re.IGNORECASE)
     if m_lbl:
         try:
             val = float(m_lbl.group(1).replace(",", ""))
@@ -225,21 +236,22 @@ def _extract_amount(text: str) -> Optional[float]:
 
     if secondary_candidates:
         # Never treat a pure "limit"/"balance" SMS without a transaction verb as a transaction
-        low = text.lower()
+        low = norm.lower()
         if any(sig in low for sig in _TX_CONFIRMED_SIGNALS):
             return secondary_candidates[0]
     return None
 
 
 def _extract_date_iso(text: str) -> str:
-    m_iso = re.search(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", text)
+    norm = normalize_bangla_digits(text)
+    m_iso = re.search(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", norm)
     if m_iso:
         y, mo, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
         try:
             return datetime(y, mo, d, 12, 0).strftime("%Y-%m-%dT12:00:00.000Z")
         except ValueError:
             pass
-    m_dmy = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b", text)
+    m_dmy = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](20\d{2})\b", norm)
     if m_dmy:
         d, mo, y = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
         try:
@@ -254,6 +266,7 @@ def parse_sms_or_receipt(
     user_id: Optional[int] = None,
     db: Any = None,
     sender: str = "",
+    single_message: bool = False,
 ) -> List[Dict[str, Any]]:
     """
     Parse Bangladeshi MFS/Bank SMS messages (bKash, Nagad, Rocket, 16216, DBBL, Bank)
@@ -262,17 +275,21 @@ def parse_sms_or_receipt(
     if not raw_text or not raw_text.strip():
         return []
 
-    text = raw_text.strip()
-    chunks = [c.strip() for c in re.split(r"\n\s*\n+", text) if c.strip()]
-    if len(chunks) == 1:
-        lines = [l.strip() for l in text.splitlines() if l.strip()]
-        sms_like_lines = [
-            l for l in lines
-            if re.search(r"\b(bkash|b-kash|nagad|rocket|dbbl|16216|received|cash[\s-]?in|cash[\s-]?out|send[\s-]?money|payment|debited|credited|recharge)\b", l, re.IGNORECASE)
-            and _extract_amount(l)
-        ]
-        if len(sms_like_lines) > 1:
-            chunks = sms_like_lines
+    text = normalize_bangla_digits(raw_text.strip())
+    norm_sender = normalize_bangla_digits(sender)
+    if single_message:
+        chunks = [text]
+    else:
+        chunks = [c.strip() for c in re.split(r"\n\s*\n+", text) if c.strip()]
+        if len(chunks) == 1:
+            lines = [l.strip() for l in text.splitlines() if l.strip()]
+            sms_like_lines = [
+                l for l in lines
+                if re.search(r"\b(bkash|b-kash|nagad|rocket|dbbl|16216|received|cash[\s-]?in|cash[\s-]?out|send[\s-]?money|payment|debited|credited|recharge)\b", l, re.IGNORECASE)
+                and _extract_amount(l)
+            ]
+            if len(sms_like_lines) > 1:
+                chunks = sms_like_lines
 
     parsed: List[Dict[str, Any]] = []
     for chunk in chunks:
@@ -291,13 +308,13 @@ def parse_sms_or_receipt(
             continue
 
         low = chunk.lower()
-        provider = detect_mfs_provider(chunk, sender=sender)
+        provider = detect_mfs_provider(chunk, sender=norm_sender)
 
         income_signals = (
             "you have received", "money received", "received from",
             "received tk", "received bdt", "received ৳", "cash in", "cash-in",
             "cashin", "add money", "credited", "deposit", "refund", "remittance",
-            "salary", "bonus",
+            "salary", "bonus", "পেয়েছেন",
         )
         expense_signals = (
             "cash out", "cash-out", "cashout", "send money", "send-money",

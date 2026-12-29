@@ -693,3 +693,128 @@ def test_vault_restore_merges_missing_history_even_when_post_reset_tx_exists(cli
     assert len(all_txs) == 3
     notes = {t["note"] for t in all_txs}
     assert notes == {"Post-reset Coffee", "October Freelance", "November Shoes"}
+
+
+def test_batch_import_skips_obvious_duplicates(client):
+    headers = _auth_headers(client, email="batch_dedup@example.com")
+    w = client.post("/api/wallets", json={"name": "Cash", "type": "cash", "balance": 1000.0}, headers=headers).json()["wallet"]
+
+    first_batch = [
+        {
+            "amount": 120.0,
+            "type": "expense",
+            "category": "Food/Dining",
+            "date": "2026-12-15T12:00:00",
+            "note": "Campus Lunch",
+            "wallet_id": w["id"],
+        },
+        {
+            "amount": 500.0,
+            "type": "income",
+            "category": "Other",
+            "date": "2026-12-16T12:00:00",
+            "note": "Freelance Tip",
+            "wallet_id": w["id"],
+        },
+    ]
+    res1 = client.post("/api/transactions/batch", json=first_batch, headers=headers)
+    assert res1.status_code == 201
+    assert len(res1.json()) == 2
+
+    # Re-importing the exact same backup rows + 1 genuinely new row skips the 2 duplicates
+    second_batch = first_batch + [
+        {
+            "amount": 80.0,
+            "type": "expense",
+            "category": "Transport",
+            "date": "2026-12-17T12:00:00",
+            "note": "Rickshaw",
+            "wallet_id": w["id"],
+        }
+    ]
+    res2 = client.post("/api/transactions/batch", json=second_batch, headers=headers)
+    assert res2.status_code == 201
+    created_second = res2.json()
+    assert len(created_second) == 1
+    assert created_second[0]["note"] == "Rickshaw"
+
+    all_txs = client.get("/api/transactions/", headers=headers).json()
+    assert len(all_txs) == 3
+    wallets_res = client.get("/api/wallets", headers=headers).json()
+    cash_w = next(item for item in wallets_res["wallets"] if item["id"] == w["id"])
+    # 1000 - 120 + 500 - 80 = 1300 (duplicates did NOT double-adjust wallet balance)
+    assert cash_w["balance"] == 1300.0
+
+
+def test_sms_webhook_bangla_digits_multiline_and_legacy_rocket_other(client):
+    headers = _auth_headers(client, email="bangla_rocket_sms@example.com")
+    # Existing PostgreSQL wallet saved earlier as type='other' with name 'Rocket'
+    w_res = client.post("/api/wallets", json={"name": "Rocket", "type": "other", "balance": 1000.0}, headers=headers)
+    assert w_res.status_code == 200
+    w = w_res.json()["wallet"]
+
+    token = client.get("/api/analytics/sms-webhook/config", headers=headers).json()["token"]
+
+    # Multiline iOS Shortcuts Dictionary payload with Bangla numerals & date separated after blank lines
+    sms_res = client.post("/api/analytics/sms-webhook", json={
+        "token": token,
+        "sender": "16216",
+        "text": "Cash Out Tk ২৫০.০০ to ০১৭১১১২২২৩৩.\n\nFee Tk ০.০০. Bal Tk ৭৫০.০০. TrxID BN99 on ১৮/১২/২০২৬",
+    })
+    assert sms_res.status_code == 200
+    body = sms_res.json()
+    assert body["status"] == "created"
+    assert body["matched_provider"] == "Rocket"
+    assert body["matched_wallet"] == "Rocket"
+    assert body["imported_count"] == 1
+    assert body["transactions"][0]["amount"] == 250.0
+    assert body["transactions"][0]["type"] == "expense"
+    assert "01711122233" in body["transactions"][0]["note"]
+
+    # Check extracted normalized Bangla date survived across the double newline
+    all_txs = client.get("/api/transactions/", headers=headers).json()
+    assert any(t["date"].startswith("2026-12-18") and t["amount"] == 250.0 for t in all_txs)
+
+    # Check legacy type='other' Rocket wallet balance updated cleanly
+    wallets_res = client.get("/api/wallets", headers=headers).json()
+    rocket_w = next(item for item in wallets_res["wallets"] if item["id"] == w["id"])
+    assert rocket_w["balance"] == 750.0
+
+    # Raw unescaped newline inside JSON body is also tolerated cleanly
+    raw_multiline_json = (
+        '{"token": "' + token + '", "sender": "bKash", "text": "You have received Tk ১০০.০০\nfrom ০১৮১২৩৪৫৬৭৮."}'
+    )
+    raw_res = client.post(
+        "/api/analytics/sms-webhook",
+        content=raw_multiline_json,
+        headers={"Content-Type": "application/json"},
+    )
+    assert raw_res.status_code == 200
+    assert raw_res.json()["status"] == "created"
+    assert raw_res.json()["transactions"][0]["amount"] == 100.0
+
+
+def test_production_database_url_normalization_and_sqlite_refusal():
+    import os
+    import subprocess
+    import sys
+    import database as db_mod
+
+    assert db_mod._normalize_database_url("  postgres://u:p@h:5432/db  ") == "postgresql://u:p@h:5432/db"
+    assert db_mod._normalize_database_url("postgresql://u:p@h:5432/db") == "postgresql://u:p@h:5432/db"
+
+    backend_dir = os.path.dirname(db_mod.__file__)
+    env = {
+        k: v for k, v in os.environ.items()
+        if k not in ("DATABASE_URL", "POSTGRES_URL", "SQLITE_DB_PATH")
+    }
+    env["RENDER"] = "true"
+    proc = subprocess.run(
+        [sys.executable, "-c", "import database"],
+        cwd=backend_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert "DATABASE_URL must be configured" in (proc.stderr + proc.stdout)
