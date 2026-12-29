@@ -261,7 +261,7 @@ export default function WalletsView({ currency = 'BDT' }) {
   );
 
   return (
-    <div className="p-4 md:p-6 pb-24 md:pb-6 space-y-6">
+    <div className="p-4 md:p-6 pb-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>

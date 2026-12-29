@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
 import {
   aiAPI,
@@ -570,8 +571,8 @@ function AIChatWorkspace({
       >
         <div className="px-4 py-3 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0 shadow-[0_0_12px_rgba(245,190,65,0.3)]">
-              <AppIcon name="sparkles" size={17} className="text-amber-300" />
+            <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0">
+              <Sparkles size={17} strokeWidth={2} className="text-emerald-100" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold leading-tight truncate">Money Manager AI</p>
@@ -840,7 +841,7 @@ export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
 
 /**
  * Floating AI Assistant trigger & sleek non-overlapping slide-over drawer.
- * Keeps bottom-right `+` Quick Add FAB uncovered on both mobile and desktop.
+ * Supports controlled open/onOpenChange so header and side-by-side FAB share one drawer portal.
  */
 export default function AIChat({
   onTransactionCreated,
@@ -848,8 +849,17 @@ export default function AIChat({
   hidden = false,
   currency = 'BDT',
   variant = 'fab',
+  open: controlledOpen,
+  onOpenChange,
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = typeof controlledOpen === 'boolean';
+  const open = isControlled ? controlledOpen : internalOpen;
+  const setOpen = (next) => {
+    const value = typeof next === 'function' ? next(open) : next;
+    if (!isControlled) setInternalOpen(value);
+    if (onOpenChange) onOpenChange(value);
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
@@ -923,34 +933,36 @@ export default function AIChat({
 
   return (
     <>
-      {variant === 'header' ? (
+      {variant === 'none' ? null : variant === 'header' ? (
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-label="Toggle AI Assistant"
           aria-expanded={open}
           title="AI Finance Assistant"
-          className={`relative p-2 rounded-xl transition-colors flex-shrink-0 outline-none focus:outline-none ${
+          className={`relative p-2 rounded-xl transition-colors flex-shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
             open
-              ? 'bg-emerald-50 dark:bg-white/10 text-emerald-600 dark:text-emerald-300'
-              : 'hover:bg-[#efe8d8] dark:hover:bg-white/10 text-gray-600 dark:text-emerald-200'
+              ? 'bg-emerald-50 dark:bg-white/10 text-[#10B981] dark:text-[#34D399]'
+              : 'hover:bg-[#efe8d8] dark:hover:bg-white/10 text-[#10B981] dark:text-[#34D399]'
           }`}
         >
-          <AppIcon name={open ? 'x' : 'sparkles'} size={19} className={open ? '' : 'text-amber-500 dark:text-amber-300'} />
+          {open ? <AppIcon name="x" size={19} /> : <Sparkles size={19} strokeWidth={2} />}
         </button>
       ) : (
         <motion.button
           type="button"
-          whileHover={{ scale: 1.09 }}
-          whileTap={{ scale: 0.93 }}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.95 }}
           onClick={() => setOpen((o) => !o)}
-          aria-label="Toggle AI Assistant"
+          aria-label="Ask AI Assistant"
           title="AI Finance Assistant"
+          style={{ touchAction: 'manipulation' }}
           className={`${
-            stacked ? 'w-12 h-12' : 'fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 sm:right-6 md:bottom-24 z-30 w-12 h-12'
-          } mm-gloss-icon rounded-full bg-gradient-to-b from-amber-500 via-amber-500 to-emerald-600 text-white shadow-lg ring-1 ring-white/20 flex items-center justify-center transition-shadow outline-none focus:outline-none`}
+            stacked ? 'h-12 px-4' : 'fixed right-4 sm:right-6 z-30 h-12 px-4 mm-fab-anchor'
+          } rounded-full bg-[#131F1B]/[0.92] backdrop-blur-md text-white border border-emerald-400/50 shadow-[0_8px_24px_rgba(0,0,0,0.34)] flex items-center gap-2 text-[13px] font-semibold tracking-tight transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-400`}
         >
-          <AppIcon name={open ? 'x' : 'bot'} size={22} className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]" />
+          {open ? <AppIcon name="x" size={18} /> : <Sparkles size={18} strokeWidth={2} className="text-[#34D399]" />}
+          <span>{open ? 'Close' : 'Ask AI'}</span>
         </motion.button>
       )}
 

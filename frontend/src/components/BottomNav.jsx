@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Drawer } from 'vaul';
+import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -12,7 +13,7 @@ const PRIMARY_ITEMS = [
 ];
 
 const MORE_ITEMS = [
-  { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: 'sparkles',    color: 'text-amber-500 dark:text-amber-300' },
+  { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: 'sparkles',    color: 'text-[#10B981] dark:text-[#34D399]' },
   { key: 'budgets',      i18nKey: 'budgets',      icon: 'piggy-bank',  color: 'text-violet-500 dark:text-violet-400' },
   { key: 'goals',        i18nKey: 'goals',        icon: 'target',      color: 'text-pink-500 dark:text-rose-400' },
   { key: 'bills',        i18nKey: 'bills',        icon: 'receipt',     color: 'text-orange-500 dark:text-orange-400' },
@@ -70,7 +71,15 @@ export default function BottomNav({ activeView, onNavigate }) {
                           : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                       }`}
                     >
-                      <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
+                      {key === 'ai-assistant' ? (
+                        <Sparkles
+                          size={20}
+                          strokeWidth={2}
+                          className={active ? 'text-[#10B981] dark:text-[#34D399]' : color}
+                        />
+                      ) : (
+                        <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
+                      )}
                       <span>{t(i18nKey)}</span>
                     </button>
                   );
@@ -85,7 +94,7 @@ export default function BottomNav({ activeView, onNavigate }) {
         className="mm-glossy-shell fixed bottom-0 left-0 right-0 z-40 md:hidden bg-[#fcf8ef]/90 dark:bg-[#0b1813]/92 border-t border-[#e4dac6] dark:border-emerald-500/30 shadow-[0_-8px_30px_rgba(0,0,0,0.2)]"
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="flex items-center justify-around px-1 pt-1">
+        <div className="flex items-center justify-around px-1 pt-1 min-h-[var(--bottom-nav-h,64px)]">
           {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
             const isActive = activeView === key;
             return (

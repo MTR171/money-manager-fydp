@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -12,7 +13,7 @@ export const NAV_ITEMS = [
   { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: 'target',           route: '/goals',        iconColor: 'text-pink-500 dark:text-rose-400' },
   { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: 'receipt',          route: '/bills',        iconColor: 'text-red-400' },
   { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: 'bar-chart-3',      route: '/reports',      iconColor: 'text-sky-500 dark:text-cyan-400' },
-  { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: 'sparkles',         route: '/ai-assistant', iconColor: 'text-amber-400 dark:text-amber-300' },
+  { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: 'sparkles',         route: '/ai-assistant', iconColor: 'text-[#10B981] dark:text-[#34D399]' },
   { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: 'settings',         route: '/settings',     iconColor: 'text-teal-500 dark:text-emerald-300/80' },
 ];
 
@@ -103,15 +104,27 @@ export default function Sidebar({
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-300 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
-                <AppIcon
-                  name={item.icon}
-                  size={19}
-                  className={`relative z-10 transition-all duration-150 ${
-                    active
-                      ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
-                      : `${item.iconColor} opacity-85 group-hover:opacity-100`
-                  }`}
-                />
+                {item.id === 'ai-assistant' ? (
+                  <Sparkles
+                    size={19}
+                    strokeWidth={2}
+                    className={`relative z-10 shrink-0 transition-all duration-150 ${
+                      active
+                        ? 'text-emerald-600 dark:text-[#34D399]'
+                        : `${item.iconColor} opacity-90 group-hover:opacity-100`
+                    }`}
+                  />
+                ) : (
+                  <AppIcon
+                    name={item.icon}
+                    size={19}
+                    className={`relative z-10 transition-all duration-150 ${
+                      active
+                        ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
+                        : `${item.iconColor} opacity-85 group-hover:opacity-100`
+                    }`}
+                  />
+                )}
                 <span className="relative z-10 truncate">{t(item.i18nKey) || item.label}</span>
               </button>
             );

@@ -20,6 +20,10 @@ body {
     text-size-adjust: 100%;
 }
 
+:root {
+    --bottom-nav-h: 64px;
+}
+
 html {
     /* Horizontal safe-area only; top/bottom insets are applied on sticky header, BottomNav, and drawers */
     padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
@@ -346,6 +350,66 @@ html.dark .mm-neon-rose:hover {
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+}
+
+/* ── Floating Action Pair (Ask AI pill + Quick-Add circle) ─────────────────── */
+
+.mm-fab-anchor {
+    bottom: calc(var(--bottom-nav-h, 64px) + max(0.75rem, env(safe-area-inset-bottom, 0px)) + 12px);
+}
+
+@media (min-width: 768px) {
+    .mm-fab-anchor {
+        bottom: 1.5rem;
+    }
+}
+
+@keyframes mm-ai-ring-once {
+    0% {
+        opacity: 0.72;
+        transform: scale(0.98);
+    }
+    70% {
+        opacity: 0.25;
+        transform: scale(1.06);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.1);
+    }
+}
+
+@keyframes mm-ai-sparkle-once {
+    0% {
+        transform: scale(1) rotate(0deg);
+    }
+    35% {
+        transform: scale(1.18) rotate(-10deg);
+    }
+    70% {
+        transform: scale(1.06) rotate(8deg);
+    }
+    100% {
+        transform: scale(1) rotate(0deg);
+    }
+}
+
+.mm-ai-ring-once {
+    animation: mm-ai-ring-once 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.45s 1 both;
+}
+
+.mm-ai-sparkle-once {
+    animation: mm-ai-sparkle-once 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.45s 1 both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mm-ai-ring-once {
+        animation: none !important;
+        opacity: 0;
+    }
+    .mm-ai-sparkle-once {
+        animation: none !important;
     }
 }
 

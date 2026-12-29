@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
+import { Plus, Sparkles, X } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
   authAPI, transactionsAPI, analyticsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
@@ -1399,6 +1400,22 @@ export default function App() {
   const [autoFallbackMonth, setAutoFallbackMonth] = useState(false);
   const [fabHiddenByScroll, setFabHiddenByScroll] = useState(false);
   const [hasOpenOverlay, setHasOpenOverlay] = useState(false);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [aiTipDismissed, setAiTipDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('mm_ai_fab_tip_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const dismissAiTip = useCallback(() => {
+    setAiTipDismissed(true);
+    try {
+      localStorage.setItem('mm_ai_fab_tip_dismissed', '1');
+    } catch {
+      // Ignore storage quota/privacy mode errors
+    }
+  }, []);
   const mainRef = React.useRef(null);
   const userPickedPeriodRef = React.useRef(false);
   const bootSyncDoneForEmailRef = React.useRef(null);
@@ -1430,37 +1447,46 @@ export default function App() {
     };
   }, []);
 
-  // Auto-hide FAB when scrolling down or when any modal/Vaul drawer is open
+  // Auto-hide floating action pair smoothly when scrolling down (delta > 12 past 80px),
+  // restore on scroll-up or after 1.2s scroll idle, and hide whenever any modal/drawer is open.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
 
     let lastMainY = mainRef.current ? mainRef.current.scrollTop : 0;
     let lastWinY = window.scrollY || 0;
+    let idleTimer = null;
+
+    const scheduleIdleRestore = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        setFabHiddenByScroll(false);
+      }, 1200);
+    };
 
     const handleScroll = (e) => {
       const target = e?.target;
-      if (target && target === mainRef.current) {
-        const curY = target.scrollTop;
-        const delta = curY - lastMainY;
-        if (curY <= 32) {
-          setFabHiddenByScroll(false);
-        } else if (delta > 6) {
-          setFabHiddenByScroll(true);
-        } else if (delta < -6) {
-          setFabHiddenByScroll(false);
-        }
-        lastMainY = curY;
+      const isMain = Boolean(target && target === mainRef.current);
+      const curY = isMain ? target.scrollTop : (window.scrollY || 0);
+      const lastY = isMain ? lastMainY : lastWinY;
+      const delta = curY - lastY;
+
+      if (curY <= 80) {
+        if (idleTimer) clearTimeout(idleTimer);
+        setFabHiddenByScroll(false);
+        if (isMain) lastMainY = curY;
+        else lastWinY = curY;
+      } else if (delta > 12) {
+        setFabHiddenByScroll(true);
+        scheduleIdleRestore();
+        if (isMain) lastMainY = curY;
+        else lastWinY = curY;
+      } else if (delta < -6) {
+        if (idleTimer) clearTimeout(idleTimer);
+        setFabHiddenByScroll(false);
+        if (isMain) lastMainY = curY;
+        else lastWinY = curY;
       } else {
-        const curY = window.scrollY || 0;
-        const delta = curY - lastWinY;
-        if (curY <= 32) {
-          setFabHiddenByScroll(false);
-        } else if (delta > 6) {
-          setFabHiddenByScroll(true);
-        } else if (delta < -6) {
-          setFabHiddenByScroll(false);
-        }
-        lastWinY = curY;
+        scheduleIdleRestore();
       }
     };
 
@@ -1484,6 +1510,7 @@ export default function App() {
     });
 
     return () => {
+      if (idleTimer) clearTimeout(idleTimer);
       if (mainEl) mainEl.removeEventListener('scroll', handleScroll);
       window.removeEventListener('scroll', handleScroll);
       observer.disconnect();
@@ -2062,10 +2089,12 @@ export default function App() {
               ))}
             </div>
 
-            {/* ── AI Finance Assistant Header Trigger ── */}
+            {/* ── AI Finance Assistant Header Trigger (shares drawer portal with floating Ask AI pill) ── */}
             <Suspense fallback={null}>
               <AIChat
                 variant="header"
+                open={aiChatOpen}
+                onOpenChange={setAiChatOpen}
                 hidden={activeView === 'ai-assistant'}
                 currency={user.currency || 'BDT'}
                 onTransactionCreated={(result) => {
@@ -2107,7 +2136,7 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main ref={mainRef} className="flex-1 overflow-auto pb-[calc(7.5rem+env(safe-area-inset-bottom,0px))] md:pb-8">
+        <main ref={mainRef} className="flex-1 overflow-auto pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-20">
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}
@@ -2464,32 +2493,77 @@ export default function App() {
       <InstallBanner />
       {/* Mobile Bottom Navigation */}
       <BottomNav activeView={activeView} onNavigate={setActiveView} />
-      {/* Single Quick Add FAB (auto-hides on scroll-down or when any modal/drawer is open) */}
+      {/* Side-by-side floating action pair (Ask AI pill + Quick-Add circle on mobile; Ask AI pill only on md+) */}
       {(() => {
-        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen;
+        const showAiPill = activeView !== 'ai-assistant';
+        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen || aiChatOpen;
+        const showTip = showAiPill && !aiTipDismissed && !hideFab;
+        const aiAriaLabel = lang === 'bn' ? 'AI জিজ্ঞাসা করুন' : 'Ask AI Assistant';
+        const addAriaLabel = t('add_transaction_label') || 'Add Transaction';
         return (
           <div
             aria-hidden={hideFab}
-            className={`fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] right-4 sm:right-6 z-30 md:bottom-6 transition-all duration-200 ${
-              hideFab ? 'opacity-0 translate-y-3 scale-90 pointer-events-none' : 'opacity-100 translate-y-0 scale-100'
+            className={`fixed right-4 sm:right-6 z-30 flex items-center gap-2.5 mm-fab-anchor transition-all duration-200 ease-out ${
+              hideFab ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
             }`}
           >
-            <div className="relative group">
-              <motion.button
-                whileHover={{ scale: 1.07 }}
-                whileTap={{ scale: 0.93 }}
-                onClick={() => setShowTransactionModal(true)}
-                tabIndex={hideFab ? -1 : 0}
-                className="mm-neon-btn mm-gloss-icon w-14 h-14 bg-gradient-to-b from-emerald-500 to-teal-600 text-white rounded-full ring-1 ring-white/20 flex items-center justify-center outline-none focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-300"
-                aria-label="Add Transaction"
-              >
-                <AppIcon name="plus" size={26} />
-              </motion.button>
-              {/* Hover tooltip */}
-              <span className="hidden md:block absolute right-16 top-1/2 -translate-y-1/2 bg-gray-900 dark:bg-[#121A17] border border-white/10 text-white text-xs font-medium px-3 py-1.5 rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 pointer-events-none shadow-lg">
-                Add Transaction
-              </span>
-            </div>
+            {showAiPill && (
+              <div className="relative">
+                {showTip && (
+                  <div
+                    role="status"
+                    className="absolute bottom-full right-0 mb-2 flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-[#131F1B]/95 px-2.5 py-1.5 text-[11px] font-medium text-emerald-50 shadow-lg backdrop-blur-md whitespace-nowrap"
+                  >
+                    <span>{t('ai_fab_tip') || 'Try: নাস্তা ৩৫০৳ বিকাশ'}</span>
+                    <button
+                      type="button"
+                      onClick={dismissAiTip}
+                      aria-label="Dismiss AI tip"
+                      tabIndex={hideFab ? -1 : 0}
+                      className="rounded-md p-0.5 text-emerald-200/75 hover:bg-white/10 hover:text-white transition-colors outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                    >
+                      <X size={12} strokeWidth={2.5} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                <div className="relative p-[1px] rounded-full bg-[linear-gradient(135deg,rgba(16,185,129,0.52),rgba(34,211,238,0.48),rgba(167,139,250,0.48))] shadow-[0_8px_24px_rgba(0,0,0,0.34)]">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-[2px] rounded-full border border-emerald-400/45 opacity-0 mm-ai-ring-once"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      dismissAiTip();
+                      setAiChatOpen(true);
+                    }}
+                    tabIndex={hideFab ? -1 : 0}
+                    aria-label={aiAriaLabel}
+                    style={{ touchAction: 'manipulation' }}
+                    className="relative h-12 min-h-[48px] px-4 rounded-full bg-[#131F1B]/[0.92] backdrop-blur-md text-white text-[13px] font-semibold tracking-tight flex items-center gap-2 whitespace-nowrap active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
+                  >
+                    <Sparkles
+                      size={18}
+                      strokeWidth={2}
+                      className="text-[#34D399] shrink-0 mm-ai-sparkle-once"
+                      aria-hidden="true"
+                    />
+                    <span>{t('ask_ai') || 'Ask AI'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowTransactionModal(true)}
+              tabIndex={hideFab ? -1 : 0}
+              aria-label={addAriaLabel}
+              style={{ touchAction: 'manipulation' }}
+              className="md:hidden h-[52px] w-[52px] rounded-full bg-[#10B981] hover:bg-[#34D399] text-[#052016] shadow-[0_6px_20px_rgba(16,185,129,0.28)] flex items-center justify-center shrink-0 active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
+            >
+              <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
+            </button>
           </div>
         );
       })()}
