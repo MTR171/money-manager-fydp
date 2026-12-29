@@ -169,3 +169,13 @@ class SystemMeta(Base):
     key = Column(String, primary_key=True, index=True)
     value = Column(String, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class BatchIdempotencyKey(Base):
+    """Additive idempotency ledger preventing duplicate batch saves on slow mobile networks."""
+    __tablename__ = 'batch_idempotency_keys'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True, nullable=False)
+    idempotency_key = Column(String, unique=True, index=True, nullable=False)
+    result_json = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)

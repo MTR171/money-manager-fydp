@@ -395,6 +395,8 @@ export const authAPI = {
 export const transactionsAPI = {
     create: (data) => apiClient.post('/api/transactions/', data),
     batchCreate: (items) => apiClient.post('/api/transactions/batch', items),
+    batchCreateEntries: (payload) => apiClient.post('/api/transactions/batch-create', payload),
+    batchUndo: (payload) => apiClient.post('/api/transactions/batch-undo', payload),
     list: (params) => apiClient.get('/api/transactions/', { params }),
     get: (id) => apiClient.get(`/api/transactions/${id}`),
     update: (id, data) => apiClient.put(`/api/transactions/${id}`, data),
@@ -480,6 +482,13 @@ export const aiAPI = {
         apiClient.post('/api/ai/chat', { message, history }, { timeout: 50000 }),
     parseTransaction: (text) =>
         apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 45000 }),
+    parseEntries: (payload) =>
+        apiClient.post('/api/ai/parse-entries', payload, { timeout: 30000 }),
+    parseVoice: (formData) =>
+        apiClient.post('/api/ai/parse-voice', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 35000,
+        }),
 };
 
 export default apiClient;

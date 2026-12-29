@@ -1401,6 +1401,9 @@ export default function App() {
   const [fabHiddenByScroll, setFabHiddenByScroll] = useState(false);
   const [hasOpenOverlay, setHasOpenOverlay] = useState(false);
   const [aiChatOpen, setAiChatOpen] = useState(false);
+  const [undoToast, setUndoToast] = useState(null);
+  const undoTimerRef = React.useRef(null);
+  const [undoing, setUndoing] = useState(false);
   const [aiTipDismissed, setAiTipDismissed] = useState(() => {
     try {
       return localStorage.getItem('mm_ai_fab_tip_dismissed') === '1';
@@ -1937,6 +1940,63 @@ export default function App() {
     showNotification('Transaction added successfully!');
   };
 
+  const handleBatchSaved = useCallback((result, idempotencyKey) => {
+    if (result?.skipped_duplicate_batch) {
+      showNotification('Already saved (duplicate submit prevented).');
+      return;
+    }
+    fetchDashboard();
+    fetchTransactions(true);
+    fetchRecommendations();
+    window.dispatchEvent(new CustomEvent('mm-data-synced', { detail: { fromBatch: true } }));
+
+    if (result?.created_count > 0) {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      setUndoToast({
+        count: result.created_count,
+        idempotency_key: idempotencyKey,
+        created_ids: result.created_ids || [],
+        transfer_ids: result.created_transfer_ids || [],
+        loan_ids: result.created_loan_ids || [],
+        created_records: result.created_records || [],
+      });
+      undoTimerRef.current = setTimeout(() => {
+        setUndoToast(null);
+        undoTimerRef.current = null;
+      }, 6000);
+    }
+  }, [fetchDashboard, fetchTransactions, fetchRecommendations]);
+
+  const handleUndoBatch = async () => {
+    if (!undoToast || undoing) return;
+    setUndoing(true);
+    try {
+      const res = await transactionsAPI.batchUndo({
+        idempotency_key: undoToast.idempotency_key,
+        created_ids: undoToast.created_ids,
+        transfer_ids: undoToast.transfer_ids,
+        loan_ids: undoToast.loan_ids,
+        created_records: undoToast.created_records,
+      });
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+      setUndoToast(null);
+      fetchDashboard();
+      fetchTransactions(true);
+      fetchRecommendations();
+      window.dispatchEvent(new CustomEvent('mm-data-synced', { detail: { fromBatchUndo: true } }));
+      showNotification(`Undid ${res.data?.undone_count ?? 0} entry(s).`);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      showNotification(typeof detail === 'string' ? detail : 'Could not undo batch.', 'error');
+    } finally {
+      setUndoing(false);
+    }
+  };
+
+  useEffect(() => () => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+  }, []);
+
   if (isVerifying) {
     return (
       <VerifyEmailView
@@ -2099,6 +2159,10 @@ export default function App() {
                 currency={user.currency || 'BDT'}
                 onTransactionCreated={(result) => {
                   handleTransactionSuccess(result);
+                }}
+                onBatchSaved={(result, idemKey) => {
+                  setAiChatOpen(false);
+                  handleBatchSaved(result, idemKey);
                 }}
               />
             </Suspense>
@@ -2438,6 +2502,7 @@ export default function App() {
                 onTransactionCreated={(result) => {
                   handleTransactionSuccess(result);
                 }}
+                onBatchSaved={handleBatchSaved}
               />
             </Suspense>
           )}
@@ -2496,7 +2561,7 @@ export default function App() {
       {/* Side-by-side floating action pair (Ask AI pill + Quick-Add circle on mobile; Ask AI pill only on md+) */}
       {(() => {
         const showAiPill = activeView !== 'ai-assistant';
-        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen || aiChatOpen;
+        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen || aiChatOpen || Boolean(undoToast);
         const showTip = showAiPill && !aiTipDismissed && !hideFab;
         const aiAriaLabel = lang === 'bn' ? 'AI জিজ্ঞাসা করুন' : 'Ask AI Assistant';
         const addAriaLabel = t('add_transaction_label') || 'Add Transaction';
@@ -2567,6 +2632,40 @@ export default function App() {
           </div>
         );
       })()}
+      {/* 6-second Undo Toast after batch voice/text save */}
+      {undoToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-4 right-4 sm:left-auto sm:right-6 z-[70] mm-fab-anchor flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/35 bg-[#121A17]/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-md"
+        >
+          <span className="font-medium">
+            Saved {undoToast.count} {undoToast.count === 1 ? 'entry' : 'entries'}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={undoing}
+              onClick={handleUndoBatch}
+              className="rounded-lg bg-emerald-500/20 px-3 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500/30 transition-colors disabled:opacity-50"
+            >
+              {undoing ? 'Undoing…' : 'Undo'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+                setUndoToast(null);
+              }}
+              aria-label="Dismiss undo notification"
+              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <ToastContainer />
     </div>
     </NotificationProvider>

@@ -8,15 +8,17 @@ scope SQLAlchemy queries to `current_user.id`.
 """
 
 from datetime import date, datetime, timedelta, timezone
+import base64
 import json
 import os
 from pathlib import Path
 import re
 import time
 from typing import Any, Dict, List, Literal, Optional, Tuple
+import uuid
 
 from dotenv import load_dotenv
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from google import genai
 from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
@@ -25,7 +27,15 @@ from sqlalchemy.orm import Session
 
 from auth import get_current_user
 from database import get_db
-from models import Bill, Budget, CategoryBudget, CustomCategory, Goal, Transaction, User, Wallet
+from ml.entry_parser import (
+    apply_nagod_ambiguity_guard,
+    is_ambiguous_nagod,
+    normalize_bangla_digits,
+    resolve_reference_date,
+    resolve_wallet_from_text,
+    try_fast_parse_single_entry,
+)
+from models import Bill, Budget, CategoryBudget, CustomCategory, Goal, LoanEntry, Transaction, User, Wallet, WalletTransfer
 from routers.categories_routes import DEFAULT_CATEGORIES
 
 # Load backend/.env even when uvicorn is launched from repository root
@@ -131,6 +141,60 @@ class AIParseTransactionResponse(BaseModel):
     description: str
     date: str
     model_used: str
+
+
+class AIParseEntriesRequest(BaseModel):
+    """Request body for POST /api/ai/parse-entries (read-only preview parser)."""
+    text: str = Field(..., min_length=1, max_length=2000)
+    client_date: Optional[str] = None
+    timezone: str = Field(default="Asia/Dhaka")
+
+
+class ParsedEntryPreview(BaseModel):
+    """Single editable preview entry returned by Stage A or Stage B parser."""
+    temp_id: str
+    entry_kind: Literal["expense", "income", "transfer", "loan"]
+    amount: float = Field(gt=0)
+    category: str = "Other"
+    wallet_id: Optional[int] = None
+    wallet_label: Optional[str] = None
+    to_wallet_id: Optional[int] = None
+    person_name: Optional[str] = None
+    loan_direction: Optional[Literal["lent", "borrowed"]] = None
+    date: str
+    note: Optional[str] = None
+    confidence: Literal["high", "medium", "low"] = "high"
+    needs_review_fields: List[str] = Field(default_factory=list)
+    possible_duplicate: bool = False
+
+
+class GeminiMultiEntryItem(BaseModel):
+    entry_kind: Literal["expense", "income", "transfer", "loan"] = Field(description="One of expense, income, transfer, loan.")
+    amount: float = Field(description="Positive numeric amount in BDT.")
+    category: str = Field(default="Other", description="Best category from the allowed list.")
+    wallet_id: Optional[int] = Field(default=None, description="Matching wallet id from user's wallet list, or null.")
+    wallet_label: Optional[str] = Field(default=None, description="Short wallet name/hint mentioned by user.")
+    to_wallet_id: Optional[int] = Field(default=None, description="Destination wallet id for transfer entries, or null.")
+    person_name: Optional[str] = Field(default=None, description="Counterparty person name for loan entries.")
+    loan_direction: Optional[Literal["lent", "borrowed"]] = Field(default=None, description="'lent' if user gave money, 'borrowed' if user took money.")
+    date: str = Field(description="Date strictly in YYYY-MM-DD format.")
+    note: str = Field(default="", description="Concise clean note.")
+    confidence: Literal["high", "medium", "low"] = Field(default="high")
+    needs_review_fields: List[str] = Field(default_factory=list)
+
+
+class GeminiMultiEntryResponse(BaseModel):
+    items: List[GeminiMultiEntryItem] = Field(default_factory=list)
+
+
+class AIParseEntriesResponse(BaseModel):
+    """Response body for POST /api/ai/parse-entries and POST /api/ai/parse-voice."""
+    items: List[ParsedEntryPreview]
+    parser_source: Literal["fast_rule", "gemini"]
+    model_used: Optional[str] = None
+    latency_ms: int
+    reference_date: str
+    transcript: Optional[str] = None
 
 
 # ── Configuration & Client Helpers ────────────────────────────────────────────
@@ -773,4 +837,353 @@ def gemini_parse_transaction(
         description=clean_desc,
         date=normalized_date,
         model_used=model_used,
+    )
+
+
+# ── Multi-Entry Bangla / Banglish Voice & Text Parser (READ-ONLY) ────────────
+
+_MAX_AUDIO_BYTES = 2 * 1024 * 1024  # 2 MB cap (~20s voice note)
+_ALLOWED_AUDIO_MIMES = {
+    "audio/webm", "audio/mp4", "audio/m4a", "audio/x-m4a",
+    "audio/ogg", "audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/aac",
+}
+
+
+def _flag_possible_duplicates(db: Session, user_id: int, items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Read-only duplicate check against recent existing records matching user_id, date, amount, and kind."""
+    if not items:
+        return items
+
+    cutoff = datetime.utcnow() - timedelta(days=90)
+    tx_rows = (
+        db.query(Transaction.date, Transaction.amount, Transaction.type)
+        .filter(Transaction.user_id == user_id, Transaction.date >= cutoff)
+        .all()
+    )
+    existing_tx_keys = {
+        (r.date.strftime("%Y-%m-%d") if r.date else "", round(float(r.amount or 0.0), 2), str(r.type or "").lower())
+        for r in tx_rows
+    }
+
+    tr_rows = (
+        db.query(WalletTransfer.date, WalletTransfer.amount)
+        .filter(WalletTransfer.user_id == user_id, WalletTransfer.date >= cutoff)
+        .all()
+    )
+    existing_tr_keys = {
+        (r.date.strftime("%Y-%m-%d") if r.date else "", round(float(r.amount or 0.0), 2))
+        for r in tr_rows
+    }
+
+    ln_rows = (
+        db.query(LoanEntry.date, LoanEntry.amount, LoanEntry.type)
+        .filter(LoanEntry.user_id == user_id, LoanEntry.date >= cutoff)
+        .all()
+    )
+    existing_ln_keys = {
+        (r.date.strftime("%Y-%m-%d") if r.date else "", round(float(r.amount or 0.0), 2), str(r.type or "").lower())
+        for r in ln_rows
+    }
+
+    for item in items:
+        d_key = str(item.get("date") or "")
+        amt_key = round(float(item.get("amount") or 0.0), 2)
+        kind = str(item.get("entry_kind") or "expense").lower()
+        is_dup = False
+        if kind in ("expense", "income"):
+            is_dup = (d_key, amt_key, kind) in existing_tx_keys
+        elif kind == "transfer":
+            is_dup = (d_key, amt_key) in existing_tr_keys
+        elif kind == "loan":
+            direction = str(item.get("loan_direction") or "lent").lower()
+            is_dup = (d_key, amt_key, direction) in existing_ln_keys or (
+                (d_key, amt_key, "lent") in existing_ln_keys
+                or (d_key, amt_key, "borrowed") in existing_ln_keys
+            )
+        item["possible_duplicate"] = is_dup
+    return items
+
+
+def _compact_user_wallets(db: Session, user_id: int) -> List[Dict[str, Any]]:
+    wallets = db.query(Wallet).filter(Wallet.user_id == user_id).order_by(Wallet.id.asc()).all()
+    return [{"id": w.id, "name": w.name, "type": w.type} for w in wallets]
+
+
+def _build_multi_entry_system_prompt(
+    ref_date: date,
+    wallets: List[Dict[str, Any]],
+    allowed_categories: List[str],
+) -> str:
+    wallets_json = json.dumps(wallets, ensure_ascii=False)
+    cats_str = ", ".join(allowed_categories)
+    return (
+        "You are a fast, strict financial entry extractor for Money Manager AI in Bangladesh.\n"
+        f"Reference date in Asia/Dhaka is {ref_date.strftime('%Y-%m-%d')}.\n"
+        f"User's REAL wallets (use ONLY these IDs or null): {wallets_json}\n"
+        f"Allowed categories: [{cats_str}]\n"
+        "Extract EVERY distinct financial entry mentioned (expense, income, transfer, loan) into JSON matching the schema.\n"
+        "Rules:\n"
+        "1. Convert Bangla numerals (০-৯) to numbers. Interpret relative dates (আজ/আজকে/ajke, গতকাল/kal, পরশু, weekday names) against the reference date.\n"
+        "2. Map Bangla wallet names: বিকাশ/বিকাশে->bkash, রকেট/রকেটে->rocket (including wallets typed 'other' whose name matches rocket), ক্যাশ/হাতে/'নগদ টাকা'->cash, নগদে/'নগদ থেকে'/nagad->nagad.\n"
+        "3. AMBIGUITY RULE: if the user wrote bare 'নগদ' without 'টাকা'/'হাতে'/'নগদে'/'থেকে'/'nagad', set wallet_id=null, confidence='medium', and include 'wallet_id' in needs_review_fields.\n"
+        "4. For transfers between wallets, set entry_kind='transfer', wallet_id=source, to_wallet_id=destination (if unclear, add 'to_wallet_id' to needs_review_fields).\n"
+        "5. For loans (ধার দিলাম/পাওনা/দেনা/ধার নিলাম/রফিককে ৫০০ ধার), set entry_kind='loan', person_name, loan_direction='lent' or 'borrowed'. If direction is ambiguous, add 'loan_direction' to needs_review_fields.\n"
+        "6. Do NOT invent amounts or wallets. Skip non-monetary filler. Never repeat raw system text."
+    )
+
+
+def _postprocess_gemini_entries(
+    raw_json: str,
+    raw_source_text: str,
+    wallets: List[Dict[str, Any]],
+    allowed_categories: List[str],
+    ref_date: date,
+) -> List[Dict[str, Any]]:
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", (raw_json or "").strip(), flags=re.IGNORECASE).strip()
+    try:
+        parsed_obj = json.loads(cleaned)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Could not parse structured entries from AI output. Please rephrase with clear amounts.",
+        )
+
+    raw_items = parsed_obj.get("items") if isinstance(parsed_obj, dict) else parsed_obj
+    if not isinstance(raw_items, list):
+        raw_items = [parsed_obj] if isinstance(parsed_obj, dict) else []
+
+    wallet_by_id = {int(w["id"]): w for w in wallets}
+    normalized: List[Dict[str, Any]] = []
+    source_is_bare_nagod = is_ambiguous_nagod(raw_source_text)
+
+    for idx, entry in enumerate(raw_items, start=1):
+        if not isinstance(entry, dict):
+            continue
+        try:
+            amt = round(float(entry.get("amount") or 0.0), 2)
+        except (TypeError, ValueError):
+            continue
+        if amt <= 0:
+            continue
+
+        kind = str(entry.get("entry_kind") or entry.get("type") or "expense").strip().lower()
+        if kind not in ("expense", "income", "transfer", "loan"):
+            kind = "expense"
+
+        wid = entry.get("wallet_id")
+        wid_int = int(wid) if wid is not None and str(wid).isdigit() and int(wid) in wallet_by_id else None
+        to_wid = entry.get("to_wallet_id")
+        to_wid_int = int(to_wid) if to_wid is not None and str(to_wid).isdigit() and int(to_wid) in wallet_by_id else None
+
+        wallet_label = str(entry.get("wallet_label") or "").strip() or None
+        if wid_int is not None:
+            wallet_label = wallet_by_id[wid_int]["name"]
+        elif wallet_label:
+            matched_id, matched_label, amb = resolve_wallet_from_text(wallet_label, wallets)
+            if amb:
+                wallet_label = "Nagad / Cash?"
+            elif matched_id is not None:
+                wid_int = matched_id
+                wallet_label = matched_label
+
+        review_fields = [str(f) for f in (entry.get("needs_review_fields") or []) if f]
+        confidence = str(entry.get("confidence") or "high").strip().lower()
+        if confidence not in ("high", "medium", "low"):
+            confidence = "medium"
+
+        if kind == "transfer" and (wid_int is None or to_wid_int is None or wid_int == to_wid_int):
+            if wid_int is None and "wallet_id" not in review_fields:
+                review_fields.append("wallet_id")
+            if (to_wid_int is None or to_wid_int == wid_int) and "to_wallet_id" not in review_fields:
+                review_fields.append("to_wallet_id")
+            confidence = "medium"
+
+        loan_dir = None
+        person_name = None
+        if kind == "loan":
+            person_name = str(entry.get("person_name") or "").strip() or None
+            raw_dir = str(entry.get("loan_direction") or "").strip().lower()
+            if raw_dir in ("lent", "borrowed"):
+                loan_dir = raw_dir
+            else:
+                loan_dir = "lent"
+                if "loan_direction" not in review_fields:
+                    review_fields.append("loan_direction")
+                confidence = "medium"
+            if not person_name and "person_name" not in review_fields:
+                review_fields.append("person_name")
+                confidence = "medium"
+
+        if review_fields and confidence == "high":
+            confidence = "medium"
+
+        item_dict: Dict[str, Any] = {
+            "temp_id": f"item-{idx}-{uuid.uuid4().hex[:6]}",
+            "entry_kind": kind,
+            "amount": amt,
+            "category": _normalize_category(str(entry.get("category") or "Other"), allowed_categories),
+            "wallet_id": wid_int,
+            "wallet_label": wallet_label,
+            "to_wallet_id": to_wid_int,
+            "person_name": person_name,
+            "loan_direction": loan_dir,
+            "date": _normalize_iso_date(str(entry.get("date") or ""), ref_date),
+            "note": str(entry.get("note") or "").strip()[:120] or None,
+            "confidence": confidence,
+            "needs_review_fields": review_fields,
+            "possible_duplicate": False,
+        }
+
+        if source_is_bare_nagod and (len(raw_items) == 1 or "নগদ" in str(item_dict.get("note") or "").lower() or "nagad" in str(wallet_label or "").lower()):
+            item_dict = apply_nagod_ambiguity_guard(item_dict, raw_source_text)
+
+        normalized.append(item_dict)
+
+    return normalized
+
+
+@router.post("/parse-entries", response_model=AIParseEntriesResponse)
+def parse_entries(
+    payload: AIParseEntriesRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Read-only multi-entry Bangla/Banglish/English parser.
+    Stage A: deterministic fast-rule engine (no LLM call for obvious single-line inputs).
+    Stage B: compact Gemini structured JSON extraction for multi-item, transfers, loans, or complex text.
+    Never writes to the database.
+    """
+    started = time.perf_counter()
+    raw_text = (payload.text or "").strip()
+    if not raw_text:
+        raise HTTPException(status_code=400, detail="Entry text cannot be empty.")
+
+    ref_date = resolve_reference_date(payload.client_date, payload.timezone or "Asia/Dhaka")
+    wallets = _compact_user_wallets(db, current_user.id)
+    allowed_categories = _get_user_categories(db, current_user.id)
+
+    # Stage A: fast deterministic single-line rule engine
+    fast_items = try_fast_parse_single_entry(raw_text, wallets, allowed_categories, ref_date)
+    if fast_items is not None:
+        checked = _flag_possible_duplicates(db, current_user.id, fast_items)
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        return AIParseEntriesResponse(
+            items=[ParsedEntryPreview(**it) for it in checked],
+            parser_source="fast_rule",
+            model_used=None,
+            latency_ms=elapsed_ms,
+            reference_date=ref_date.strftime("%Y-%m-%d"),
+            transcript=normalize_bangla_digits(raw_text),
+        )
+
+    # Stage B: compact Gemini structured output (no transaction history dump)
+    system_instruction = _build_multi_entry_system_prompt(ref_date, wallets, allowed_categories)
+    prompt = f"Extract all financial entries from:\n{raw_text}"
+    raw_json, model_used = _call_gemini_with_fallback(
+        input_data=prompt,
+        system_instruction=system_instruction,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": GeminiMultiEntryResponse.model_json_schema(),
+        },
+        max_output_tokens=650,
+    )
+
+    items = _postprocess_gemini_entries(raw_json, raw_text, wallets, allowed_categories, ref_date)
+    if not items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Could not detect any valid financial entry with a positive amount.",
+        )
+
+    checked = _flag_possible_duplicates(db, current_user.id, items)
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+    return AIParseEntriesResponse(
+        items=[ParsedEntryPreview(**it) for it in checked],
+        parser_source="gemini",
+        model_used=model_used,
+        latency_ms=elapsed_ms,
+        reference_date=ref_date.strftime("%Y-%m-%d"),
+        transcript=normalize_bangla_digits(raw_text),
+    )
+
+
+@router.post("/parse-voice", response_model=AIParseEntriesResponse)
+async def parse_voice(
+    audio: UploadFile = File(...),
+    client_date: Optional[str] = Form(default=None),
+    timezone: str = Form(default="Asia/Dhaka"),
+    language: str = Form(default="bn-BD"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Read-only short audio fallback (max ~20s / 2MB) for iOS Safari/PWA when Web Speech API is unavailable.
+    Never persists audio or parsed entries to the database.
+    """
+    started = time.perf_counter()
+    raw_mime = (audio.content_type or "audio/webm").split(";")[0].strip().lower()
+    if raw_mime not in _ALLOWED_AUDIO_MIMES:
+        raise HTTPException(status_code=400, detail="Unsupported audio format. Please record a short voice clip.")
+
+    audio_bytes = await audio.read(_MAX_AUDIO_BYTES + 1)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio clip received.")
+    if len(audio_bytes) > _MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Voice clip is too large (keep recordings under 20 seconds).")
+
+    ref_date = resolve_reference_date(client_date, timezone or "Asia/Dhaka")
+    wallets = _compact_user_wallets(db, current_user.id)
+    allowed_categories = _get_user_categories(db, current_user.id)
+    system_instruction = _build_multi_entry_system_prompt(ref_date, wallets, allowed_categories)
+
+    lang_hint = "Bangla/Banglish" if str(language).lower().startswith("bn") else "English/Banglish"
+    audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
+    input_steps = [
+        {
+            "type": "user_input",
+            "content": [
+                {"type": "text", "text": f"Listen to this short {lang_hint} voice note and extract every financial entry as JSON."},
+                {"type": "audio", "data": audio_b64, "mime_type": raw_mime},
+            ],
+        }
+    ]
+
+    try:
+        raw_json, model_used = _call_gemini_with_fallback(
+            input_data=input_steps,
+            system_instruction=system_instruction,
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": GeminiMultiEntryResponse.model_json_schema(),
+            },
+            max_output_tokens=650,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not process the voice clip right now. Please type or try again.",
+        )
+
+    items = _postprocess_gemini_entries(raw_json, "", wallets, allowed_categories, ref_date)
+    if not items:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No financial entry detected in that voice clip. Try speaking clearly with amounts.",
+        )
+
+    checked = _flag_possible_duplicates(db, current_user.id, items)
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+    return AIParseEntriesResponse(
+        items=[ParsedEntryPreview(**it) for it in checked],
+        parser_source="gemini",
+        model_used=model_used,
+        latency_ms=elapsed_ms,
+        reference_date=ref_date.strftime("%Y-%m-%d"),
+        transcript=None,
     )

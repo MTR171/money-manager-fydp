@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
+import VoiceEntryBar from './VoiceEntryBar';
+import EntryConfirmationSheet from './EntryConfirmationSheet';
 import {
   aiAPI,
   transactionsAPI,
@@ -313,6 +315,7 @@ function ParsedTransactionConfirmCard({
 function AIChatWorkspace({
   mode = 'drawer',
   onTransactionCreated,
+  onBatchSaved,
   currency = 'BDT',
   onClose,
 }) {
@@ -323,6 +326,8 @@ function AIChatWorkspace({
   const [messages, setMessages] = useState([INITIAL_ASSISTANT_MESSAGE]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [wallets, setWallets] = useState([]);
+  const [previewResult, setPreviewResult] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -421,19 +426,34 @@ function AIChatWorkspace({
     setSending(true);
 
     try {
-      const res = await aiAPI.parseTransaction(text);
-      const parsed = res.data;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `pq-${Date.now()}`,
-          role: 'assistant',
-          text: 'এখানে আপনার লেনদেনের তথ্য সাজানো হয়েছে — প্রয়োজনে এডিট করে সেভ করুন:',
-          modelUsed: parsed?.model_used || '',
-          parsedTx: parsed,
-          txStatus: 'pending',
-        },
-      ]);
+      const res = await aiAPI.parseEntries({
+        text,
+        timezone: 'Asia/Dhaka',
+      });
+      const data = res.data;
+      if (data?.items?.length > 0) {
+        setPreviewResult(data);
+        setPreviewOpen(true);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `pq-${Date.now()}`,
+            role: 'assistant',
+            text: `${data.items.length}টি এন্ট্রি প্রস্তুত — রিভিউ শীটে এডিট করে সেভ করুন।`,
+            modelUsed: data.model_used || 'fast_rule',
+          },
+        ]);
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `eq-${Date.now()}`,
+            role: 'assistant',
+            text: 'কোনো লেনদেন পাওয়া যায়নি। পরিমাণসহ পরিষ্কারভাবে লিখুন।',
+            isError: true,
+          },
+        ]);
+      }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -448,6 +468,43 @@ function AIChatWorkspace({
     } finally {
       setSending(false);
     }
+  };
+
+  const handleVoiceBarParsed = (data, rawText) => {
+    if (!data?.items?.length) return;
+    if (rawText) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `uq-${Date.now()}`, role: 'user', text: `⚡ Quick Add: ${rawText}` },
+      ]);
+    }
+    setPreviewResult(data);
+    setPreviewOpen(true);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `pq-${Date.now()}`,
+        role: 'assistant',
+        text: `${data.items.length}টি এন্ট্রি প্রস্তুত — রিভিউ শীটে যাচাই করে সেভ করুন।`,
+        modelUsed: data.model_used || 'fast_rule',
+      },
+    ]);
+  };
+
+  const handleBatchSheetSaved = (result, idemKey) => {
+    const count = result?.created_count || 0;
+    const msgText = result?.skipped_duplicate_batch
+      ? 'ডুপ্লিকেট সাবমিট স্কিপ করা হয়েছে — এন্ট্রিগুলো আগেই সেভ আছে।'
+      : `সফলভাবে ${count}টি এন্ট্রি সেভ হয়েছে!`;
+    setMessages((prev) => [
+      ...prev,
+      { id: `sv-${Date.now()}`, role: 'assistant', text: msgText },
+    ]);
+    if (!isHardOffline()) {
+      walletsAPI.list().then((res) => setWallets(res.data?.wallets || [])).catch(() => {});
+    }
+    if (onBatchSaved) onBatchSaved(result, idemKey);
+    else if (onTransactionCreated) onTransactionCreated({ offline: false, batch: result });
   };
 
   const handleSubmit = (e) => {
@@ -760,12 +817,21 @@ function AIChatWorkspace({
             ))}
       </div>
 
-      {/* Input Composer */}
+      {/* Input Composer / Voice Entry Bar */}
       <div
         className={`border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#102119] flex-shrink-0 ${
           !isPage ? 'pb-[env(safe-area-inset-bottom)] sm:pb-0' : ''
         }`}
       >
+        {composeMode === 'quick_add' ? (
+          <div className="p-2.5">
+            <VoiceEntryBar
+              onParsed={handleVoiceBarParsed}
+              disabled={sending}
+              autoFocus={composeMode === 'quick_add'}
+            />
+          </div>
+        ) : (
         <form
           onSubmit={handleSubmit}
           className="p-2.5 flex items-center gap-2 w-full min-w-0"
@@ -775,21 +841,17 @@ function AIChatWorkspace({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={
-              composeMode === 'quick_add'
-                ? "e.g. 'Ajke burger khelam 450 taka' or 'Paid 630 WiFi bill'"
-                : 'Ask anything in বাংলা, Banglish or English...'
-            }
+            placeholder="Ask anything in বাংলা, Banglish or English..."
             className="flex-1 min-w-0 px-3 py-2 text-base sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
 
           {/* Quick Parse shortcut even while in Chat mode */}
-          {composeMode === 'chat' && input.trim().length > 0 && (
+          {input.trim().length > 0 && (
             <button
               type="button"
               disabled={sending}
               onClick={() => submitQuickAddParse()}
-              title="Parse & confirm as transaction"
+              title="Parse & confirm as entries"
               className="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-300 border border-amber-400/40 text-xs font-semibold flex items-center gap-1 transition-colors flex-shrink-0"
             >
               <AppIcon name="zap" size={14} />
@@ -800,17 +862,23 @@ function AIChatWorkspace({
           <button
             type="submit"
             disabled={!input.trim() || sending}
-            className={`mm-neon-btn p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 ${
-              composeMode === 'quick_add'
-                ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
-                : 'bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400'
-            }`}
-            aria-label={composeMode === 'quick_add' ? 'Parse transaction' : 'Send message'}
+            className="mm-neon-btn p-2 rounded-xl disabled:opacity-40 text-white transition-colors flex-shrink-0 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400"
+            aria-label="Send message"
           >
-            {composeMode === 'quick_add' ? <AppIcon name="zap" size={16} /> : <AppIcon name="send" size={16} />}
+            <AppIcon name="send" size={16} />
           </button>
         </form>
+        )}
       </div>
+
+      <EntryConfirmationSheet
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        parseResult={previewResult}
+        wallets={wallets}
+        categories={categories}
+        onSaved={handleBatchSheetSaved}
+      />
     </div>
   );
 }
@@ -819,7 +887,7 @@ function AIChatWorkspace({
  * Full-page AI Assistant view rendered when the user selects AI Assistant
  * from the sidebar or mobile More navigation drawer.
  */
-export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
+export function AIAssistantView({ onTransactionCreated, onBatchSaved, currency = 'BDT' }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -833,6 +901,7 @@ export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
           mode="page"
           currency={currency}
           onTransactionCreated={onTransactionCreated}
+          onBatchSaved={onBatchSaved}
         />
       </div>
     </motion.div>
@@ -845,6 +914,7 @@ export function AIAssistantView({ onTransactionCreated, currency = 'BDT' }) {
  */
 export default function AIChat({
   onTransactionCreated,
+  onBatchSaved,
   stacked = false,
   hidden = false,
   currency = 'BDT',
@@ -924,6 +994,7 @@ export default function AIChat({
             mode="drawer"
             currency={currency}
             onTransactionCreated={onTransactionCreated}
+            onBatchSaved={onBatchSaved}
             onClose={() => setOpen(false)}
           />
         </motion.div>

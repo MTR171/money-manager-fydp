@@ -1,12 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
-from typing import List, Optional
+from typing import List, Optional, Literal, Dict, Any
 from collections import Counter
 from datetime import datetime, date, timedelta
+import json
 
+from pydantic import BaseModel, Field
 from database import get_db
-from models import User, Transaction, Wallet
+from models import User, Transaction, Wallet, WalletTransfer, LoanEntry, BatchIdempotencyKey
 from auth import get_current_user
 from schemas import TransactionCreate, TransactionUpdate, TransactionOut, SummaryResponse, CategoryBreakdown
 
@@ -224,6 +226,288 @@ def create_transactions_batch(
     for t in created:
         db.refresh(t)
     return created
+
+
+class BatchEntryItem(BaseModel):
+    entry_kind: Literal['expense', 'income', 'transfer', 'loan'] = 'expense'
+    amount: float = Field(gt=0)
+    category: Optional[str] = 'Other'
+    wallet_id: Optional[int] = None
+    to_wallet_id: Optional[int] = None
+    person_name: Optional[str] = None
+    loan_direction: Optional[Literal['lent', 'borrowed']] = None
+    date: Optional[str] = None
+    note: Optional[str] = None
+
+
+class BatchCreateRequest(BaseModel):
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    items: List[BatchEntryItem] = Field(..., min_length=1, max_length=50)
+
+
+class CreatedRecordRef(BaseModel):
+    id: int
+    entry_kind: Literal['expense', 'income', 'transfer', 'loan']
+
+
+class BatchUndoRequest(BaseModel):
+    idempotency_key: Optional[str] = None
+    created_ids: List[int] = Field(default_factory=list)
+    transfer_ids: List[int] = Field(default_factory=list)
+    loan_ids: List[int] = Field(default_factory=list)
+    created_records: List[CreatedRecordRef] = Field(default_factory=list)
+
+
+def _parse_entry_dt(raw_date: Optional[str]) -> datetime:
+    if not raw_date:
+        return datetime.utcnow()
+    text = str(raw_date).strip()
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        try:
+            d = datetime.strptime(text[:10], "%Y-%m-%d")
+            return d.replace(hour=12, minute=0, second=0)
+        except ValueError:
+            return datetime.utcnow()
+
+
+@router.post('/batch-create', status_code=201)
+def batch_create_entries(
+    payload: BatchCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Atomically persist confirmed expense, income, transfer, and loan items in one DB transaction.
+    Uses a DB-backed idempotency key so double-taps on slow mobile networks never duplicate rows.
+    """
+    clean_key = (payload.idempotency_key or "").strip()
+    if not clean_key:
+        raise HTTPException(status_code=400, detail="idempotency_key is required")
+
+    scoped_key = f"{current_user.id}:{clean_key}"
+    existing_idem = (
+        db.query(BatchIdempotencyKey)
+        .filter(BatchIdempotencyKey.idempotency_key == scoped_key)
+        .first()
+    )
+    if existing_idem:
+        try:
+            saved = json.loads(existing_idem.result_json)
+        except Exception:
+            saved = {"created_ids": [], "created_transfer_ids": [], "created_loan_ids": [], "created_records": [], "created_count": 0, "updated_wallets": []}
+        saved["skipped_duplicate_batch"] = True
+        return saved
+
+    # Validate wallet ownership upfront across all items
+    user_wallets: Dict[int, Wallet] = {
+        w.id: w for w in db.query(Wallet).filter(Wallet.user_id == current_user.id).all()
+    }
+    for idx, item in enumerate(payload.items, start=1):
+        if item.wallet_id is not None and item.wallet_id not in user_wallets:
+            raise HTTPException(status_code=404, detail=f"Wallet not found for item #{idx}")
+        if item.to_wallet_id is not None and item.to_wallet_id not in user_wallets:
+            raise HTTPException(status_code=404, detail=f"Destination wallet not found for item #{idx}")
+        if item.entry_kind == "transfer":
+            if item.wallet_id is None or item.to_wallet_id is None:
+                raise HTTPException(status_code=400, detail=f"Transfer item #{idx} requires both source and destination wallets")
+            if item.wallet_id == item.to_wallet_id:
+                raise HTTPException(status_code=400, detail=f"Transfer item #{idx} cannot use the same source and destination wallet")
+        if item.entry_kind == "loan":
+            if not (item.person_name or "").strip():
+                raise HTTPException(status_code=400, detail=f"Loan item #{idx} requires a person name")
+            if item.loan_direction not in ("lent", "borrowed"):
+                raise HTTPException(status_code=400, detail=f"Loan item #{idx} requires direction 'lent' or 'borrowed'")
+
+    created_tx_ids: List[int] = []
+    created_tr_ids: List[int] = []
+    created_ln_ids: List[int] = []
+    created_records: List[Dict[str, Any]] = []
+    touched_wallet_ids = set()
+
+    try:
+        for item in payload.items:
+            entry_dt = _parse_entry_dt(item.date)
+            clean_note = (item.note or "").strip() or None
+            amt = round(float(item.amount), 2)
+
+            if item.entry_kind in ("expense", "income"):
+                if item.wallet_id is not None:
+                    w = user_wallets[item.wallet_id]
+                    delta = amt if item.entry_kind == "income" else -amt
+                    w.balance = round((w.balance or 0.0) + delta, 2)
+                    touched_wallet_ids.add(w.id)
+                new_tx = Transaction(
+                    user_id=current_user.id,
+                    wallet_id=item.wallet_id,
+                    amount=amt,
+                    type=item.entry_kind,
+                    category=(item.category or "Other").strip() or "Other",
+                    date=entry_dt,
+                    note=clean_note,
+                )
+                db.add(new_tx)
+                db.flush()
+                created_tx_ids.append(new_tx.id)
+                created_records.append({"id": new_tx.id, "entry_kind": item.entry_kind})
+
+            elif item.entry_kind == "transfer":
+                from_w = user_wallets[item.wallet_id]
+                to_w = user_wallets[item.to_wallet_id]
+                from_w.balance = round((from_w.balance or 0.0) - amt, 2)
+                to_w.balance = round((to_w.balance or 0.0) + amt, 2)
+                touched_wallet_ids.add(from_w.id)
+                touched_wallet_ids.add(to_w.id)
+                new_tr = WalletTransfer(
+                    user_id=current_user.id,
+                    from_wallet_id=from_w.id,
+                    to_wallet_id=to_w.id,
+                    amount=amt,
+                    date=entry_dt,
+                    note=clean_note,
+                )
+                db.add(new_tr)
+                db.flush()
+                created_tr_ids.append(new_tr.id)
+                created_records.append({"id": new_tr.id, "entry_kind": "transfer"})
+
+            elif item.entry_kind == "loan":
+                new_ln = LoanEntry(
+                    user_id=current_user.id,
+                    person_name=item.person_name.strip(),
+                    amount=amt,
+                    type=item.loan_direction,
+                    date=entry_dt,
+                    note=clean_note,
+                )
+                db.add(new_ln)
+                db.flush()
+                created_ln_ids.append(new_ln.id)
+                created_records.append({"id": new_ln.id, "entry_kind": "loan"})
+
+        updated_wallets = [
+            {"id": wid, "name": user_wallets[wid].name, "balance": user_wallets[wid].balance}
+            for wid in sorted(touched_wallet_ids)
+        ]
+
+        result = {
+            "created_ids": created_tx_ids,
+            "created_transfer_ids": created_tr_ids,
+            "created_loan_ids": created_ln_ids,
+            "created_records": created_records,
+            "created_count": len(created_records),
+            "updated_wallets": updated_wallets,
+            "skipped_duplicate_batch": False,
+        }
+        db.add(BatchIdempotencyKey(
+            user_id=current_user.id,
+            idempotency_key=scoped_key,
+            result_json=json.dumps(result),
+        ))
+        db.commit()
+        return result
+    except HTTPException:
+        db.rollback()
+        raise
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Failed to save entries atomically. No records were created.")
+
+
+@router.post('/batch-undo')
+def batch_undo_entries(
+    payload: BatchUndoRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Safely undo a recently created batch (strict ownership + 10-minute creation window check).
+    Reverses wallet deltas for transactions and transfers cleanly in one DB commit.
+    """
+    tx_ids = set(payload.created_ids or [])
+    tr_ids = set(payload.transfer_ids or [])
+    ln_ids = set(payload.loan_ids or [])
+    for ref in (payload.created_records or []):
+        if ref.entry_kind in ("expense", "income"):
+            tx_ids.add(ref.id)
+        elif ref.entry_kind == "transfer":
+            tr_ids.add(ref.id)
+        elif ref.entry_kind == "loan":
+            ln_ids.add(ref.id)
+
+    if not tx_ids and not tr_ids and not ln_ids:
+        raise HTTPException(status_code=400, detail="No record IDs provided for undo.")
+
+    cutoff = datetime.utcnow() - timedelta(minutes=10)
+    undone_count = 0
+
+    try:
+        if tx_ids:
+            tx_rows = (
+                db.query(Transaction)
+                .filter(
+                    Transaction.user_id == current_user.id,
+                    Transaction.id.in_(list(tx_ids)),
+                    Transaction.created_at >= cutoff,
+                )
+                .all()
+            )
+            for tx in tx_rows:
+                if tx.wallet_id:
+                    w = db.query(Wallet).filter(Wallet.id == tx.wallet_id, Wallet.user_id == current_user.id).first()
+                    if w:
+                        delta = (tx.amount or 0.0) * (-1 if tx.type == 'income' else 1)
+                        w.balance = round((w.balance or 0.0) + delta, 2)
+                db.delete(tx)
+                undone_count += 1
+
+        if tr_ids:
+            tr_rows = (
+                db.query(WalletTransfer)
+                .filter(
+                    WalletTransfer.user_id == current_user.id,
+                    WalletTransfer.id.in_(list(tr_ids)),
+                    WalletTransfer.created_at >= cutoff,
+                )
+                .all()
+            )
+            for tr in tr_rows:
+                from_w = db.query(Wallet).filter(Wallet.id == tr.from_wallet_id, Wallet.user_id == current_user.id).first()
+                to_w = db.query(Wallet).filter(Wallet.id == tr.to_wallet_id, Wallet.user_id == current_user.id).first()
+                if from_w:
+                    from_w.balance = round((from_w.balance or 0.0) + (tr.amount or 0.0), 2)
+                if to_w:
+                    to_w.balance = round((to_w.balance or 0.0) - (tr.amount or 0.0), 2)
+                db.delete(tr)
+                undone_count += 1
+
+        if ln_ids:
+            ln_rows = (
+                db.query(LoanEntry)
+                .filter(
+                    LoanEntry.user_id == current_user.id,
+                    LoanEntry.id.in_(list(ln_ids)),
+                    LoanEntry.created_at >= cutoff,
+                )
+                .all()
+            )
+            for ln in ln_rows:
+                db.delete(ln)
+                undone_count += 1
+
+        if payload.idempotency_key:
+            scoped_key = f"{current_user.id}:{payload.idempotency_key.strip()}"
+            db.query(BatchIdempotencyKey).filter(
+                BatchIdempotencyKey.user_id == current_user.id,
+                BatchIdempotencyKey.idempotency_key == scoped_key,
+            ).delete(synchronize_session=False)
+
+        db.commit()
+        return {"undone_count": undone_count}
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Failed to undo batch entries cleanly.")
 
 
 @router.get('/', response_model=List[TransactionOut])
