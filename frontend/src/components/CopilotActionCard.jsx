@@ -27,6 +27,49 @@ function fmtMoney(val, sym = '৳') {
   })}`;
 }
 
+const DEFAULT_BUDGET_SPLIT = [
+  { category: 'Food', share: 0.5 },
+  { category: 'Transport', share: 0.2 },
+  { category: 'Utilities', share: 0.15 },
+  { category: 'Personal', share: 0.15 },
+];
+
+function resolveBudgetAllocations(action) {
+  const total = Number(action?.total_budget || 0);
+  const buffer = Math.max(0, Number(action?.buffer || 0));
+  const raw = action?.allocations;
+  const rows = [];
+
+  if (Array.isArray(raw)) {
+    raw.forEach((r) => {
+      if (!r || typeof r !== 'object') return;
+      const category = String(r.category || r.name || '').trim();
+      const amount = Number(r.amount ?? r.limit ?? r.monthly_limit ?? 0);
+      if (category && amount > 0) rows.push({ category, amount });
+    });
+  } else if (raw && typeof raw === 'object') {
+    Object.entries(raw).forEach(([k, v]) => {
+      const category = String(k || '').trim();
+      const amount = Number(v || 0);
+      if (category && amount > 0) rows.push({ category, amount });
+    });
+  }
+
+  if (rows.length > 0) return rows;
+
+  const spendable = Math.max(0, total > buffer ? total - buffer : total);
+  if (spendable <= 0) return [];
+  let running = 0;
+  return DEFAULT_BUDGET_SPLIT.map((item, idx) => {
+    const amount =
+      idx === DEFAULT_BUDGET_SPLIT.length - 1
+        ? Math.max(0, Math.round((spendable - running) * 100) / 100)
+        : Math.round(spendable * item.share * 100) / 100;
+    running += amount;
+    return { category: item.category, amount };
+  }).filter((r) => r.amount > 0);
+}
+
 export default function CopilotActionCard({
   action,
   status = 'pending', // 'pending' | 'confirmed' | 'cancelled' | 'undone'
@@ -119,7 +162,7 @@ export default function CopilotActionCard({
         year: action.year,
         month_num: action.month_num,
         total_budget: action.total_budget,
-        allocations: action.allocations || [],
+        allocations: resolveBudgetAllocations(action),
         buffer: action.buffer || 0,
         daily_safe_limit: action.daily_safe_limit || 0,
         notes: action.notes || '',
@@ -247,7 +290,7 @@ export default function CopilotActionCard({
           </div>
 
           <div className="space-y-1.5">
-            {(action.allocations || []).map((row) => {
+            {resolveBudgetAllocations(action).map((row) => {
               const pct = action.total_budget > 0
                 ? Math.min(100, Math.round((Number(row.amount) / Number(action.total_budget)) * 100))
                 : 0;

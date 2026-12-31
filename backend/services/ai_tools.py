@@ -150,7 +150,11 @@ OPENAI_TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_budget_plan",
-            "description": "Create a preview card (NO DB write) for a monthly category budget plan. Enforces sum(allocations) + buffer <= total_budget.",
+            "description": (
+                "Create a preview card (NO DB write) for a monthly category budget plan. "
+                "MUST include non-empty `allocations` array of {category, amount} objects summing <= total_budget - buffer. "
+                "Example: allocations=[{\"category\":\"Food\",\"amount\":2250},{\"category\":\"Transport\",\"amount\":900},{\"category\":\"Utilities\",\"amount\":675},{\"category\":\"Personal\",\"amount\":675}] for total_budget=5000, buffer=500."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -158,6 +162,8 @@ OPENAI_TOOL_SCHEMAS: List[Dict[str, Any]] = [
                     "total_budget": {"type": "number"},
                     "allocations": {
                         "type": "array",
+                        "minItems": 1,
+                        "description": "REQUIRED non-empty list of category caps, e.g. [{\"category\":\"Food\",\"amount\":2250},{\"category\":\"Transport\",\"amount\":900}].",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -580,35 +586,94 @@ def execute_tool_call(
         buffer_amt = _q(max(ZERO, _d(args.get("buffer"))))
         if total <= ZERO:
             return {"status": "rejected", "reason": "total_budget_must_be_positive"}, None
+        if buffer_amt >= total:
+            buffer_amt = _q(total * Decimal("0.10"))
+
+        spendable = _q(total - buffer_amt)
+        raw_allocs = args.get("allocations")
         allocs: List[Dict[str, Any]] = []
         alloc_sum = ZERO
-        for row in (args.get("allocations") or []):
-            if not isinstance(row, dict):
-                continue
-            cat = str(row.get("category") or "").strip()
-            a = _q(_d(row.get("amount")))
-            if not cat or a <= ZERO:
-                continue
-            allocs.append({"category": cat, "amount": float(a)})
-            alloc_sum += a
+
+        # Accept dict format {"Food": 2500} OR list format [{"category": "Food", "amount"|"limit": 2500}]
+        if isinstance(raw_allocs, dict):
+            for k, v in raw_allocs.items():
+                cat = str(k or "").strip()
+                a = _q(_d(v))
+                if not cat or a <= ZERO:
+                    continue
+                allocs.append({"category": cat, "amount": float(a)})
+                alloc_sum += a
+        elif isinstance(raw_allocs, list):
+            for row in raw_allocs:
+                if not isinstance(row, dict):
+                    continue
+                cat = str(row.get("category") or row.get("name") or "").strip()
+                raw_num = row.get("amount") if row.get("amount") is not None else row.get("limit")
+                if raw_num is None:
+                    raw_num = row.get("monthly_limit")
+                a = _q(_d(raw_num))
+                if not cat or a <= ZERO:
+                    continue
+                allocs.append({"category": cat, "amount": float(a)})
+                alloc_sum += a
+
+        # Deterministic student auto-fill fallback when allocations are empty/missing
+        auto_filled = False
+        if not allocs:
+            auto_filled = True
+            default_split: List[Tuple[str, Decimal]] = [
+                ("Food", Decimal("0.50")),
+                ("Transport", Decimal("0.20")),
+                ("Utilities", Decimal("0.15")),
+                ("Personal", Decimal("0.15")),
+            ]
+            # Check unpaid bills to prioritize Utilities if present
+            unpaid_bills = db.query(Bill).filter(Bill.user_id == user.id, Bill.is_paid == False).all()
+            unpaid_total = _q(sum((_d(b.amount) for b in unpaid_bills), ZERO))
+            if ZERO < unpaid_total < spendable:
+                util_share = min(Decimal("0.40"), (unpaid_total / spendable).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                rem_share = Decimal("1.00") - util_share
+                default_split = [
+                    ("Food", (rem_share * Decimal("0.58")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+                    ("Transport", (rem_share * Decimal("0.22")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)),
+                    ("Utilities", util_share),
+                    ("Personal", max(Decimal("0.01"), Decimal("1.00") - util_share - (rem_share * Decimal("0.58")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) - (rem_share * Decimal("0.22")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))),
+                ]
+
+            running = ZERO
+            for idx, (cat, share) in enumerate(default_split):
+                if idx == len(default_split) - 1:
+                    amt = _q(max(ZERO, spendable - running))
+                else:
+                    amt = _q(spendable * share)
+                if amt > ZERO:
+                    allocs.append({"category": cat, "amount": float(amt)})
+                    running += amt
+            alloc_sum = running
+
         # Guard invariant: sum(allocations) + buffer <= total_budget
-        if alloc_sum + buffer_amt > total:
-            scale = (total - buffer_amt) / alloc_sum if alloc_sum > ZERO and total > buffer_amt else ZERO
+        if alloc_sum > spendable:
+            scale = spendable / alloc_sum if alloc_sum > ZERO and spendable > ZERO else ZERO
             if scale <= ZERO:
                 return {"status": "rejected", "reason": "allocations_plus_buffer_exceed_total"}, None
             scaled: List[Dict[str, Any]] = []
             running = ZERO
-            for row in allocs:
-                sa = _q(_d(row["amount"]) * scale)
-                scaled.append({"category": row["category"], "amount": float(sa)})
-                running += sa
+            for idx, row in enumerate(allocs):
+                if idx == len(allocs) - 1:
+                    sa = _q(max(ZERO, spendable - running))
+                else:
+                    sa = _q(_d(row["amount"]) * scale)
+                if sa > ZERO:
+                    scaled.append({"category": row["category"], "amount": float(sa)})
+                    running += sa
             allocs = scaled
             alloc_sum = running
 
         days_in_m = calendar.monthrange(y, m)[1]
         days_left = max(1, days_in_m - ref_date.day + 1) if (y, m) == (ref_date.year, ref_date.month) else days_in_m
-        daily_safe = _q((total - buffer_amt) / Decimal(days_left)) if total > buffer_amt else ZERO
+        daily_safe = _q(spendable / Decimal(days_left)) if spendable > ZERO else ZERO
 
+        default_note = "Auto-balanced student split across Food, Transport, Utilities & Personal." if auto_filled else ""
         action = {
             "id": f"act_{uuid.uuid4().hex[:10]}",
             "type": "budget_plan",
@@ -623,7 +688,7 @@ def execute_tool_call(
             "buffer": float(buffer_amt),
             "daily_safe_limit": float(daily_safe),
             "days_left": days_left,
-            "notes": str(args.get("notes") or "").strip()[:240],
+            "notes": str(args.get("notes") or default_note).strip()[:240],
         }
         return {"status": "proposed", "action_id": action["id"], "daily_safe_limit": float(daily_safe)}, action
 

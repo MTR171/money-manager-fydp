@@ -471,6 +471,72 @@ class TestAgenticAICopilot(unittest.TestCase):
         self.assertTrue(all(i["entry_kind"] == "expense" for i in data["items"]))
         self.assertTrue(all(i["date"] == "2026-12-31" for i in data["items"]))
 
+    def test_propose_budget_plan_empty_and_dict_allocations_confirm_cleanly(self):
+        # 1. Empty allocations auto-fill deterministic Decimal student split & confirm cleanly
+        _, act_empty = execute_tool_call(
+            "propose_budget_plan",
+            {"month": "2027-01", "total_budget": 5000, "buffer": 500, "allocations": []},
+            self.db,
+            self.user,
+            date(2027, 1, 1),
+        )
+        self.assertIsNotNone(act_empty)
+        self.assertGreaterEqual(len(act_empty["allocations"]), 4)
+        self.assertLessEqual(act_empty["allocated_sum"] + act_empty["buffer"], 5000.0)
+        r_empty = self.client.post(
+            "/api/ai/actions/confirm",
+            json={
+                "action_id": act_empty["id"],
+                "idempotency_key": act_empty["idempotency_key"],
+                "action_type": "budget_plan",
+                "payload": act_empty,
+            },
+        )
+        self.assertEqual(r_empty.status_code, 200)
+
+        # 2. Dict-format allocations normalize properly & confirm cleanly
+        _, act_dict = execute_tool_call(
+            "propose_budget_plan",
+            {
+                "month": "2027-02",
+                "total_budget": 6000,
+                "buffer": 600,
+                "allocations": {"Food": 2700, "Transport": 1200, "Utilities": 800, "Personal": 700},
+            },
+            self.db,
+            self.user,
+            date(2027, 1, 1),
+        )
+        self.assertIsNotNone(act_dict)
+        self.assertEqual(len(act_dict["allocations"]), 4)
+        self.assertEqual(act_dict["allocated_sum"], 5400.0)
+        r_dict = self.client.post(
+            "/api/ai/actions/confirm",
+            json={
+                "action_id": act_dict["id"],
+                "idempotency_key": act_dict["idempotency_key"],
+                "action_type": "budget_plan",
+                "payload": act_dict,
+            },
+        )
+        self.assertEqual(r_dict.status_code, 200)
+
+        # 3. List with 'limit' key instead of 'amount' also normalizes cleanly
+        _, act_limit = execute_tool_call(
+            "propose_budget_plan",
+            {
+                "month": "2027-03",
+                "total_budget": 4000,
+                "buffer": 400,
+                "allocations": [{"category": "Food", "limit": 2000}, {"category": "Transport", "limit": 1000}],
+            },
+            self.db,
+            self.user,
+            date(2027, 1, 1),
+        )
+        self.assertEqual(len(act_limit["allocations"]), 2)
+        self.assertEqual(act_limit["allocated_sum"], 3000.0)
+
     def test_enable_demo_seed_default_false(self):
         main_src = (BACKEND_DIR / "main.py").read_text(encoding="utf-8")
         self.assertIn('os.getenv("ENABLE_DEMO_SEED", "false")', main_src)
