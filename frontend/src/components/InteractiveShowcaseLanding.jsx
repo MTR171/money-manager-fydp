@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Bell,
   Bus,
   Calculator,
   Check,
@@ -23,6 +24,12 @@ const EDU_FEES_SAMPLE = 72500;
 const DAYS_REMAINING = 30;
 const DEFAULT_CASH = 5000;
 const DEFAULT_COMMAND = 'aj cha 25, bus 30, friend 500 dhar';
+
+const PRESET_COMMANDS = [
+  'aj cha 25, bus 30, friend 500 dhar',
+  'meem edu fee 20k',
+  '1,800 tk headphone kinbo?',
+];
 
 const BANGLA_DIGIT_MAP = {
   '০': '0',
@@ -85,22 +92,31 @@ function parseSandboxCommand(rawText) {
 
   const items = [];
   clauses.forEach((clause, idx) => {
-    const numMatch = clause.match(/(\d[\d,]*(?:\.\d{1,2})?)/);
+    const numMatch = clause.match(/(\d[\d,]*(?:\.\d{1,2})?)\s*(k)?\b/i);
     if (!numMatch) return;
-    const amount = Number(numMatch[1].replace(/,/g, ''));
+    const baseNum = Number(numMatch[1].replace(/,/g, ''));
+    const amount = numMatch[2] ? baseNum * 1000 : baseNum;
     if (!Number.isFinite(amount) || amount <= 0) return;
 
     const low = clause.toLowerCase();
+    const isWhatIf = /(kinbo|kinte parbo|afford|should i buy|can i buy|\?|কিনব|কিনবো)/i.test(low);
+    const isEarmarked = /(edu|tuition fee|exam fee|semester|retake|registration|meem|সেমিস্টার|পরীক্ষা ফি)/i.test(low);
     const isLent = /(dhar dilam|lent|ধার দিলাম|ধার দিয়েছি|ধার দিয়েছি|paona|পাওনা)/i.test(low);
     const isBorrowed = /(dhar nilam|borrowed|dhar|ধার নিলাম|ধার নিয়েছি|ধার নিয়েছি|ধার|loan)/i.test(low);
     const isIncome =
+      !isWhatIf &&
       !isLent &&
       !isBorrowed &&
+      !isEarmarked &&
       /(salary|income|allowance|pelam|received|refund|bonus|বেতন|পেলাম|আয়|আয়|টিউশনি)/i.test(low);
 
     let kind = 'expense';
     let direction = null;
-    if (isLent) {
+    if (isWhatIf) {
+      kind = 'what_if';
+    } else if (isEarmarked) {
+      kind = 'earmarked';
+    } else if (isLent) {
       kind = 'loan';
       direction = 'lent';
     } else if (isBorrowed) {
@@ -111,24 +127,25 @@ function parseSandboxCommand(rawText) {
     }
 
     let label = clause
-      .replace(/(\d[\d,]*(?:\.\d{1,2})?)/g, ' ')
-      .replace(/\b(aj|ajke|today|yesterday|kal|gotokal|tk|taka|bdt|theke|ke|diye|dilam|nilam|dhar|loan|borrowed|lent|r)\b/gi, ' ')
-      .replace(/(আজকে|আজ|গতকাল|টাকা|থেকে|ধার|নিলাম|দিলাম|লোন)/g, ' ')
+      .replace(/(\d[\d,]*(?:\.\d{1,2})?)\s*k?\b/gi, ' ')
+      .replace(/\b(aj|ajke|today|yesterday|kal|gotokal|tk|taka|bdt|theke|ke|diye|dilam|nilam|dhar|loan|borrowed|lent|kinbo|afford|can|should|buy|r)\b/gi, ' ')
+      .replace(/(আজকে|আজ|গতকাল|টাকা|থেকে|ধার|নিলাম|দিলাম|লোন|কিনব|কিনবো)/g, ' ')
+      .replace(/\?/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
     if (!label) {
-      label = kind === 'loan' ? 'Friend' : detectCategoryLabel(clause, kind, direction);
+      label = kind === 'loan' ? 'Friend' : kind === 'earmarked' ? 'Edu Fee' : detectCategoryLabel(clause, kind, direction);
     }
 
     items.push({
       id: `sim-${idx}-${amount}`,
-      label: titleCase(label).slice(0, 26),
-      category: detectCategoryLabel(clause, kind, direction),
+      label: titleCase(label).slice(0, 28),
+      category: kind === 'earmarked' ? 'Edu Fee' : detectCategoryLabel(clause, kind, direction),
       kind,
       direction,
       amount,
-      iconKey: detectIconKey(clause, kind),
+      iconKey: kind === 'earmarked' ? 'edu' : kind === 'what_if' ? 'shop' : detectIconKey(clause, kind),
     });
   });
 
@@ -184,14 +201,26 @@ export default function InteractiveShowcaseLanding({ children }) {
     if (!parsedItems.length) return;
     let delta = 0;
     parsedItems.forEach((item) => {
-      if (item.kind === 'expense') delta -= item.amount;
+      if (item.kind === 'expense' || item.kind === 'what_if') delta -= item.amount;
       else if (item.kind === 'income') delta += item.amount;
-      // Loans stay isolated from personal spendable cash in this Core preview
+      // Loans and Earmarked Edu Fees stay isolated from Core personal daily cash
     });
     setAppliedDelta((prev) => prev + delta);
     setAppliedCount((prev) => prev + parsedItems.length);
     setHasApplied(true);
   };
+
+  const hasWhatIfOnly = parsedItems.length === 1 && parsedItems[0].kind === 'what_if';
+  const whatIfItem = hasWhatIfOnly ? parsedItems[0] : null;
+  const whatIfAfterCash = whatIfItem ? effectiveCash - whatIfItem.amount : effectiveCash;
+  const whatIfAfterDaily = Math.floor(Math.max(0, whatIfAfterCash) / DAYS_REMAINING);
+  const whatIfStatus = !whatIfItem
+    ? 'ok'
+    : whatIfAfterCash < 0
+    ? 'over'
+    : whatIfAfterDaily < 110
+    ? 'tight'
+    : 'ok';
 
   const handleReset = () => {
     setScope('core');
@@ -292,10 +321,18 @@ export default function InteractiveShowcaseLanding({ children }) {
           </div>
 
           {/* Right Column: Interactive Student Budget Simulator (100% Client-Side Sandbox) */}
-          <div className="lg:col-span-6 min-w-0">
+          <div className="lg:col-span-6 min-w-0 relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-6 rounded-[36px]"
+              style={{
+                background:
+                  'radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.11), rgba(20, 184, 166, 0.04) 45%, transparent 74%)',
+              }}
+            />
             <div
               id="student-simulator"
-              className="rounded-2xl border border-[#1F2D27] bg-[#121A17] overflow-hidden"
+              className="relative rounded-2xl border border-[#1F2D27] bg-[#121A17] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
             >
               {/* Card Header */}
               <div className="px-4 sm:px-5 py-3.5 border-b border-[#18221E] flex items-center justify-between gap-2">
@@ -425,6 +462,35 @@ export default function InteractiveShowcaseLanding({ children }) {
 
                 {/* Bottom Half: Live Command Sandbox */}
                 <div className="pt-3 border-t border-[#18221E] space-y-2.5">
+                  <div className="space-y-1.5">
+                    <p className="text-[10.5px] font-medium text-[#8EA39A]">
+                      {t('lp_preset_label')}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {PRESET_COMMANDS.map((preset) => {
+                        const isActive = command.trim() === preset;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setCommand(preset);
+                              if (hasApplied) setHasApplied(false);
+                              inputRef.current?.focus();
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[10.5px] font-medium border transition-colors text-left ${
+                              isActive
+                                ? 'bg-[#10B981]/15 border-[#10B981]/45 text-[#10B981]'
+                                : 'bg-[#0B0F0E] border-[#1F2D27] text-[#8EA39A] hover:text-[#DCE7E2] hover:border-[#10B981]/35'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="flex items-center justify-between gap-2">
                     <label
                       htmlFor="sim-command-input"
@@ -451,11 +517,74 @@ export default function InteractiveShowcaseLanding({ children }) {
                     className="w-full rounded-xl border border-[#1F2D27] bg-[#0B0F0E] px-3 py-2.5 text-base sm:text-sm text-[#DCE7E2] placeholder-[#8EA39A]/60 focus:outline-none focus:ring-2 focus:ring-[#10B981]/50 focus:border-[#10B981]/60"
                   />
 
-                  {/* Parsed Preview Rows */}
-                  {parsedItems.length > 0 ? (
+                  {/* What-If Affordability Verdict Card OR Standard Parsed Preview Rows */}
+                  {whatIfItem ? (
+                    <div
+                      className={`rounded-xl border px-3.5 py-3 space-y-2 ${
+                        whatIfStatus === 'over'
+                          ? 'border-[#F43F5E]/40 bg-[#0B0F0E]'
+                          : whatIfStatus === 'tight'
+                          ? 'border-[#F97316]/40 bg-[#0B0F0E]'
+                          : 'border-[#10B981]/40 bg-[#0B0F0E]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-7 h-7 rounded-lg border border-[#1F2D27] bg-[#121A17] flex items-center justify-center shrink-0">
+                            <ShoppingBag size={14} strokeWidth={1.75} className="text-[#F97316]" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#DCE7E2] truncate">
+                              {whatIfItem.label} · <span className="mm-tabular">{fmtBdt(whatIfItem.amount)}</span>
+                            </p>
+                            <p className="text-[10px] text-[#8EA39A]">{t('lp_whatif_pill')}</p>
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                            whatIfStatus === 'over'
+                              ? 'bg-[#F43F5E]/15 text-[#F43F5E]'
+                              : whatIfStatus === 'tight'
+                              ? 'bg-[#F97316]/15 text-[#F97316]'
+                              : 'bg-[#10B981]/15 text-[#10B981]'
+                          }`}
+                        >
+                          {whatIfStatus === 'over'
+                            ? t('lp_whatif_over')
+                            : whatIfStatus === 'tight'
+                            ? t('lp_whatif_tight')
+                            : t('lp_whatif_ok')}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded-lg border border-[#1F2D27] bg-[#121A17] px-2.5 py-1.5">
+                          <p className="text-[10px] text-[#8EA39A]">{t('lp_whatif_before')}</p>
+                          <p className="font-bold text-[#DCE7E2] mm-tabular">
+                            {fmtBdt(dailySafe)}{t('lp_per_day')}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-[#1F2D27] bg-[#121A17] px-2.5 py-1.5">
+                          <p className="text-[10px] text-[#8EA39A]">{t('lp_whatif_after')}</p>
+                          <p
+                            className={`font-bold mm-tabular ${
+                              whatIfStatus === 'over'
+                                ? 'text-[#F43F5E]'
+                                : whatIfStatus === 'tight'
+                                ? 'text-[#F97316]'
+                                : 'text-[#10B981]'
+                            }`}
+                          >
+                            {fmtBdt(whatIfAfterDaily)}{t('lp_per_day')}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : parsedItems.length > 0 ? (
                     <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
                       {parsedItems.map((item) => {
                         const isLoan = item.kind === 'loan';
+                        const isEarmarked = item.kind === 'earmarked';
                         const isIncome = item.kind === 'income';
                         return (
                           <div
@@ -467,16 +596,25 @@ export default function InteractiveShowcaseLanding({ children }) {
                                 <RowIcon iconKey={item.iconKey} />
                               </span>
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#DCE7E2] truncate">
-                                  {item.label}{' '}
-                                  <span className="text-[#8EA39A] font-normal">
-                                    · {isLoan
-                                      ? (item.direction === 'lent' ? t('lp_loan_lent') : t('lp_loan_borrowed'))
-                                      : item.category}
-                                  </span>
-                                </p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-xs font-semibold text-[#DCE7E2] truncate">
+                                    {item.label}{' '}
+                                    <span className="text-[#8EA39A] font-normal">
+                                      · {isLoan
+                                        ? (item.direction === 'lent' ? t('lp_loan_lent') : t('lp_loan_borrowed'))
+                                        : item.category}
+                                    </span>
+                                  </p>
+                                  {isEarmarked && (
+                                    <span className="px-1.5 py-0.5 rounded bg-[#14B8A6]/15 text-[#14B8A6] text-[9.5px] font-semibold whitespace-nowrap">
+                                      {t('lp_earmarked_pill')}
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[10px] text-[#8EA39A] truncate">
-                                  {isLoan
+                                  {isEarmarked
+                                    ? t('lp_earmarked_note')
+                                    : isLoan
                                     ? t('lp_loan_note')
                                     : isIncome
                                     ? t('lp_income_tag')
@@ -486,14 +624,22 @@ export default function InteractiveShowcaseLanding({ children }) {
                             </div>
                             <span
                               className={`text-xs font-bold mm-tabular shrink-0 ${
-                                isLoan
+                                isEarmarked
+                                  ? 'text-[#14B8A6]'
+                                  : isLoan
                                   ? 'text-[#F97316]'
                                   : isIncome
                                   ? 'text-[#10B981]'
                                   : 'text-[#F43F5E]'
                               }`}
                             >
-                              {isLoan ? (item.direction === 'lent' ? '-' : '+') : isIncome ? '+' : '-'}
+                              {isEarmarked
+                                ? ''
+                                : isLoan
+                                ? (item.direction === 'lent' ? '-' : '+')
+                                : isIncome
+                                ? '+'
+                                : '-'}
                               {fmtBdt(item.amount)}
                             </span>
                           </div>
@@ -537,7 +683,11 @@ export default function InteractiveShowcaseLanding({ children }) {
                       >
                         <Check size={13} strokeWidth={2.4} />
                         <span>
-                          {hasApplied ? `${t('lp_applied')} ✓ (${appliedCount})` : t('lp_confirm_all')}
+                          {hasApplied
+                            ? `${t('lp_applied')} ✓ (${appliedCount})`
+                            : whatIfItem
+                            ? t('lp_whatif_cta')
+                            : t('lp_confirm_all')}
                         </span>
                       </button>
                     </div>
@@ -548,12 +698,51 @@ export default function InteractiveShowcaseLanding({ children }) {
           </div>
         </div>
 
-        {/* Minimal Bottom Tech Strip */}
-        <div className="mt-10 sm:mt-14 pt-6 border-t border-[#18221E] grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {/* Compact 3-Card Bento Grid (Production-Ready Strengths) */}
+        <div className="mt-8 sm:mt-11 grid grid-cols-1 md:grid-cols-3 gap-3.5">
           {[
-            { icon: Smartphone, label: t('lp_tech_sms') },
+            {
+              icon: Sparkles,
+              accent: 'text-[#10B981] border-[#10B981]/30 bg-[#10B981]/10',
+              bar: 'bg-[#10B981]',
+              title: t('lp_bento_1_title'),
+              desc: t('lp_bento_1_desc'),
+            },
+            {
+              icon: Calculator,
+              accent: 'text-[#14B8A6] border-[#14B8A6]/30 bg-[#14B8A6]/10',
+              bar: 'bg-[#14B8A6]',
+              title: t('lp_bento_2_title'),
+              desc: t('lp_bento_2_desc'),
+            },
+            {
+              icon: Bell,
+              accent: 'text-[#F97316] border-[#F97316]/30 bg-[#F97316]/10',
+              bar: 'bg-[#F97316]',
+              title: t('lp_bento_3_title'),
+              desc: t('lp_bento_3_desc'),
+            },
+          ].map(({ icon: Icon, accent, bar, title, desc }) => (
+            <div
+              key={title}
+              className="relative overflow-hidden rounded-2xl border border-[#1F2D27] bg-[#121A17] p-4 space-y-2"
+            >
+              <div className={`absolute top-0 inset-x-0 h-[2px] ${bar} opacity-70`} />
+              <span className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center ${accent}`}>
+                <Icon size={16} strokeWidth={1.75} />
+              </span>
+              <h3 className="text-sm font-bold text-[#DCE7E2]">{title}</h3>
+              <p className="text-xs text-[#8EA39A] leading-relaxed">{desc}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Minimal Bottom Tech Strip */}
+        <div className="mt-6 pt-5 border-t border-[#18221E] grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { icon: Sparkles, label: t('lp_tech_sms') },
             { icon: Calculator, label: t('lp_tech_decimal') },
-            { icon: Sparkles, label: t('lp_tech_copilot') },
+            { icon: Bell, label: t('lp_tech_copilot') },
             { icon: ShieldCheck, label: t('lp_tech_vault') },
           ].map(({ icon: Icon, label }) => (
             <div
