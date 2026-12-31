@@ -1,8 +1,33 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
+import {
+  DashboardIcon,
+  TransactionsIcon,
+  WalletsIcon,
+  LoansIcon,
+  BudgetsIcon,
+  GoalsIcon,
+  BillsIcon,
+  ReportsIcon,
+  AiAssistantIcon,
+  SettingsIcon,
+  NavIconTile,
+} from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
+
+const SIDEBAR_ICON_MAP = {
+  dashboard: DashboardIcon,
+  transactions: TransactionsIcon,
+  wallets: WalletsIcon,
+  loans: LoansIcon,
+  budgets: BudgetsIcon,
+  goals: GoalsIcon,
+  bills: BillsIcon,
+  reports: ReportsIcon,
+  'ai-assistant': AiAssistantIcon,
+  settings: SettingsIcon,
+};
 
 export const NAV_ITEMS = [
   { id: 'dashboard',    label: 'Dashboard',    i18nKey: 'dashboard',    icon: 'layout-dashboard', route: '/dashboard',    iconColor: 'text-emerald-500 dark:text-emerald-400' },
@@ -104,27 +129,29 @@ export default function Sidebar({
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-300 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
-                {item.id === 'ai-assistant' ? (
-                  <Sparkles
-                    size={19}
-                    strokeWidth={2}
-                    className={`relative z-10 shrink-0 transition-all duration-150 ${
-                      active
-                        ? 'text-emerald-600 dark:text-[#34D399]'
-                        : `${item.iconColor} opacity-90 group-hover:opacity-100`
-                    }`}
-                  />
-                ) : (
-                  <AppIcon
-                    name={item.icon}
-                    size={19}
-                    className={`relative z-10 transition-all duration-150 ${
-                      active
-                        ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
-                        : `${item.iconColor} opacity-85 group-hover:opacity-100`
-                    }`}
-                  />
-                )}
+                {(() => {
+                  const IconComp = SIDEBAR_ICON_MAP[item.id];
+                  if (!IconComp) {
+                    return <AppIcon name={item.icon} size={19} className="relative z-10" />;
+                  }
+                  return (
+                    <NavIconTile
+                      active={active}
+                      className={`relative z-10 !h-8 !w-8 !rounded-lg shrink-0 ${
+                        active
+                          ? '!bg-[#10B981]/[0.12] !border-[#10B981]/40 text-emerald-700 dark:text-[#DCE7E2]'
+                          : 'bg-[#f4eee0]/80 border-[#e0d4be] dark:bg-[#121A17] dark:border-[#1F2D27] text-slate-600 dark:text-[#DCE7E2]'
+                      }`}
+                    >
+                      <IconComp
+                        size={18}
+                        strokeWidth={1.75}
+                        primaryColor="currentColor"
+                        accentColor="#10B981"
+                      />
+                    </NavIconTile>
+                  );
+                })()}
                 <span className="relative z-10 truncate">{t(item.i18nKey) || item.label}</span>
               </button>
             );
@@ -200,15 +227,21 @@ export default function Sidebar({
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-300 shadow-[0_0_10px_#34d399] z-10"
                   />
                 )}
-                <AppIcon
-                  name={settingsItem.icon}
-                  size={19}
-                  className={`relative z-10 transition-all duration-150 ${
+                <NavIconTile
+                  active={active}
+                  className={`relative z-10 !h-8 !w-8 !rounded-lg shrink-0 ${
                     active
-                      ? 'text-emerald-600 dark:text-emerald-300 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]'
-                      : `${settingsItem.iconColor} opacity-85 group-hover:opacity-100`
+                      ? '!bg-[#10B981]/12 !border-[#10B981]/40 text-emerald-700 dark:text-[#DCE7E2]'
+                      : 'bg-[#f4eee0]/80 border-[#e0d4be] dark:bg-[#121A17] dark:border-[#1F2D27] text-slate-600 dark:text-[#DCE7E2]'
                   }`}
-                />
+                >
+                  <SettingsIcon
+                    size={18}
+                    strokeWidth={1.75}
+                    primaryColor="currentColor"
+                    accentColor="#10B981"
+                  />
+                </NavIconTile>
                 <span className="relative z-10">{t(settingsItem.i18nKey) || settingsItem.label}</span>
               </button>
             );

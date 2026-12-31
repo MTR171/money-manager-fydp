@@ -2048,16 +2048,29 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
         <header
-          className="mm-glossy-shell bg-[#fcf8ef]/88 dark:bg-[#0b1813]/90 backdrop-blur-xl border-b border-[#e4dac6] dark:border-emerald-500/20 px-3 sm:px-4 lg:px-6 pb-3.5 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
+          className="mm-glossy-shell bg-[#fcf8ef]/90 dark:bg-[#0B0F0E]/[0.92] backdrop-blur-xl border-b border-[#e4dac6] dark:border-[#1F2D27] px-3 sm:px-4 lg:px-6 pb-3 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
           style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
         >
-          <div className="absolute top-0 inset-x-0 h-[1px] bg-emerald-500/20" />
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button onClick={() => setSidebarOpen(true)} className="hidden md:inline-flex lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-white/10 rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
-              <AppIcon name="menu" size={21} className="text-gray-600 dark:text-emerald-200" />
+            {/* Tablet (md only): sidebar drawer button */}
+            <button onClick={() => setSidebarOpen(true)} className="hidden md:inline-flex lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-[#121A17] rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
+              <AppIcon name="menu" size={21} className="text-gray-600 dark:text-[#DCE7E2]" />
             </button>
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-emerald-50 truncate">
+            {/* Mobile (<md): Unmodified Money Manager AI logo badge (36px) */}
+            <button
+              type="button"
+              onClick={() => setActiveView('dashboard')}
+              aria-label="Money Manager AI Home"
+              className="md:hidden inline-flex items-center justify-center shrink-0 rounded-xl border border-[#e0d4be] dark:border-[#1F2D27] bg-white/80 dark:bg-[#121A17] p-0.5 shadow-sm active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
+            >
+              <img
+                src="/logo.png"
+                alt="Money Manager AI"
+                className="w-8 h-8 rounded-[10px] object-cover"
+              />
+            </button>
+            <div className="hidden md:block min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-[#DCE7E2] truncate">
                 {(() => {
                   const found = navItems.find(n => n.id === activeView);
                   return (found && (t(found.i18nKey) || found.label)) || t('dashboard');

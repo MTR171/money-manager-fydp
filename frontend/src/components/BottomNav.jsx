@@ -1,9 +1,34 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
+import {
+  DashboardIcon,
+  TransactionsIcon,
+  WalletsIcon,
+  LoansIcon,
+  BudgetsIcon,
+  GoalsIcon,
+  BillsIcon,
+  ReportsIcon,
+  AiAssistantIcon,
+  SettingsIcon,
+  NavIconTile,
+} from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
+
+const BOTTOM_NAV_ICONS = {
+  dashboard: DashboardIcon,
+  transactions: TransactionsIcon,
+  wallets: WalletsIcon,
+  loans: LoansIcon,
+  'ai-assistant': AiAssistantIcon,
+  budgets: BudgetsIcon,
+  goals: GoalsIcon,
+  bills: BillsIcon,
+  reports: ReportsIcon,
+  settings: SettingsIcon,
+};
 
 const PRIMARY_ITEMS = [
   { key: 'dashboard',    i18nKey: 'dashboard',    icon: 'layout-dashboard' },
@@ -58,8 +83,9 @@ export default function BottomNav({ activeView, onNavigate }) {
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-2">
               <div className="grid grid-cols-3 gap-2">
-                {MORE_ITEMS.map(({ key, i18nKey, icon, color }) => {
+                {MORE_ITEMS.map(({ key, i18nKey }) => {
                   const active = activeView === key;
+                  const IconComp = BOTTOM_NAV_ICONS[key];
                   return (
                     <button
                       key={key}
@@ -67,19 +93,23 @@ export default function BottomNav({ activeView, onNavigate }) {
                       onClick={() => { onNavigate(key); setMoreOpen(false); }}
                       className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-xs font-semibold transition-all ${
                         active
-                          ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-400/70 text-emerald-700 dark:text-emerald-200 shadow-[0_0_18px_rgba(16,185,129,0.34)]'
-                          : 'bg-slate-50 dark:bg-slate-800/70 border-slate-100 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          ? 'bg-[#10B981]/[0.12] border-[#10B981]/40 text-emerald-700 dark:text-[#DCE7E2]'
+                          : 'bg-slate-50 dark:bg-[#121A17] border-slate-100 dark:border-[#1F2D27] text-slate-600 dark:text-[#DCE7E2]'
                       }`}
                     >
-                      {key === 'ai-assistant' ? (
-                        <Sparkles
-                          size={20}
-                          strokeWidth={2}
-                          className={active ? 'text-[#10B981] dark:text-[#34D399]' : color}
-                        />
-                      ) : (
-                        <AppIcon name={icon} size={20} className={active ? 'text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.45)]' : color} />
-                      )}
+                      <NavIconTile
+                        active={active}
+                        className={active ? '' : 'bg-white border-slate-200 dark:bg-[#0B0F0E] dark:border-[#1F2D27]'}
+                      >
+                        {IconComp && (
+                          <IconComp
+                            size={20}
+                            strokeWidth={1.75}
+                            primaryColor="currentColor"
+                            accentColor="#10B981"
+                          />
+                        )}
+                      </NavIconTile>
                       <span>{t(i18nKey)}</span>
                     </button>
                   );
@@ -95,8 +125,9 @@ export default function BottomNav({ activeView, onNavigate }) {
         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}
       >
         <div className="flex items-center justify-around px-1 pt-1 min-h-[var(--bottom-nav-h,64px)]">
-          {PRIMARY_ITEMS.map(({ key, i18nKey, icon }) => {
+          {PRIMARY_ITEMS.map(({ key, i18nKey }) => {
             const isActive = activeView === key;
+            const IconComp = BOTTOM_NAV_ICONS[key];
             return (
               <button
                 key={key}
@@ -104,8 +135,8 @@ export default function BottomNav({ activeView, onNavigate }) {
                 onClick={() => { onNavigate(key); setMoreOpen(false); }}
                 className={`relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-xl transition-all min-w-0 flex-1 ${
                   isActive
-                    ? 'text-emerald-500 dark:text-emerald-300'
-                    : 'text-gray-400 dark:text-slate-500 hover:text-gray-600 dark:hover:text-slate-300'
+                    ? 'text-emerald-700 dark:text-[#10B981]'
+                    : 'text-slate-500 dark:text-[#DCE7E2]/70 hover:text-slate-800 dark:hover:text-[#DCE7E2]'
                 }`}
               >
                 <div className="relative p-1.5 rounded-xl">
@@ -113,12 +144,20 @@ export default function BottomNav({ activeView, onNavigate }) {
                     <motion.span
                       layoutId="bottomnav-neon-pill"
                       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                      className="absolute inset-0 rounded-xl bg-gradient-to-b from-emerald-500/20 to-cyan-500/10 border border-emerald-400/50 shadow-[0_0_18px_rgba(16,185,129,0.42)]"
+                      className="absolute inset-0 rounded-xl bg-[#10B981]/[0.12] border border-[#10B981]/40"
                     />
                   )}
-                  <AppIcon name={icon} size={20} className={`relative z-10 transition-all ${isActive ? 'scale-110' : ''}`} />
+                  {IconComp && (
+                    <IconComp
+                      size={20}
+                      strokeWidth={1.75}
+                      primaryColor="currentColor"
+                      accentColor="#10B981"
+                      className="relative z-10"
+                    />
+                  )}
                 </div>
-                <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-500 dark:text-emerald-300 font-semibold' : ''}`}>
+                <span className={`text-[10px] font-medium truncate leading-none ${isActive ? 'text-emerald-600 dark:text-[#10B981] font-semibold' : ''}`}>
                   {t(i18nKey)}
                 </span>
               </button>

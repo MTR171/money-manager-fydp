@@ -5,7 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, ReferenceLine,
   AreaChart, Area
 } from 'recharts';
-import AppIcon from './AppIcon';
+import { BreakdownIcon, WeeklyTrendIcon } from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
 
 const COLORS = [
@@ -84,8 +84,8 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-cyan-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
         <div className="flex items-center justify-between mb-6 relative z-10">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 ring-1 ring-emerald-400/35 shadow-[0_0_12px_rgba(16,185,129,0.28)]">
-              <AppIcon name="pie-chart" size={19} className="text-emerald-500 dark:text-emerald-400" />
+            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#121A17] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
+              <BreakdownIcon size={19} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             </span>
             {t('expense_breakdown')}
           </h3>
@@ -93,7 +93,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         {pieData.length === 0 ? (
           <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
             <div className="text-center">
-              <AppIcon name="pie-chart" size={44} className="mx-auto mb-2 opacity-35" />
+              <BreakdownIcon size={42} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
               <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>
@@ -147,8 +147,8 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-amber-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
         <div className="flex items-center justify-between mb-6 relative z-10">
           <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
-            <span className="p-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 ring-1 ring-amber-400/35 shadow-[0_0_12px_rgba(245,190,65,0.28)]">
-              <AppIcon name="bar-chart-2" size={19} className="text-amber-500 dark:text-amber-400" />
+            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#121A17] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
+              <WeeklyTrendIcon size={19} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             </span>
             {t('weekly_spending_trend')}
           </h3>
@@ -174,7 +174,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         {weeklyData.length === 0 ? (
           <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
             <div className="text-center">
-              <AppIcon name="bar-chart-2" size={44} className="mx-auto mb-2 opacity-35" />
+              <WeeklyTrendIcon size={42} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
               <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>

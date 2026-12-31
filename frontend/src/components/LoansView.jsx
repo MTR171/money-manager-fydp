@@ -3,6 +3,12 @@ import { motion } from 'framer-motion';
 import { Drawer } from 'vaul';
 import { loansAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import AppIcon from './AppIcon';
+import {
+  LoansIcon,
+  LoanLentIcon,
+  LoanBorrowedIcon,
+  NetPositionIcon,
+} from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
@@ -178,8 +184,8 @@ export default function LoansView({ currency = 'BDT' }) {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-gray-900 dark:text-emerald-50 flex items-center gap-2.5">
-            <span className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-400/35 shadow-[0_0_16px_rgba(245,190,65,0.28)]">
-              <AppIcon name="hand-coins" size={22} className="text-amber-500 dark:text-amber-400" />
+            <span className="p-2 rounded-xl bg-emerald-50 dark:bg-[#121A17] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
+              <LoansIcon size={22} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             </span>
             <span>{t('loans')} Tracker</span>
           </h2>
@@ -201,8 +207,8 @@ export default function LoansView({ currency = 'BDT' }) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <motion.div whileHover={{ y: -4 }} className="mm-neon-card bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-emerald-900/45 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-400 to-teal-400 shadow-[0_0_12px_rgba(16,185,129,0.55)]" />
-          <div className="flex items-center gap-2 mb-2">
-            <AppIcon name="trending-up" size={17} className="text-emerald-500 dark:text-emerald-400" />
+          <div className="flex items-center gap-2 mb-2 text-slate-700 dark:text-[#DCE7E2]">
+            <LoanLentIcon size={18} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">{t('i_lent')}</p>
           </div>
           <p className="text-xl font-bold text-emerald-500 dark:text-emerald-400 mm-tabular">{fmt(summary.total_lent, currency)}</p>
@@ -210,8 +216,8 @@ export default function LoansView({ currency = 'BDT' }) {
         </motion.div>
         <motion.div whileHover={{ y: -4 }} className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-rose-900/45 shadow-sm relative overflow-hidden">
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-rose-500 to-orange-400 shadow-[0_0_12px_rgba(244,63,94,0.55)]" />
-          <div className="flex items-center gap-2 mb-2">
-            <AppIcon name="trending-down" size={17} className="text-red-400 dark:text-rose-400" />
+          <div className="flex items-center gap-2 mb-2 text-slate-700 dark:text-[#DCE7E2]">
+            <LoanBorrowedIcon size={18} strokeWidth={1.75} primaryColor="currentColor" accentColor="#F43F5E" />
             <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">{t('i_borrowed')}</p>
           </div>
           <p className="text-xl font-bold text-red-400 dark:text-rose-400 mm-tabular">{fmt(summary.total_borrowed, currency)}</p>
@@ -219,8 +225,8 @@ export default function LoansView({ currency = 'BDT' }) {
         </motion.div>
         <motion.div whileHover={{ y: -4 }} className={`mm-neon-card ${summary.net >= 0 ? 'mm-neon-amber' : 'mm-neon-rose'} bg-white dark:bg-slate-800 rounded-2xl p-4 border shadow-sm relative overflow-hidden ${summary.net >= 0 ? 'border-emerald-100 dark:border-emerald-900/40' : 'border-red-100 dark:border-red-900/40'}`}>
           <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 shadow-[0_0_12px_rgba(245,158,11,0.55)]" />
-          <div className="flex items-center gap-2 mb-2">
-            <AppIcon name="hand-coins" size={17} className="text-amber-500 dark:text-amber-400" />
+          <div className="flex items-center gap-2 mb-2 text-slate-700 dark:text-[#DCE7E2]">
+            <NetPositionIcon size={18} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             <p className="text-xs text-gray-500 dark:text-emerald-200/70 uppercase tracking-wider">Net Position</p>
           </div>
           <p className={`text-xl font-bold mm-tabular ${summary.net >= 0 ? 'text-emerald-500 dark:text-emerald-400' : 'text-red-400 dark:text-rose-400'}`}>{fmt(Math.abs(summary.net), currency)}</p>
@@ -238,7 +244,7 @@ export default function LoansView({ currency = 'BDT' }) {
                 className="absolute inset-0 rounded-lg bg-white dark:bg-emerald-500/20 border border-emerald-400/50 shadow-[0_0_16px_rgba(16,185,129,0.28)]" />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5">
-              <AppIcon name="trending-up" size={15} /> {t('i_lent')}
+              <LoanLentIcon size={15} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" /> {t('i_lent')}
             </span>
           </button>
           <button onClick={() => setActiveTab('borrowed')}
@@ -248,7 +254,7 @@ export default function LoansView({ currency = 'BDT' }) {
                 className="absolute inset-0 rounded-lg bg-white dark:bg-rose-500/20 border border-rose-400/50 shadow-[0_0_16px_rgba(244,63,94,0.28)]" />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5">
-              <AppIcon name="trending-down" size={15} /> {t('i_borrowed')}
+              <LoanBorrowedIcon size={15} strokeWidth={1.75} primaryColor="currentColor" accentColor="#F43F5E" /> {t('i_borrowed')}
             </span>
           </button>
         </div>
@@ -262,7 +268,7 @@ export default function LoansView({ currency = 'BDT' }) {
       {/* Loan List */}
       {filtered.length === 0 ? (
         <div className="mm-neon-card text-center py-16 text-gray-400 dark:text-emerald-200/50 bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-emerald-900/45">
-          <AppIcon name="hand-coins" size={52} className="mx-auto mb-3 opacity-35 text-amber-400" />
+          <LoansIcon size={48} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-3 opacity-45" />
           <p className="text-lg font-medium">{activeTab === 'lent' ? 'No money lent' : 'No money borrowed'}</p>
           <p className="text-sm">Add a new entry above</p>
         </div>

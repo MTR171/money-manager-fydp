@@ -1,6 +1,13 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import AppIcon, { NeonIconBadge } from './AppIcon';
+import AppIcon from './AppIcon';
+import {
+  KpiIconBadge,
+  KpiNetBalanceIcon,
+  KpiIncomeIcon,
+  KpiExpensesIcon,
+  KpiSavingsIcon,
+} from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
 
 const RiskBadge = ({ riskLevel, confidence }) => {
@@ -25,20 +32,25 @@ const RiskBadge = ({ riskLevel, confidence }) => {
   );
 };
 
-const StatCard = ({ title, value, subtitle, icon, colorClass, accentClass = 'from-emerald-500 to-teal-500', neonVariant = '', orbColor = 'bg-emerald-400/20', trend, prefix = '', index = 0 }) => (
+const StatCard = ({ title, value, subtitle, icon, customBadge, colorClass, accentClass = 'from-emerald-500 to-teal-500', neonVariant = '', orbColor = 'bg-emerald-400/20', trend, prefix = '', index = 0 }) => (
   <motion.div
     initial={{ opacity: 0, y: 14 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: 0.28, delay: index * 0.05, ease: 'easeOut' }}
     whileHover={{ y: -5, scale: 1.015, transition: { duration: 0.16 } }}
-    className={`mm-neon-card ${neonVariant} bg-white dark:bg-slate-800/90 rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group`}
+    className={`mm-neon-card ${neonVariant} bg-white dark:bg-[#121A17] rounded-2xl p-5 sm:p-6 shadow-sm border border-slate-100 dark:border-[#1F2D27] relative overflow-hidden group`}
   >
-    <div className={`absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r ${accentClass} shadow-[0_0_12px_rgba(16,185,129,0.65)]`} />
-    <div className={`pointer-events-none absolute -top-12 -right-12 w-32 h-32 rounded-full ${orbColor} blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300`} />
+    <div className={`absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r ${accentClass} opacity-75`} />
     <div className="flex items-start justify-between mb-4 relative z-10">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center mm-gloss-icon transition-transform duration-200 group-hover:scale-110 ${colorClass}`}>
-        <AppIcon name={icon} size={23} className="text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.25)]" />
-      </div>
+      {customBadge ? (
+        <div className="transition-transform duration-200 group-hover:scale-105">
+          {customBadge}
+        </div>
+      ) : (
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center border border-[#1F2D27] transition-transform duration-200 group-hover:scale-105 ${colorClass}`}>
+          <AppIcon name={icon} size={22} className="text-white" />
+        </div>
+      )}
       {trend !== undefined && (
         <span className={`text-sm font-medium flex items-center gap-1 mm-tabular ${trend >= 0 ? 'text-green-500' : 'text-red-500'}`}>
           <AppIcon name={trend >= 0 ? 'trending-up' : 'trending-down'} size={15} />
@@ -99,44 +111,48 @@ const DashboardCards = ({ dashboardData, currency = 'USD' }) => {
       title: t('net_balance'),
       value: net_balance,
       subtitle: netSubtitle,
-      icon: 'wallet',
-      colorClass: net_balance >= 0 ? 'bg-gradient-to-br from-emerald-500 to-cyan-600 ring-2 ring-amber-400/50 shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-gradient-to-br from-rose-500 to-red-600 shadow-[0_0_18px_rgba(244,63,94,0.45)]',
-      accentClass: net_balance >= 0 ? 'from-emerald-400 via-cyan-400 to-amber-400' : 'from-rose-500 to-red-600',
-      neonVariant: net_balance >= 0 ? 'mm-neon-cyan' : 'mm-neon-rose',
-      orbColor: net_balance >= 0 ? 'bg-cyan-400/20' : 'bg-rose-500/20',
+      customBadge: (
+        <KpiIconBadge variant="balance" className="text-slate-700 dark:text-[#DCE7E2]">
+          <KpiNetBalanceIcon size={21} strokeWidth={1.75} primaryColor="currentColor" />
+        </KpiIconBadge>
+      ),
+      accentClass: net_balance >= 0 ? 'from-[#14B8A6] to-[#10B981]' : 'from-rose-500 to-red-600',
       prefix: currencySymbol,
     },
     {
       title: is_all_time ? `${t('income')} (${t('all_time')})` : t('monthly_income'),
       value: total_income,
       subtitle: periodLabel,
-      icon: 'trending-up',
-      colorClass: 'bg-gradient-to-br from-emerald-400 to-green-600 shadow-[0_0_18px_rgba(16,185,129,0.45)]',
-      accentClass: 'from-emerald-400 to-green-500',
-      neonVariant: '',
-      orbColor: 'bg-emerald-400/20',
+      customBadge: (
+        <KpiIconBadge variant="income" className="text-emerald-600 dark:text-[#10B981]">
+          <KpiIncomeIcon size={21} strokeWidth={1.9} />
+        </KpiIconBadge>
+      ),
+      accentClass: 'from-[#10B981] to-emerald-400',
       prefix: currencySymbol,
     },
     {
       title: is_all_time ? `${t('expense')} (${t('all_time')})` : t('total_expenses'),
       value: total_expense,
       subtitle: periodLabel,
-      icon: 'trending-down',
-      colorClass: 'bg-gradient-to-br from-rose-500 to-orange-500 shadow-[0_0_18px_rgba(244,63,94,0.45)]',
-      accentClass: 'from-rose-500 to-orange-400',
-      neonVariant: 'mm-neon-rose',
-      orbColor: 'bg-rose-400/20',
+      customBadge: (
+        <KpiIconBadge variant="expenses" className="text-orange-500 dark:text-[#F97316]">
+          <KpiExpensesIcon size={21} strokeWidth={1.9} />
+        </KpiIconBadge>
+      ),
+      accentClass: 'from-[#F97316] to-amber-400',
       prefix: currencySymbol,
     },
     {
       title: t('savings_rate'),
       value: `${savings_rate.toFixed(1)}%`,
       subtitle: t('of_income_saved'),
-      icon: 'piggy-bank',
-      colorClass: savings_rate >= 20 ? 'bg-gradient-to-br from-teal-500 to-cyan-600 shadow-[0_0_18px_rgba(34,211,238,0.45)]' : savings_rate >= 10 ? 'bg-gradient-to-br from-amber-400 to-orange-500 shadow-[0_0_18px_rgba(245,158,11,0.45)]' : 'bg-gradient-to-br from-pink-500 to-rose-600 shadow-[0_0_18px_rgba(244,63,94,0.45)]',
-      accentClass: savings_rate >= 20 ? 'from-teal-500 to-cyan-400' : savings_rate >= 10 ? 'from-amber-400 to-orange-500' : 'from-pink-500 to-rose-500',
-      neonVariant: savings_rate >= 20 ? 'mm-neon-cyan' : savings_rate >= 10 ? 'mm-neon-amber' : 'mm-neon-rose',
-      orbColor: savings_rate >= 20 ? 'bg-cyan-400/20' : savings_rate >= 10 ? 'bg-amber-400/20' : 'bg-rose-400/20',
+      customBadge: (
+        <KpiIconBadge variant="savings" className="text-slate-700 dark:text-[#DCE7E2]">
+          <KpiSavingsIcon size={21} strokeWidth={1.75} primaryColor="currentColor" />
+        </KpiIconBadge>
+      ),
+      accentClass: 'from-[#F43F5E] to-rose-400',
       prefix: '',
     },
     {
