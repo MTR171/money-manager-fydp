@@ -93,9 +93,30 @@ def resolve_reference_date(client_date: Optional[str] = None, tz_name: str = "As
     return (datetime.now(timezone.utc) + timedelta(hours=6)).date()
 
 
+_MONTH_NAME_MAP: Dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+_MONTH_NAMES_PATTERN = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_TEXT_DMY_RE = re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_NAMES_PATTERN})\.?(?:\s*,?\s*(20\d{{2}}))?\b", re.IGNORECASE)
+_TEXT_MDY_RE = re.compile(rf"\b({_MONTH_NAMES_PATTERN})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:\s*,?\s*(20\d{{2}}))?\b", re.IGNORECASE)
+
+
 def extract_relative_date(text: str, ref_date: date) -> Tuple[str, bool]:
     """
     Extract explicit or relative Bangla/Banglish/English date from text.
+    Supports numeric (YYYY-MM-DD, DD/MM/YYYY) and textual dates (e.g. '31 December 2026', 'Dec 31, 2026').
     Returns (YYYY-MM-DD, was_explicitly_mentioned).
     """
     norm = normalize_bangla_digits(text or "")
@@ -116,6 +137,28 @@ def extract_relative_date(text: str, ref_date: date) -> Tuple[str, bool]:
             return date(y, mo, d).strftime("%Y-%m-%d"), True
         except ValueError:
             pass
+
+    m_tdmy = _TEXT_DMY_RE.search(norm)
+    if m_tdmy:
+        d = int(m_tdmy.group(1))
+        mo = _MONTH_NAME_MAP.get(m_tdmy.group(2).lower(), 0)
+        y = int(m_tdmy.group(3)) if m_tdmy.group(3) else ref_date.year
+        if mo:
+            try:
+                return date(y, mo, d).strftime("%Y-%m-%d"), True
+            except ValueError:
+                pass
+
+    m_tmdy = _TEXT_MDY_RE.search(norm)
+    if m_tmdy:
+        mo = _MONTH_NAME_MAP.get(m_tmdy.group(1).lower(), 0)
+        d = int(m_tmdy.group(2))
+        y = int(m_tmdy.group(3)) if m_tmdy.group(3) else ref_date.year
+        if mo:
+            try:
+                return date(y, mo, d).strftime("%Y-%m-%d"), True
+            except ValueError:
+                pass
 
     # Check day before yesterday first so "পরশু" / "গতকাল" don't collide
     if any(k in low for k in ("পরশুদিন", "পরশু", "porshudin", "porshu", "day before yesterday")):

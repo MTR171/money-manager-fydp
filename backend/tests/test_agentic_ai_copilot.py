@@ -450,6 +450,27 @@ class TestAgenticAICopilot(unittest.TestCase):
             self.assertEqual(res2["provider"], "gemini")
             self.assertTrue(res2["fallback_used"])
 
+    def test_trailing_textual_date_multi_item_parse_entries_fast_path(self):
+        with patch("routers.ai_routes._call_gemini_with_fallback") as mock_gem:
+            resp = self.client.post(
+                "/api/ai/parse-entries",
+                json={
+                    "text": "biscuits 40, cha 5, cigarette 60 date 31 December 2026",
+                    "client_date": "2026-12-20",
+                    "timezone": "Asia/Dhaka",
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            mock_gem.assert_not_called()
+
+        data = resp.json()
+        self.assertEqual(data["parser_source"], "fast_rule")
+        self.assertEqual(data["model_used"], "Instant")
+        self.assertEqual(len(data["items"]), 3)
+        self.assertEqual([i["amount"] for i in data["items"]], [40.0, 5.0, 60.0])
+        self.assertTrue(all(i["entry_kind"] == "expense" for i in data["items"]))
+        self.assertTrue(all(i["date"] == "2026-12-31" for i in data["items"]))
+
     def test_enable_demo_seed_default_false(self):
         main_src = (BACKEND_DIR / "main.py").read_text(encoding="utf-8")
         self.assertIn('os.getenv("ENABLE_DEMO_SEED", "false")', main_src)

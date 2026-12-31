@@ -304,6 +304,42 @@ def _format_instant_reply(items: List[Dict[str, Any]], lang: str) -> str:
     return msg
 
 
+# Shared leading or trailing explicit date phrase (numeric or textual, e.g. "date 31 December 2026")
+_SHARED_DATE_ATOM = (
+    r"(?:20\d{2}[-/]\d{1,2}[-/]\d{1,2}"
+    r"|\d{1,2}[-/]\d{1,2}[-/]20\d{2}"
+    r"|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s*,?\s*20\d{2})?"
+    r"|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*20\d{2})?)"
+)
+_TRAILING_SHARED_DATE_RE = re.compile(
+    rf"[,;\s]*(?:\b(?:date|dated|on)\b|তারিখ)\s*[:=-]?\s*(?P<dt>{_SHARED_DATE_ATOM})\s*$",
+    re.IGNORECASE,
+)
+_TRAILING_BARE_DATE_RE = re.compile(
+    rf"[,;\s]+(?P<dt>{_SHARED_DATE_ATOM})\s*$",
+    re.IGNORECASE,
+)
+_LEADING_SHARED_DATE_RE = re.compile(
+    rf"^\s*(?:(?:\b(?:date|dated|on)\b|তারিখ)\s*[:=-]?\s*)?(?P<dt>{_SHARED_DATE_ATOM})\s*[,:;।-]?\s*",
+    re.IGNORECASE,
+)
+
+
+def _extract_and_strip_shared_date(text: str, ref_date: date) -> Tuple[str, str, bool]:
+    """Strip a shared leading/trailing explicit date phrase so clause amount extraction stays exact."""
+    working = normalize_bangla_digits((text or "").strip())
+    for pat in (_TRAILING_SHARED_DATE_RE, _TRAILING_BARE_DATE_RE, _LEADING_SHARED_DATE_RE):
+        m = pat.search(working)
+        if not m:
+            continue
+        parsed_date, found = extract_relative_date(m.group("dt"), ref_date)
+        if found:
+            stripped = (working[:m.start()] + " " + working[m.end():]).strip(" ,.;:-।")
+            if stripped:
+                return stripped, parsed_date, True
+    return working, ref_date.strftime("%Y-%m-%d"), False
+
+
 def try_fast_path_chat(
     raw_text: str,
     wallets: List[Dict[str, Any]],
@@ -322,18 +358,23 @@ def try_fast_path_chat(
     if _NON_LOG_INTENT_RE.search(text):
         return None
 
+    # Extract and strip shared leading/trailing explicit date (e.g., "... date 31 December 2026")
+    body_text, shared_date, has_shared_date = _extract_and_strip_shared_date(text, ref_date)
+
     # Must contain at least one positive numeric amount
-    all_amounts = _extract_amounts(text)
+    all_amounts = _extract_amounts(body_text)
     if not all_amounts:
         return None
 
     # Single-clause shortcut (reuses entry_parser.try_fast_parse_single_entry when applicable)
-    clauses = [c.strip() for c in _FAST_MULTI_SPLIT_RE.split(text) if c.strip()]
+    clauses = [c.strip() for c in _FAST_MULTI_SPLIT_RE.split(body_text) if c.strip()]
     if len(clauses) == 1:
-        single = try_fast_parse_single_entry(text, wallets, allowed_categories, ref_date)
+        single = try_fast_parse_single_entry(body_text, wallets, allowed_categories, ref_date)
         if single is not None:
             it = single[0]
-            cat = _pick_category_smart(text, it["entry_kind"], allowed_categories)
+            if has_shared_date:
+                it["date"] = shared_date
+            cat = _pick_category_smart(body_text, it["entry_kind"], allowed_categories)
             it["category"] = cat
             cls = classify_transaction(
                 tx_type=it["entry_kind"],
@@ -347,13 +388,13 @@ def try_fast_path_chat(
             it["temp_id"] = f"fp-1-{uuid.uuid4().hex[:6]}"
             items = [it]
         else:
-            parsed = _parse_single_clause(text, wallets, allowed_categories, ref_date.strftime("%Y-%m-%d"), ref_date, 1)
+            parsed = _parse_single_clause(body_text, wallets, allowed_categories, shared_date, ref_date, 1)
             if parsed is None:
                 return None
             items = [parsed]
     else:
-        # Inherit leading relative date (e.g. "aj cha 25, bus 30, dupure khawa 120")
-        inherited_date, _ = extract_relative_date(clauses[0], ref_date)
+        # Use shared explicit date if present; otherwise inherit leading relative date (e.g. "aj cha 25, bus 30")
+        inherited_date = shared_date if has_shared_date else extract_relative_date(clauses[0], ref_date)[0]
         items = []
         for idx, clause in enumerate(clauses, start=1):
             parsed = _parse_single_clause(clause, wallets, allowed_categories, inherited_date, ref_date, idx)

@@ -1866,7 +1866,8 @@ def _build_multi_entry_system_prompt(
         "3. AMBIGUITY RULE: if the user wrote bare 'নগদ' without 'টাকা'/'হাতে'/'নগদে'/'থেকে'/'nagad', set wallet_id=null, confidence='medium', and include 'wallet_id' in needs_review_fields.\n"
         "4. For transfers between wallets, set entry_kind='transfer', wallet_id=source, to_wallet_id=destination (if unclear, add 'to_wallet_id' to needs_review_fields).\n"
         "5. For loans (ধার দিলাম/পাওনা/দেনা/ধার নিলাম/রফিককে ৫০০ ধার), set entry_kind='loan', person_name, loan_direction='lent' or 'borrowed'. If direction is ambiguous, add 'loan_direction' to needs_review_fields.\n"
-        "6. Do NOT invent amounts or wallets. Skip non-monetary filler. Never repeat raw system text."
+        "6. MULTI-ITEM RULE: When multiple comma/newline/and-separated items appear (e.g. 'biscuits 40, cha 5, cigarette 60 date 31 December 2026'), emit ONE separate object inside `items[]` for EVERY distinct item (3 items, NEVER collapsed into 1), applying any shared leading/trailing date to all of them.\n"
+        "7. Do NOT invent amounts or wallets. Skip non-monetary filler. Never repeat raw system text."
     )
 
 
@@ -2001,7 +2002,23 @@ def parse_entries(
     wallets = _compact_user_wallets(db, current_user.id)
     allowed_categories = _get_user_categories(db, current_user.id)
 
-    # Stage A: fast deterministic single-line rule engine
+    # Stage A: Layer 1 deterministic multi-item & mixed expense+loan fast-path (no LLM call)
+    fast_multi = try_fast_path_chat(raw_text, wallets, allowed_categories, ref_date)
+    if fast_multi is not None and fast_multi.get("pending_actions"):
+        fast_items = fast_multi["pending_actions"][0].get("items") or []
+        if fast_items:
+            checked = _flag_possible_duplicates(db, current_user.id, fast_items)
+            elapsed_ms = int((time.perf_counter() - started) * 1000)
+            return AIParseEntriesResponse(
+                items=[ParsedEntryPreview(**it) for it in checked],
+                parser_source="fast_rule",
+                model_used="Instant",
+                latency_ms=elapsed_ms,
+                reference_date=ref_date.strftime("%Y-%m-%d"),
+                transcript=normalize_bangla_digits(raw_text),
+            )
+
+    # Stage A fallback: single-line rule engine
     fast_items = try_fast_parse_single_entry(raw_text, wallets, allowed_categories, ref_date)
     if fast_items is not None:
         checked = _flag_possible_duplicates(db, current_user.id, fast_items)

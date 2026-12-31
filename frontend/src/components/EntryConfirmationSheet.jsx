@@ -173,10 +173,10 @@ export default function EntryConfirmationSheet({
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <Drawer.Overlay className="fixed inset-0 z-[90] bg-black/65 backdrop-blur-sm" />
         <Drawer.Content
           aria-describedby={undefined}
-          className="fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-lg flex flex-col max-h-[90dvh] rounded-t-3xl border-t sm:border-x border-white/[0.08] bg-[#0B0F0E] text-white shadow-2xl overflow-hidden outline-none"
+          className="fixed bottom-0 left-0 right-0 z-[95] mx-auto w-full max-w-lg flex flex-col max-h-[90dvh] rounded-t-3xl border-t sm:border-x border-white/[0.08] bg-[#0B0F0E] text-white shadow-2xl overflow-hidden outline-none"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
         >
           {/* Centered drag handle inside ~48px hit target */}

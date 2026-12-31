@@ -1203,7 +1203,9 @@ export default function AIChat({
 
     lockBodyScroll();
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape' && !document.body.querySelector('[data-vaul-drawer][data-state="open"]')) {
+        setOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
 
