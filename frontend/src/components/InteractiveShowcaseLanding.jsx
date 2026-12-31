@@ -1,584 +1,593 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
-  motion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from 'framer-motion';
-import AppIcon from './AppIcon';
+  ArrowRight,
+  Bus,
+  Calculator,
+  Check,
+  Coffee,
+  GraduationCap,
+  HandCoins,
+  RotateCcw,
+  ShieldCheck,
+  ShoppingBag,
+  Smartphone,
+  Sparkles,
+  UserCheck,
+  Utensils,
+  Wallet,
+  Zap,
+} from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 
-const STEPS = [
-  {
-    id: '01',
-    side: 'left',
-    badge: 'T + 0 · Instant Capture',
-    meta: 'MFS & Bank Listener',
-    title: 'bKash, Nagad & Rocket SMS Auto-Sync',
-    description:
-      'Forward incoming MFS or Bank SMS via personal Webhook or scan paper receipts with OCR. OTPs & duplicates are filtered cleanly in real time.',
-    checkText: 'Personal webhook + 16216 / bKash / Nagad parser',
-    stateLabel: 'Webhook State:',
-    stateValue: 'LIVE_SYNC',
-    accentColor: '#10b981',
-    borderActive: 'border-emerald-400/75 shadow-[0_0_38px_rgba(16,185,129,0.28)]',
-    borderIdle: 'border-emerald-500/30 hover:border-emerald-400/65',
-    pillBg: 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300',
-    titleColor: 'text-emerald-200',
-    iconBg: 'bg-emerald-500/20 text-emerald-300',
-    icon: 'smartphone',
-  },
-  {
-    id: '02',
-    side: 'right',
-    badge: 'T + 1 · < 20ms Engine',
-    meta: 'Smart Finance Router',
-    title: 'Dual-Wallet & Loan Reconciliation',
-    description:
-      'Every transaction auto-predicts its Bangladeshi & English spending category, updates matching Cash/bKash/Rocket wallet balances, and tracks Lend & Borrow.',
-    checkText: 'Auto-categorizer + atomic wallet & transfer sync',
-    stateLabel: 'Queue State:',
-    stateValue: 'MATCHED',
-    accentColor: '#22d3ee',
-    borderActive: 'border-cyan-400/80 shadow-[0_0_40px_rgba(34,211,238,0.28)]',
-    borderIdle: 'border-cyan-500/35 hover:border-cyan-400/75',
-    pillBg: 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300',
-    titleColor: 'text-cyan-200',
-    iconBg: 'bg-cyan-500/20 text-cyan-300',
-    icon: 'wallet',
-  },
-  {
-    id: '03',
-    side: 'left',
-    badge: 'T + 2 · Real-Time ML',
-    meta: 'Accredited Risk Advisor',
-    title: 'AI Overspending Guard & Rollover Budgets',
-    description:
-      'Machine-learning risk prediction, anomaly alerts, 50/30/20 benchmarks, and automatic monthly budget rollover keep your savings rate healthy.',
-    checkText: 'ML risk score + 3-day due bill notifications',
-    stateLabel: 'Risk Model:',
-    stateValue: 'IN_EVALUATION',
-    accentColor: '#f59e0b',
-    borderActive: 'border-amber-400/80 shadow-[0_0_40px_rgba(245,158,11,0.26)]',
-    borderIdle: 'border-amber-500/35 hover:border-amber-400/75',
-    pillBg: 'bg-amber-500/15 border-amber-400/40 text-amber-300',
-    titleColor: 'text-amber-200',
-    iconBg: 'bg-amber-500/20 text-amber-300',
-    icon: 'cpu',
-  },
-  {
-    id: '04',
-    side: 'right',
-    badge: 'T + 3 · Zero Loss',
-    meta: 'Auto-Vault Persistence',
-    title: 'Offline Queue & Cloud Update Vault',
-    description:
-      'Keep recording Bills, Loans, Wallets & Expenses even offline. IndexedDB Auto-Vault & 1-click JSON/PDF export ensure zero data loss across updates.',
-    checkText: 'Full IndexedDB Vault + instant cloud restore',
-    stateLabel: 'Vault Shield:',
-    stateValue: 'PROTECTED',
-    accentColor: '#a78bfa',
-    borderActive: 'border-violet-400/80 shadow-[0_0_40px_rgba(167,139,250,0.26)]',
-    borderIdle: 'border-violet-500/35 hover:border-violet-400/75',
-    pillBg: 'bg-violet-500/15 border-violet-400/40 text-violet-300',
-    titleColor: 'text-violet-200',
-    iconBg: 'bg-violet-500/20 text-violet-300',
-    icon: 'shield-check',
-  },
-];
+const EDU_FEES_SAMPLE = 72500;
+const DAYS_REMAINING = 30;
+const DEFAULT_CASH = 5000;
+const DEFAULT_COMMAND = 'aj cha 25, bus 30, friend 500 dhar';
 
-const RAIL_ITEMS = [
-  { id: 'overview', label: 'Overview', icon: 'layout-grid', targetId: 'showcase-overview' },
-  { id: 'how-it-works', label: 'How It Works', icon: 'git-branch', targetId: 'showcase-how-it-works' },
-  { id: 'auth', label: 'Login / Register', icon: 'user-check', targetId: 'showcase-auth' },
-];
+const BANGLA_DIGIT_MAP = {
+  '০': '0',
+  '১': '1',
+  '২': '2',
+  '৩': '3',
+  '৪': '4',
+  '৫': '5',
+  '৬': '6',
+  '৭': '7',
+  '৮': '8',
+  '৯': '9',
+};
 
-const LIVE_FEED_SAMPLES = [
-  { provider: 'bKash', label: 'bKash Payment · Foodpanda', amount: '-৳450.00', cat: 'Food/Dining', badge: 'text-rose-300 bg-rose-500/15 border-rose-400/30' },
-  { provider: 'Rocket', label: 'DBBL Rocket · Salary Credit', amount: '+৳15,000', cat: 'Income', badge: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/30' },
-  { provider: 'Nagad', label: 'Nagad Bill Pay · Fiber Net', amount: '-৳1,000.00', cat: 'Utilities', badge: 'text-amber-300 bg-amber-500/15 border-amber-400/30' },
-];
+function normalizeDigits(str) {
+  return String(str || '').replace(/[০-৯]/g, (ch) => BANGLA_DIGIT_MAP[ch] || ch);
+}
+
+function titleCase(str) {
+  return str
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (/^[a-zA-Z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ');
+}
+
+function detectIconKey(text, kind) {
+  const low = text.toLowerCase();
+  if (kind === 'loan') return 'loan';
+  if (/(cha|tea|coffee|snack|biscuit|nasta|চা|কফি|নাস্তা)/i.test(low)) return 'coffee';
+  if (/(bus|rickshaw|riksa|cng|uber|pathao|train|metro|fare|vara|বাস|রিকশা)/i.test(low)) return 'bus';
+  if (/(lunch|dinner|breakfast|khawa|meal|rice|vat|burger|pizza|food|canteen|খাবার|ভাত|দুপুরে)/i.test(low)) return 'food';
+  if (/(net|wifi|recharge|data|mb|internet|রিচার্জ|ইন্টারনেট)/i.test(low)) return 'phone';
+  if (/(edu|tuition|exam|semester|book|print|fee|সেমিস্টার|পরীক্ষা|বই)/i.test(low)) return 'edu';
+  if (/(shop|shirt|pant|shoes|daraz|cloth|কেনাকাটা)/i.test(low)) return 'shop';
+  return 'wallet';
+}
+
+function detectCategoryLabel(text, kind, direction) {
+  if (kind === 'loan') return direction === 'lent' ? 'Loan Lent' : 'Loan Borrowed';
+  const low = text.toLowerCase();
+  if (/(cha|tea|coffee|snack|biscuit|nasta|চা|কফি|নাস্তা)/i.test(low)) return 'Food';
+  if (/(bus|rickshaw|riksa|cng|uber|pathao|train|metro|fare|vara|বাস|রিকশা)/i.test(low)) return 'Transport';
+  if (/(lunch|dinner|breakfast|khawa|meal|rice|vat|burger|pizza|food|canteen|খাবার|ভাত|দুপুরে)/i.test(low)) return 'Meals';
+  if (/(net|wifi|recharge|data|mb|internet|রিচার্জ|ইন্টারনেট)/i.test(low)) return 'Net/Recharge';
+  if (/(edu|tuition|exam|semester|book|print|fee|সেমিস্টার|পরীক্ষা|বই)/i.test(low)) return 'Academic';
+  if (/(shop|shirt|pant|shoes|daraz|cloth|কেনাকাটা)/i.test(low)) return 'Shopping';
+  if (kind === 'income') return 'Allowance';
+  return 'General';
+}
+
+function parseSandboxCommand(rawText) {
+  const normalized = normalizeDigits(rawText).trim();
+  if (!normalized) return [];
+
+  const clauses = normalized
+    .split(/[,;\n।]+|\s+(?:and|plus|আর|এবং|r)\s+/i)
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+  const items = [];
+  clauses.forEach((clause, idx) => {
+    const numMatch = clause.match(/(\d[\d,]*(?:\.\d{1,2})?)/);
+    if (!numMatch) return;
+    const amount = Number(numMatch[1].replace(/,/g, ''));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+
+    const low = clause.toLowerCase();
+    const isLent = /(dhar dilam|lent|ধার দিলাম|ধার দিয়েছি|ধার দিয়েছি|paona|পাওনা)/i.test(low);
+    const isBorrowed = /(dhar nilam|borrowed|dhar|ধার নিলাম|ধার নিয়েছি|ধার নিয়েছি|ধার|loan)/i.test(low);
+    const isIncome =
+      !isLent &&
+      !isBorrowed &&
+      /(salary|income|allowance|pelam|received|refund|bonus|বেতন|পেলাম|আয়|আয়|টিউশনি)/i.test(low);
+
+    let kind = 'expense';
+    let direction = null;
+    if (isLent) {
+      kind = 'loan';
+      direction = 'lent';
+    } else if (isBorrowed) {
+      kind = 'loan';
+      direction = 'borrowed';
+    } else if (isIncome) {
+      kind = 'income';
+    }
+
+    let label = clause
+      .replace(/(\d[\d,]*(?:\.\d{1,2})?)/g, ' ')
+      .replace(/\b(aj|ajke|today|yesterday|kal|gotokal|tk|taka|bdt|theke|ke|diye|dilam|nilam|dhar|loan|borrowed|lent|r)\b/gi, ' ')
+      .replace(/(আজকে|আজ|গতকাল|টাকা|থেকে|ধার|নিলাম|দিলাম|লোন)/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!label) {
+      label = kind === 'loan' ? 'Friend' : detectCategoryLabel(clause, kind, direction);
+    }
+
+    items.push({
+      id: `sim-${idx}-${amount}`,
+      label: titleCase(label).slice(0, 26),
+      category: detectCategoryLabel(clause, kind, direction),
+      kind,
+      direction,
+      amount,
+      iconKey: detectIconKey(clause, kind),
+    });
+  });
+
+  return items.slice(0, 8);
+}
+
+function RowIcon({ iconKey }) {
+  const props = { size: 15, strokeWidth: 1.75 };
+  if (iconKey === 'coffee') return <Coffee {...props} className="text-[#F97316]" />;
+  if (iconKey === 'bus') return <Bus {...props} className="text-[#14B8A6]" />;
+  if (iconKey === 'food') return <Utensils {...props} className="text-[#F97316]" />;
+  if (iconKey === 'phone') return <Smartphone {...props} className="text-[#14B8A6]" />;
+  if (iconKey === 'edu') return <GraduationCap {...props} className="text-[#10B981]" />;
+  if (iconKey === 'shop') return <ShoppingBag {...props} className="text-[#F43F5E]" />;
+  if (iconKey === 'loan') return <HandCoins {...props} className="text-[#F97316]" />;
+  return <Wallet {...props} className="text-[#10B981]" />;
+}
 
 export default function InteractiveShowcaseLanding({ children }) {
-  const [activeSection, setActiveSection] = useState('overview');
-  const [activeStep, setActiveStep] = useState('02');
-  const [feedIdx, setFeedIdx] = useState(0);
+  const { lang, t, switchLang } = useI18n();
+  const [scope, setScope] = useState('core'); // 'core' | 'all'
+  const [monthlyCash, setMonthlyCash] = useState(DEFAULT_CASH);
+  const [command, setCommand] = useState(DEFAULT_COMMAND);
+  const [appliedDelta, setAppliedDelta] = useState(0);
+  const [appliedCount, setAppliedCount] = useState(0);
+  const [hasApplied, setHasApplied] = useState(false);
 
-  const containerRef = useRef(null);
-  const timelineRef = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: timelineRef,
-    offset: ['start 72%', 'end 78%'],
-  });
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 110,
-    damping: 22,
-    restDelta: 0.001,
-  });
-  const glowOpacity = useTransform(smoothProgress, [0, 0.08, 1], [0.35, 1, 1]);
+  const inputRef = useRef(null);
 
-  const handleMouseMove = (e) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    containerRef.current.style.setProperty('--mx', `${e.clientX - rect.left}px`);
-    containerRef.current.style.setProperty('--my', `${e.clientY - rect.top}px`);
-  };
+  const parsedItems = useMemo(() => parseSandboxCommand(command), [command]);
 
-  // Cycle simulated SMS feed card gently in Overview
-  useEffect(() => {
-    const id = setInterval(() => {
-      setFeedIdx(i => (i + 1) % LIVE_FEED_SAMPLES.length);
-    }, 3200);
-    return () => clearInterval(id);
-  }, []);
+  const effectiveCash = useMemo(() => {
+    const base = scope === 'all' ? monthlyCash + EDU_FEES_SAMPLE : monthlyCash;
+    return Math.max(0, base + appliedDelta);
+  }, [monthlyCash, scope, appliedDelta]);
 
-  // Track which showcase section is currently in viewport
-  useEffect(() => {
-    const sections = RAIL_ITEMS.map(r => document.getElementById(r.targetId)).filter(Boolean);
-    if (!sections.length || typeof IntersectionObserver === 'undefined') return;
+  const dailySafe = Math.floor(effectiveCash / DAYS_REMAINING);
+  const isModified =
+    hasApplied || monthlyCash !== DEFAULT_CASH || command !== DEFAULT_COMMAND || scope !== 'core';
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const match = RAIL_ITEMS.find(r => r.targetId === entry.target.id);
-            if (match) setActiveSection(match.id);
-          }
-        });
-      },
-      { threshold: 0.32 }
-    );
-    sections.forEach(el => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
-  const scrollToSection = (targetId, sectionId) => {
-    if (sectionId) setActiveSection(sectionId);
-    const el = document.getElementById(targetId);
+  const scrollToAuth = () => {
+    const el = document.getElementById('showcase-auth');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const currentFeed = LIVE_FEED_SAMPLES[feedIdx];
+  const focusSimulator = () => {
+    const card = document.getElementById('student-simulator');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => inputRef.current?.focus(), 220);
+  };
+
+  const handleConfirmAll = () => {
+    if (!parsedItems.length) return;
+    let delta = 0;
+    parsedItems.forEach((item) => {
+      if (item.kind === 'expense') delta -= item.amount;
+      else if (item.kind === 'income') delta += item.amount;
+      // Loans stay isolated from personal spendable cash in this Core preview
+    });
+    setAppliedDelta((prev) => prev + delta);
+    setAppliedCount((prev) => prev + parsedItems.length);
+    setHasApplied(true);
+  };
+
+  const handleReset = () => {
+    setScope('core');
+    setMonthlyCash(DEFAULT_CASH);
+    setCommand(DEFAULT_COMMAND);
+    setAppliedDelta(0);
+    setAppliedCount(0);
+    setHasApplied(false);
+  };
+
+  const fmtBdt = (n) => `৳${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
   return (
-    <div
-      ref={containerRef}
-      onMouseMove={handleMouseMove}
-      className="relative min-h-screen overflow-x-clip text-slate-100 select-none sm:select-auto"
-      style={{
-        '--mx': '50%',
-        '--my': '20%',
-        background:
-          'radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.22), transparent 42%), radial-gradient(circle at 84% 34%, rgba(56, 189, 248, 0.18), transparent 45%), radial-gradient(circle at 30% 72%, rgba(168, 85, 247, 0.16), transparent 48%), linear-gradient(160deg, #040a08 0%, #081511 45%, #060e16 100%)',
-      }}
-    >
-      {/* Interactive Cursor Neon Spotlight */}
-      <div
-        className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-300"
-        style={{
-          background:
-            'radial-gradient(520px circle at var(--mx) var(--my), rgba(34, 211, 238, 0.13), rgba(16, 185, 129, 0.07) 40%, transparent 72%)',
-        }}
-      />
-
-      {/* Blueprint Grid Overlay */}
-      <div className="pointer-events-none fixed inset-0 mm-blueprint-grid opacity-65" />
-
-      {/* Top Sticky Quick Header */}
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#060f0c]/75 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:pl-24 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+    <div className="min-h-screen bg-[#0B0F0E] text-[#DCE7E2] overflow-x-clip">
+      {/* Clean Single-Line Top Navbar (No Left Floating Sidebar) */}
+      <header className="sticky top-0 z-30 border-b border-[#1F2D27] bg-[#0B0F0E]/92 backdrop-blur-md">
+        <div
+          className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-3 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0"
+          style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
+        >
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
             <img
               src="/logo.png"
               alt="Money Manager AI"
-              className="w-9 h-9 rounded-xl object-cover ring-1 ring-amber-400/50 shadow-lg"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover border border-[#D4AF37]/60 shrink-0"
             />
-            <div>
-              <p className="text-sm font-bold text-white leading-tight">
-                Money Manager <span className="text-emerald-400">AI</span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-[12.5px] sm:text-sm font-bold text-[#DCE7E2] whitespace-nowrap">
+                Money Manager <span className="text-[#10B981]">AI</span>
               </p>
-              <p className="text-[10px] text-emerald-300/70 font-medium tracking-wide uppercase">
-                Smart FinTech Platform
+              <p className="text-[8.5px] sm:text-[10px] text-[#C9B068] font-medium tracking-[0.05em] uppercase whitespace-nowrap">
+                {t('lp_platform_tag')}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => scrollToSection('showcase-how-it-works', 'how-it-works')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white border border-white/10 hover:border-cyan-400/50 bg-white/5 transition-all"
+              onClick={() => switchLang(lang === 'en' ? 'bn' : 'en')}
+              aria-label="Toggle language"
+              className="px-2 sm:px-2.5 py-1.5 rounded-lg border border-[#1F2D27] bg-[#121A17] hover:bg-[#18221E] text-[10.5px] sm:text-[11px] font-semibold text-[#DCE7E2] transition-colors whitespace-nowrap"
             >
-              <AppIcon name="git-branch" size={14} className="text-cyan-400" />
-              How It Works
+              {lang === 'en' ? 'EN / BN' : 'BN / EN'}
             </button>
             <button
               type="button"
-              onClick={() => scrollToSection('showcase-auth', 'auth')}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 shadow-[0_0_20px_rgba(16,185,129,0.35)] transition-all active:scale-95"
+              onClick={scrollToAuth}
+              className="inline-flex items-center gap-1 px-2.5 sm:px-4 py-1.5 rounded-lg bg-[#10B981] hover:bg-[#34D399] text-[#052016] text-[11.5px] sm:text-xs font-bold transition-colors whitespace-nowrap active:scale-95"
             >
-              Sign In / Start <AppIcon name="arrow-right" size={14} />
+              <span>{t('lp_sign_in')}</span>
+              <ArrowRight size={13} strokeWidth={2.2} />
             </button>
           </div>
         </div>
       </header>
 
-      {/* Desktop Left Floating Vertical Pill Rail */}
-      <nav
-        aria-label="Section Navigation"
-        className="hidden lg:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col gap-2 p-2 rounded-[26px] bg-[#0b1613]/85 backdrop-blur-xl border border-white/10 shadow-[0_16px_48px_rgba(0,0,0,0.55)]"
-      >
-        {RAIL_ITEMS.map((item) => {
-          const isActive = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => scrollToSection(item.targetId, item.id)}
-              className={`relative w-[68px] py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 text-[10px] font-semibold transition-colors ${
-                isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="showcase-rail-pill"
-                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="absolute inset-0 rounded-2xl bg-gradient-to-b from-emerald-500/25 via-cyan-500/15 to-violet-500/20 border border-emerald-400/60 shadow-[0_0_22px_rgba(16,185,129,0.4)]"
-                />
-              )}
-              {isActive && (
-                <motion.span
-                  layoutId="showcase-rail-dot"
-                  transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                  className="absolute -right-1 top-1/2 -translate-y-1/2 w-1.5 h-3.5 rounded-full bg-emerald-300 shadow-[0_0_10px_#6ee7b7]"
-                />
-              )}
-              <AppIcon name={item.icon} size={18} className={`relative z-10 ${isActive ? 'text-emerald-300' : ''}`} />
-              <span className="relative z-10 text-center leading-tight">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* Hero Section: 2-Column on Desktop, Clean Stack on Mobile */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-14 pb-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left Column */}
+          <div className="lg:col-span-6 space-y-5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#1F2D27] bg-[#121A17] text-[#10B981] text-xs font-semibold">
+              <Sparkles size={13} strokeWidth={1.75} />
+              <span>{t('lp_badge')}</span>
+            </span>
 
-      {/* Mobile Bottom Floating Pill Rail */}
-      <nav
-        aria-label="Mobile Section Navigation"
-        className="lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1 p-1.5 rounded-full bg-[#0b1613]/90 backdrop-blur-xl border border-white/15 shadow-2xl"
-      >
-        {RAIL_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => scrollToSection(item.targetId, item.id)}
-              className={`relative flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors ${
-                isActive ? 'text-white' : 'text-slate-400'
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="showcase-mobile-pill"
-                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                  className="absolute inset-0 rounded-full bg-emerald-500/25 border border-emerald-400/60 shadow-[0_0_14px_rgba(16,185,129,0.35)]"
-                />
-              )}
-              <Icon size={13} className={`relative z-10 ${isActive ? 'text-emerald-300' : ''}`} />
-              <span className="relative z-10">{item.label.split(' ')[0]}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* ── SECTION 1: OVERVIEW HERO ─────────────────────────────────────────── */}
-      <section
-        id="showcase-overview"
-        className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:pl-24 pt-12 pb-20 md:pt-20 md:pb-28"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: 'easeOut' }}
-            className="lg:col-span-7 space-y-6"
-          >
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-semibold">
-              <AppIcon name="sparkles" size={14} className="text-amber-400 animate-pulse" />
-              <span>AI-Powered Personal Finance · EN &amp; বাংলা</span>
-            </div>
-
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.15]">
-              Control Every Taka with{' '}
-              <span className="bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 bg-clip-text text-transparent">
-                Live SMS Sync &amp; AI Intelligence
-              </span>
+            <h1 className="text-[30px] sm:text-[42px] lg:text-[48px] font-bold tracking-tight leading-[1.14] text-white">
+              {t('lp_hero_title')}
             </h1>
 
-            <p className="text-sm sm:text-base text-slate-300/90 max-w-xl leading-relaxed">
-              Automatically capture bKash, Nagad &amp; Rocket SMS, track Cash &amp; Mobile Wallets, manage Loans &amp; Bills, and prevent overspending with real-time ML risk alerts — even offline.
+            <p className="text-sm sm:text-base text-[#8EA39A] leading-relaxed max-w-xl">
+              {t('lp_hero_sub')}
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
                 type="button"
-                onClick={() => scrollToSection('showcase-auth', 'auth')}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl font-bold text-sm text-white bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 shadow-[0_0_30px_rgba(16,185,129,0.4)] transition-all active:scale-95"
+                onClick={scrollToAuth}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] text-sm font-bold transition-colors active:scale-95"
               >
-                Open App / Sign In <AppIcon name="arrow-right" size={16} />
+                <span>{t('lp_open_app')}</span>
+                <ArrowRight size={16} strokeWidth={2.2} />
               </button>
               <button
                 type="button"
-                onClick={() => scrollToSection('showcase-how-it-works', 'how-it-works')}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-semibold text-sm text-slate-200 border border-white/15 bg-white/5 hover:bg-white/10 hover:border-cyan-400/50 transition-all"
+                onClick={focusSimulator}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl border border-[#1F2D27] bg-[#121A17] hover:bg-[#18221E] text-[#DCE7E2] text-sm font-semibold transition-colors"
               >
-                Explore Pipeline <AppIcon name="arrow-down" size={15} className="text-cyan-400 animate-bounce" />
+                <span>{t('lp_try_sim')}</span>
               </button>
             </div>
-          </motion.div>
 
-          {/* Interactive Preview Floating Glass Panel */}
-          <motion.div
-            initial={{ opacity: 0, y: 28, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.6, delay: 0.12, ease: 'easeOut' }}
-            whileHover={{ y: -4 }}
-            className="lg:col-span-5"
-          >
-            <div className="relative rounded-3xl p-5 sm:p-6 bg-[#0d1c17]/80 backdrop-blur-2xl border border-cyan-400/35 shadow-[0_0_50px_rgba(16,185,129,0.18)] space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-300">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                  Live Auto-Sync Stream
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">v1.2.9 · Ready</span>
+            <p className="flex items-center gap-2 text-xs text-[#8EA39A] pt-1">
+              <ShieldCheck size={14} strokeWidth={1.75} className="text-[#10B981] shrink-0" />
+              <span>{t('lp_trust_line')}</span>
+            </p>
+          </div>
+
+          {/* Right Column: Interactive Student Budget Simulator (100% Client-Side Sandbox) */}
+          <div className="lg:col-span-6 min-w-0">
+            <div
+              id="student-simulator"
+              className="rounded-2xl border border-[#1F2D27] bg-[#121A17] overflow-hidden"
+            >
+              {/* Card Header */}
+              <div className="px-4 sm:px-5 py-3.5 border-b border-[#18221E] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Calculator size={16} strokeWidth={1.75} className="text-[#10B981] shrink-0" />
+                  <h2 className="text-sm font-bold text-[#DCE7E2] truncate">
+                    {t('lp_sim_title')}
+                  </h2>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isModified && (
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#1F2D27] bg-[#18221E] hover:border-[#10B981]/50 text-[10.5px] font-semibold text-[#DCE7E2] transition-colors"
+                    >
+                      <RotateCcw size={11} strokeWidth={1.75} />
+                      <span>{t('lp_sim_reset')}</span>
+                    </button>
+                  )}
+                  <span className="px-2 py-0.5 rounded-md border border-[#1F2D27] bg-[#0B0F0E] text-[10px] font-medium text-[#8EA39A] whitespace-nowrap">
+                    {t('lp_sim_sandbox')}
+                  </span>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <p className="text-[11px] text-slate-400">bKash + Rocket</p>
-                  <p className="text-lg font-bold text-emerald-300 mt-0.5 mm-tabular">৳15,740.00</p>
+              <div className="p-4 sm:p-5 space-y-4">
+                {/* Row 1: Core | All Flows Toggle + Edu Fees Separate Pill */}
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="inline-flex p-0.5 rounded-lg border border-[#1F2D27] bg-[#0B0F0E]">
+                    {[
+                      { id: 'core', label: t('lp_scope_core') },
+                      { id: 'all', label: t('lp_scope_all') },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setScope(opt.id)}
+                        className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                          scope === opt.id
+                            ? 'bg-[#10B981] text-[#052016]'
+                            : 'text-[#8EA39A] hover:text-[#DCE7E2]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#1F2D27] bg-[#0B0F0E] text-xs min-w-0">
+                    <GraduationCap size={14} strokeWidth={1.75} className="text-[#14B8A6] shrink-0" />
+                    <span className="text-[#8EA39A] whitespace-nowrap">{t('lp_edu_label')}</span>
+                    <span className="font-semibold text-[#DCE7E2] mm-tabular whitespace-nowrap">
+                      {fmtBdt(EDU_FEES_SAMPLE)}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase whitespace-nowrap ${
+                        scope === 'core'
+                          ? 'bg-[#14B8A6]/15 text-[#14B8A6]'
+                          : 'bg-[#F97316]/15 text-[#F97316]'
+                      }`}
+                    >
+                      {t('lp_separate_pill')}
+                    </span>
+                  </div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <p className="text-[11px] text-slate-400 flex items-center gap-1">
-                    <AppIcon name="trending-up" size={12} className="text-amber-400" /> AI Risk Guard
-                  </p>
-                  <p className="text-lg font-bold text-amber-300 mt-0.5">Low · 88%</p>
+
+                {/* Row 2: Range Slider Monthly Cash */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-[#DCE7E2]">
+                      {t('lp_monthly_cash')}:{' '}
+                      <strong className="text-[#10B981] mm-tabular">{fmtBdt(monthlyCash)}</strong>
+                    </span>
+                    <span className="text-[#8EA39A] mm-tabular whitespace-nowrap">
+                      {t('lp_days_left')}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1000}
+                    max={25000}
+                    step={500}
+                    value={monthlyCash}
+                    onChange={(e) => setMonthlyCash(Number(e.target.value))}
+                    aria-label={t('lp_monthly_cash')}
+                    className="w-full h-1.5 rounded-full appearance-none cursor-pointer bg-[#18221E] accent-[#10B981]"
+                  />
+                  <div className="flex justify-between text-[10px] text-[#8EA39A] mm-tabular">
+                    <span>৳1,000</span>
+                    <span>৳25,000</span>
+                  </div>
                 </div>
-              </div>
 
-              <motion.div
-                key={feedIdx}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35 }}
-                className="p-3.5 rounded-2xl bg-[#07110e]/90 border border-white/10 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-white truncate">{currentFeed.label}</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Auto-category: {currentFeed.cat}</p>
-                </div>
-                <span className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border whitespace-nowrap ${currentFeed.badge}`}>
-                  {currentFeed.amount}
-                </span>
-              </motion.div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* ── SECTION 2: HOW IT WORKS (SCROLL-LINKED GLOWING CURVED PATH) ────── */}
-      <section
-        id="showcase-how-it-works"
-        ref={timelineRef}
-        className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:pl-24 py-16 md:py-24"
-      >
-        <div className="text-center max-w-2xl mx-auto mb-14 md:mb-20 space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/30 text-cyan-300 text-xs font-semibold">
-            <AppIcon name="git-branch" size={13} /> Interactive Money Pipeline
-          </span>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-white">
-            How Money Manager AI Works
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Scroll through the 4-stage pipeline — watch your transactions flow from mobile SMS straight into verified AI insights &amp; protected cloud storage.
-          </p>
-        </div>
-
-        {/* Timeline Canvas */}
-        <div className="relative">
-          {/* Desktop Curved Glowing SVG Laser Path */}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 1000 1040"
-            preserveAspectRatio="none"
-            className="hidden md:block pointer-events-none absolute inset-0 w-full h-full z-0"
-          >
-            <defs>
-              <linearGradient id="mmNeonPathGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#10b981" />
-                <stop offset="35%" stopColor="#22d3ee" />
-                <stop offset="68%" stopColor="#a855f7" />
-                <stop offset="100%" stopColor="#f59e0b" />
-              </linearGradient>
-              <filter id="mmLaserGlow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="6" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-
-            {/* Subtle background dashed guide */}
-            <path
-              d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.18)"
-              strokeWidth="2.5"
-              strokeDasharray="7 9"
-            />
-
-            {/* Ultra-wide ambient neon outer bloom */}
-            <motion.path
-              d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
-              fill="none"
-              stroke="url(#mmNeonPathGrad)"
-              strokeWidth="16"
-              strokeLinecap="round"
-              filter="url(#mmLaserGlow)"
-              opacity={0.38}
-              style={{ pathLength: smoothProgress }}
-            />
-
-            {/* Bright inner neon glow drawn on scroll */}
-            <motion.path
-              d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
-              fill="none"
-              stroke="url(#mmNeonPathGrad)"
-              strokeWidth="7.5"
-              strokeLinecap="round"
-              filter="url(#mmLaserGlow)"
-              style={{ pathLength: smoothProgress, opacity: glowOpacity }}
-            />
-
-            {/* Crisp luminous white-cyan laser core */}
-            <motion.path
-              d="M 280 95 C 280 230, 720 210, 720 355 C 720 500, 280 480, 280 625 C 280 770, 720 755, 720 910"
-              fill="none"
-              stroke="#ecfeff"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              opacity={0.92}
-              style={{ pathLength: smoothProgress }}
-            />
-          </svg>
-
-          {/* Alternating Glassmorphic Step Cards */}
-          <div className="relative z-10 space-y-12 md:space-y-20">
-            {STEPS.map((step, idx) => {
-              const isLeft = step.side === 'left';
-              const isSelected = activeStep === step.id;
-
-              return (
-                <motion.div
-                  key={step.id}
-                  initial={{ opacity: 0, y: 28 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: false, amount: 0.4 }}
-                  transition={{ duration: 0.45, delay: 0.05 }}
-                  onViewportEnter={() => setActiveStep(step.id)}
-                  className={`flex flex-col md:flex-row items-center gap-5 md:gap-8 ${
-                    isLeft ? 'md:justify-start' : 'md:justify-end'
+                {/* Highlighted Daily Safe-to-Spend Output Box */}
+                <div
+                  className={`rounded-xl border px-4 py-3 transition-colors ${
+                    scope === 'core'
+                      ? 'border-[#10B981]/40 bg-[#0B0F0E]'
+                      : 'border-[#F97316]/45 bg-[#0B0F0E]'
                   }`}
                 >
-                  {/* Step Card Container */}
-                  <motion.div
-                    whileHover={{ y: -4, scale: 1.01 }}
-                    onMouseEnter={() => setActiveStep(step.id)}
-                    onClick={() => setActiveStep(step.id)}
-                    className={`cursor-pointer w-full md:w-[54%] rounded-3xl p-5 sm:p-6 bg-[#101c1c]/85 backdrop-blur-xl border transition-all duration-300 ${
-                      isSelected ? step.borderActive : step.borderIdle
-                    } ${!isLeft ? 'md:order-2' : ''}`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border ${step.pillBg}`}>
-                        <AppIcon name={step.icon} size={14} />
-                        {step.badge}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-medium">{step.meta}</span>
-                    </div>
-
-                    <h3 className={`text-lg sm:text-xl font-bold mb-2 ${step.titleColor}`}>
-                      {step.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed mb-4">
-                      {step.description}
-                    </p>
-
-                    <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-slate-300">
-                        <AppIcon name="check-circle-2" size={15} className="text-emerald-400 flex-shrink-0" />
-                        {step.checkText}
-                      </span>
-                      <span className="px-2.5 py-1 rounded-lg bg-[#08100f] border border-white/10 font-mono text-[10px] text-slate-300">
-                        <span className="text-slate-500">{step.stateLabel} </span>
-                        {step.stateValue}
-                      </span>
-                    </div>
-                  </motion.div>
-
-                  {/* Floating Circular Step Number Badge */}
-                  <motion.div
-                    animate={{
-                      scale: isSelected ? 1.12 : 1,
-                      boxShadow: isSelected
-                        ? `0 0 28px ${step.accentColor}66`
-                        : '0 8px 24px rgba(0,0,0,0.45)',
-                    }}
-                    transition={{ type: 'spring', stiffness: 280, damping: 20 }}
-                    className={`w-16 h-16 rounded-full bg-[#0b1514]/95 border flex flex-col items-center justify-center flex-shrink-0 ${
-                      isSelected ? 'border-white/50 text-white' : 'border-white/15 text-slate-300'
-                    } ${!isLeft ? 'md:order-1' : ''}`}
-                    style={isSelected ? { borderColor: step.accentColor } : undefined}
-                  >
-                    <span className="text-base font-extrabold leading-none">{step.id}</span>
-                    <span className="text-[9px] tracking-widest uppercase text-slate-400 mt-1">
-                      Step
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-[#8EA39A]">
+                      {t('lp_daily_safe')}
                     </span>
-                  </motion.div>
-                </motion.div>
-              );
-            })}
+                    <span
+                      className={`text-2xl font-bold tracking-tight mm-tabular ${
+                        scope === 'core' ? 'text-[#10B981]' : 'text-[#F97316]'
+                      }`}
+                    >
+                      {fmtBdt(dailySafe)}
+                      <span className="text-xs font-semibold text-[#8EA39A] ml-0.5">
+                        {t('lp_per_day')}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                    <span className="text-[#8EA39A]">
+                      {scope === 'core' ? t('lp_edu_core_note') : t('lp_edu_all_note')}
+                    </span>
+                    <span className="text-[#DCE7E2] font-medium mm-tabular whitespace-nowrap">
+                      {t('lp_remaining_label')} {fmtBdt(effectiveCash)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Bottom Half: Live Command Sandbox */}
+                <div className="pt-3 border-t border-[#18221E] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="sim-command-input"
+                      className="text-xs font-medium text-[#DCE7E2]"
+                    >
+                      {t('lp_cmd_label')}
+                    </label>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 text-[#10B981] text-[10px] font-semibold shrink-0">
+                      <Zap size={10} strokeWidth={2} />
+                      <span>{t('lp_instant')}</span>
+                    </span>
+                  </div>
+
+                  <input
+                    id="sim-command-input"
+                    ref={inputRef}
+                    type="text"
+                    value={command}
+                    onChange={(e) => {
+                      setCommand(e.target.value);
+                      if (hasApplied) setHasApplied(false);
+                    }}
+                    placeholder="aj cha 25, bus 30, friend 500 dhar"
+                    className="w-full rounded-xl border border-[#1F2D27] bg-[#0B0F0E] px-3 py-2.5 text-base sm:text-sm text-[#DCE7E2] placeholder-[#8EA39A]/60 focus:outline-none focus:ring-2 focus:ring-[#10B981]/50 focus:border-[#10B981]/60"
+                  />
+
+                  {/* Parsed Preview Rows */}
+                  {parsedItems.length > 0 ? (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                      {parsedItems.map((item) => {
+                        const isLoan = item.kind === 'loan';
+                        const isIncome = item.kind === 'income';
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-2.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] px-3 py-2"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-7 h-7 rounded-lg border border-[#1F2D27] bg-[#121A17] flex items-center justify-center shrink-0">
+                                <RowIcon iconKey={item.iconKey} />
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#DCE7E2] truncate">
+                                  {item.label}{' '}
+                                  <span className="text-[#8EA39A] font-normal">
+                                    · {isLoan
+                                      ? (item.direction === 'lent' ? t('lp_loan_lent') : t('lp_loan_borrowed'))
+                                      : item.category}
+                                  </span>
+                                </p>
+                                <p className="text-[10px] text-[#8EA39A] truncate">
+                                  {isLoan
+                                    ? t('lp_loan_note')
+                                    : isIncome
+                                    ? t('lp_income_tag')
+                                    : t('lp_expense_tag')}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`text-xs font-bold mm-tabular shrink-0 ${
+                                isLoan
+                                  ? 'text-[#F97316]'
+                                  : isIncome
+                                  ? 'text-[#10B981]'
+                                  : 'text-[#F43F5E]'
+                              }`}
+                            >
+                              {isLoan ? (item.direction === 'lent' ? '-' : '+') : isIncome ? '+' : '-'}
+                              {fmtBdt(item.amount)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[#8EA39A] py-2">{t('lp_parsed_none')}</p>
+                  )}
+
+                  {/* Footer Row */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] text-[#8EA39A] mm-tabular">
+                      {parsedItems.length === 1
+                        ? t('lp_parsed_single')
+                        : parsedItems.length > 1
+                        ? `${parsedItems.length} ${t('lp_parsed_multi')}`
+                        : ''}
+                    </span>
+
+                    <div className="flex items-center gap-2 ml-auto">
+                      {hasApplied && (
+                        <button
+                          type="button"
+                          onClick={handleReset}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#1F2D27] bg-[#18221E] text-[11px] font-semibold text-[#DCE7E2] hover:border-[#10B981]/50"
+                        >
+                          <RotateCcw size={12} strokeWidth={1.75} />
+                          <span>{t('lp_sim_reset')}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!parsedItems.length}
+                        onClick={handleConfirmAll}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-40 ${
+                          hasApplied
+                            ? 'bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/45'
+                            : 'bg-[#10B981] hover:bg-[#34D399] text-[#052016]'
+                        }`}
+                      >
+                        <Check size={13} strokeWidth={2.4} />
+                        <span>
+                          {hasApplied ? `${t('lp_applied')} ✓ (${appliedCount})` : t('lp_confirm_all')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-      </section>
 
-      {/* ── SECTION 3: AUTH / SIGN IN PORTAL ────────────────────────────────── */}
+        {/* Minimal Bottom Tech Strip */}
+        <div className="mt-10 sm:mt-14 pt-6 border-t border-[#18221E] grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { icon: Smartphone, label: t('lp_tech_sms') },
+            { icon: Calculator, label: t('lp_tech_decimal') },
+            { icon: Sparkles, label: t('lp_tech_copilot') },
+            { icon: ShieldCheck, label: t('lp_tech_vault') },
+          ].map(({ icon: Icon, label }) => (
+            <div
+              key={label}
+              className="flex items-center gap-2.5 rounded-xl border border-[#1F2D27] bg-[#121A17] px-3.5 py-2.5 min-w-0"
+            >
+              <Icon size={16} strokeWidth={1.75} className="text-[#14B8A6] shrink-0" />
+              <span className="text-xs font-medium text-[#DCE7E2] leading-snug">
+                {label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </main>
+
+      {/* Sign In / Register Portal (Preserves Existing Auth Flows Identically) */}
       <section
         id="showcase-auth"
-        className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:pl-24 pt-8 pb-24"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 border-t border-[#18221E]"
       >
-        <div className="text-center max-w-lg mx-auto mb-8 space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-semibold">
-            <AppIcon name="user-check" size={14} /> Ready to Start
+        <div className="text-center max-w-lg mx-auto mb-7 space-y-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#121A17] border border-[#1F2D27] text-[#10B981] text-xs font-semibold">
+            <UserCheck size={13} strokeWidth={1.75} />
+            <span>{t('lp_auth_badge')}</span>
           </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
-            Sign In or Create Your Account
+          <h2 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            {t('lp_auth_title')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-400">
-            Your wallets, bills, loans &amp; history sync automatically across sessions.
+          <p className="text-xs sm:text-sm text-[#8EA39A]">
+            {t('lp_auth_sub')}
           </p>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.25 }}
-          transition={{ duration: 0.45 }}
-          className="flex justify-center"
-        >
-          {children}
-        </motion.div>
+        <div className="flex justify-center">{children}</div>
       </section>
     </div>
   );
