@@ -219,7 +219,7 @@ const DashboardCards = ({
     {
       title: t('savings_rate'),
       value: `${Number(savings_rate || 0).toFixed(1)}%`,
-      subtitle: `${fmtAmt(netSaved)} · ${t('of_income_saved')}`,
+      subtitle: `${fmtAmt(netSaved)} · ${netSaved < 0 ? (flowScope === 'core' ? (t('deficit_core') || 'Core deficit') : (t('deficit') || 'Deficit')) : t('of_income_saved')}`,
       customBadge: (
         <KpiIconBadge variant="savings" className="text-slate-700 dark:text-[#DCE7E2]">
           <KpiSavingsIcon size={21} strokeWidth={1.75} primaryColor="currentColor" />
@@ -280,7 +280,7 @@ const DashboardCards = ({
         <MobileKpiCard
           title="Savings"
           formattedValue={fmtAmt(netSaved)}
-          subtitle={flowScope === 'core' ? 'Core net saved' : t('of_income_saved')}
+          subtitle={netSaved < 0 ? (flowScope === 'core' ? (t('deficit_core') || 'Core deficit') : (t('deficit') || 'Deficit')) : (flowScope === 'core' ? 'Core net saved' : t('of_income_saved'))}
           pillText={`${Number(savings_rate || 0).toFixed(1)}%`}
           pillCls={netSaved >= 0 ? 'bg-[#10B981]/15 text-[#10B981]' : 'bg-[#F43F5E]/15 text-[#F43F5E]'}
           badgeCls="bg-[#F43F5E]/10 border-[#F43F5E]/35 text-[#F43F5E]"
@@ -313,15 +313,6 @@ const DashboardCards = ({
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {unassigned_wallet_count > 0 && (
-              <button
-                type="button"
-                onClick={() => (onOpenUntagged ? onOpenUntagged() : onOpenInsights?.())}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#18221E] border border-slate-200 dark:border-[#1F2D27] text-gray-600 dark:text-[#8EA39A] mm-tabular whitespace-nowrap"
-              >
-                {unassigned_wallet_count} untagged
-              </button>
-            )}
             <button
               type="button"
               onClick={() => onOpenInsights?.()}

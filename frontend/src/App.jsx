@@ -1806,6 +1806,7 @@ export default function App() {
   const [largeInflowBanner, setLargeInflowBanner] = useState(null);
   const [txNavFilter, setTxNavFilter] = useState(null);
   const [insightsSummary, setInsightsSummary] = useState(null);
+  const [adaptivePlanSummary, setAdaptivePlanSummary] = useState(null);
   const [dashFlowScope, setDashFlowScope] = useState('core'); // 'core' | 'all'
   const [showDashMonthPicker, setShowDashMonthPicker] = useState(false);
   const [dismissedWarnings, setDismissedWarnings] = useState(() => {
@@ -2042,12 +2043,14 @@ export default function App() {
     if (!user) return;
     setLoadingRecs(true);
     try {
-      const [recRes, insRes] = await Promise.all([
+      const [recRes, insRes, adaptRes] = await Promise.all([
         analyticsAPI.getRecommendations().catch(() => ({ data: null })),
         insightsAPI.getInsights({ scope: 'core' }).catch(() => ({ data: null })),
+        budgetsAPI.getAdaptivePlan().catch(() => ({ data: null })),
       ]);
       if (recRes?.data) setRecommendations(recRes.data);
       if (insRes?.data) setInsightsSummary(insRes.data);
+      if (adaptRes?.data) setAdaptivePlanSummary(adaptRes.data);
     } catch {
       // keep prior state on transient error
     } finally {
@@ -2467,10 +2470,20 @@ export default function App() {
       user={user}
       dashboardData={dashboardData}
       recommendations={recommendations}
+      insightsSummary={insightsSummary}
+      adaptivePlan={adaptivePlanSummary}
+      dashboardScope={dashFlowScope}
+      earmarkedInAmount={insightsSummary?.all_flows?.excluded_in_amount || 0}
+      earmarkedOutAmount={insightsSummary?.all_flows?.excluded_out_amount || 0}
       transactions={transactions}
       isOnline={isOnline}
       syncStatus={syncStatus}
-      onNavigate={setActiveView}
+      onNavigate={(view, filter) => {
+        if (view === 'transactions' && filter) {
+          setTxNavFilter({ ...filter, _ts: Date.now() });
+        }
+        setActiveView(view);
+      }}
     >
     <div className={`${activeView === 'transactions' ? 'h-[100dvh] overflow-hidden md:h-auto md:min-h-screen md:overflow-visible' : 'min-h-screen'} mm-blueprint-grid bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex transition-colors duration-200 relative`}>
       {/* Sidebar Component */}
@@ -2831,9 +2844,9 @@ export default function App() {
 
             return (
             <>
-              {/* ── Compact Upcoming Periodic Earmarked Banner ── */}
+              {/* ── Compact Upcoming Periodic Earmarked Banner (Desktop only; mobile routes into Smart Alert Center -> Info) ── */}
               {showPeriodicWarning && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-amber-50/90 dark:bg-[#121A17] border border-amber-200 dark:border-[#1F2D27] text-xs">
+                <div className="hidden md:flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-amber-50/90 dark:bg-[#121A17] border border-amber-200 dark:border-[#1F2D27] text-xs">
                   <button
                     type="button"
                     onClick={() => setActiveView('insights')}
