@@ -3445,7 +3445,7 @@ export default function App() {
       {/* PWA — install prompt banner (slides up from bottom) */}
       <InstallBanner />
       {/* Mobile Bottom Navigation */}
-      <BottomNav activeView={activeView} onNavigate={setActiveView} />
+      <BottomNav activeView={activeView} onNavigate={setActiveView} onLogout={handleLogout} />
       {/* Side-by-side floating action pair (Ask AI pill + Quick-Add circle on mobile; Ask AI pill only on md+) */}
       {(() => {
         const showAiPill = activeView !== 'ai-assistant';

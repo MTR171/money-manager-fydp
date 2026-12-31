@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Drawer } from 'vaul';
+import { LogOut } from 'lucide-react';
 import AppIcon from './AppIcon';
 import {
   DashboardIcon,
@@ -48,7 +49,7 @@ const MORE_ITEMS = [
   { key: 'settings',     i18nKey: 'settings',     icon: 'settings',    color: 'text-teal-500 dark:text-emerald-400' },
 ];
 
-export default function BottomNav({ activeView, onNavigate }) {
+export default function BottomNav({ activeView, onNavigate, onLogout }) {
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
   const isMoreActive = activeView === 'insights' || MORE_ITEMS.some((m) => m.key === activeView);
@@ -145,6 +146,22 @@ export default function BottomNav({ activeView, onNavigate }) {
                 })}
               </div>
             </div>
+
+            {onLogout && (
+              <div className="px-4 pt-3 mt-1 border-t border-slate-200 dark:border-[#18221E] flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#F43F5E]/25 bg-[#F43F5E]/[0.08] hover:bg-[#F43F5E]/[0.16] active:scale-[0.99] text-[#F43F5E] text-sm font-semibold transition-all"
+                >
+                  <LogOut size={18} strokeWidth={1.75} />
+                  <span>{t('sign_out') || 'Sign Out'}</span>
+                </button>
+              </div>
+            )}
           </Drawer.Content>
         </Drawer.Portal>
       </Drawer.Root>
