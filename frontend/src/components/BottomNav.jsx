@@ -33,13 +33,13 @@ const BOTTOM_NAV_ICONS = {
 const PRIMARY_ITEMS = [
   { key: 'dashboard',    i18nKey: 'dashboard',    icon: 'layout-dashboard' },
   { key: 'transactions', i18nKey: 'transactions', icon: 'arrow-up-down' },
-  { key: 'wallets',      i18nKey: 'wallets',      icon: 'wallet' },
+  { key: 'budgets',      i18nKey: 'budgets',      icon: 'piggy-bank' },
   { key: 'loans',        i18nKey: 'loans',        icon: 'hand-coins' },
 ];
 
 const MORE_ITEMS = [
   { key: 'ai-assistant', i18nKey: 'ai_assistant', icon: 'sparkles',    color: 'text-[#10B981] dark:text-[#34D399]' },
-  { key: 'budgets',      i18nKey: 'budgets',      icon: 'piggy-bank',  color: 'text-violet-500 dark:text-violet-400' },
+  { key: 'wallets',      i18nKey: 'wallets',      icon: 'wallet',      color: 'text-violet-500 dark:text-violet-400' },
   { key: 'goals',        i18nKey: 'goals',        icon: 'target',      color: 'text-pink-500 dark:text-rose-400' },
   { key: 'bills',        i18nKey: 'bills',        icon: 'receipt',     color: 'text-orange-500 dark:text-orange-400' },
   { key: 'reports',      i18nKey: 'reports',      icon: 'bar-chart-3', color: 'text-sky-500 dark:text-cyan-400' },

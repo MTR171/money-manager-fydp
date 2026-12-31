@@ -2125,7 +2125,7 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
         <header
-          className="mm-glossy-shell bg-[#fcf8ef]/90 dark:bg-[#0B0F0E]/[0.92] backdrop-blur-xl border-b border-[#e4dac6] dark:border-[#1F2D27] px-3 sm:px-4 lg:px-6 pb-3 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
+          className="mm-glossy-shell bg-[#fcf8ef]/90 dark:bg-[#0B0F0E]/[0.92] backdrop-blur-xl border-b border-[#e4dac6] dark:border-[#1F2D27] px-2.5 sm:px-4 lg:px-6 pb-3 flex items-center justify-between sticky top-0 z-30 transition-colors duration-200 gap-2"
           style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}
         >
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -2133,18 +2133,27 @@ export default function App() {
             <button onClick={() => setSidebarOpen(true)} className="hidden md:inline-flex lg:hidden p-2 hover:bg-[#efe8d8] dark:hover:bg-[#121A17] rounded-xl flex-shrink-0 transition-colors outline-none focus:outline-none" aria-label="Open menu">
               <AppIcon name="menu" size={21} className="text-gray-600 dark:text-[#DCE7E2]" />
             </button>
-            {/* Mobile (<md): Unmodified Money Manager AI logo badge (36px) */}
+            {/* Mobile (<md): Unmodified desktop sidebar brand header (logo badge + stacked brand text) */}
             <button
               type="button"
               onClick={() => setActiveView('dashboard')}
               aria-label="Money Manager AI Home"
-              className="md:hidden inline-flex items-center justify-center shrink-0 rounded-xl border border-[#e0d4be] dark:border-[#1F2D27] bg-white/80 dark:bg-[#121A17] p-0.5 shadow-sm active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
+              className="md:hidden flex items-center gap-2 min-w-0 text-left rounded-xl py-0.5 active:scale-[0.98] transition-transform outline-none focus-visible:ring-2 focus-visible:ring-[#10B981]"
             >
               <img
                 src="/logo.png"
                 alt="Money Manager AI"
-                className="w-8 h-8 rounded-[10px] object-cover"
+                className="w-8 h-8 rounded-lg object-cover shadow-[0_0_16px_rgba(16,185,129,0.28)] ring-1 ring-emerald-400/50 dark:ring-amber-400/40 shrink-0"
               />
+              <div className="min-w-0 flex flex-col justify-center">
+                <span className="font-bold text-gray-800 dark:text-white text-[13px] leading-tight tracking-tight flex items-center gap-1 whitespace-nowrap">
+                  <span>Money Manager</span>
+                  <span className="text-[11px] font-extrabold text-emerald-600 dark:text-[#10B981]">AI</span>
+                </span>
+                <span className="text-[9.5px] text-amber-600 dark:text-amber-400/90 font-medium leading-tight mt-0.5 truncate">
+                  Smart FinTech Tracker
+                </span>
+              </div>
             </button>
             <div className="hidden md:block min-w-0">
               <h2 className="text-base sm:text-lg font-bold text-gray-800 dark:text-[#DCE7E2] truncate">
@@ -2158,15 +2167,15 @@ export default function App() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* ── Language Switcher Pill (EN / বাং) ── */}
             <button
               type="button"
               onClick={() => switchLang(lang === 'en' ? 'bn' : 'en')}
               title="Switch English / বাংলা"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border border-[#dfd3bc] dark:border-emerald-700/50 bg-[#f4eee0]/90 dark:bg-[#152d22]/90 text-slate-700 dark:text-emerald-100 hover:border-emerald-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-all outline-none focus:outline-none"
+              className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold border border-[#dfd3bc] dark:border-emerald-700/50 bg-[#f4eee0]/90 dark:bg-[#152d22]/90 text-slate-700 dark:text-emerald-100 hover:border-emerald-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-all shrink-0 whitespace-nowrap outline-none focus:outline-none"
             >
-              <AppIcon name="languages" size={15} className="text-emerald-600 dark:text-emerald-400" />
+              <AppIcon name="languages" size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>{lang === 'en' ? 'EN' : 'বাং'}</span>
             </button>
 
@@ -2263,10 +2272,10 @@ export default function App() {
             {/* ── Refresh / Sync Icon ── */}
             <button
               onClick={() => { fetchDashboard(); fetchTransactions(); fetchRecommendations(); }}
-              className="p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex-shrink-0 outline-none focus:outline-none"
+              className="p-1.5 sm:p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl transition-colors shrink-0 outline-none focus:outline-none"
               title="Refresh"
             >
-              <AppIcon name="refresh-cw" size={18} className={`text-gray-500 dark:text-emerald-300/80 ${loadingDashboard ? 'animate-spin' : ''}`} />
+              <AppIcon name="refresh-cw" size={17} className={`text-gray-500 dark:text-emerald-300/80 ${loadingDashboard ? 'animate-spin' : ''}`} />
             </button>
 
             {/* ── Add Transaction button (hidden on mobile since bottom-right FAB is present) ── */}
