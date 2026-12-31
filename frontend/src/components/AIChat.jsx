@@ -5,6 +5,8 @@ import { Sparkles } from 'lucide-react';
 import AppIcon from './AppIcon';
 import VoiceEntryBar from './VoiceEntryBar';
 import EntryConfirmationSheet from './EntryConfirmationSheet';
+import CopilotActionCard from './CopilotActionCard';
+import { useI18n } from '../i18n/I18nContext';
 import {
   aiAPI,
   transactionsAPI,
@@ -17,7 +19,29 @@ import {
   getCurrentUserEmail,
 } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
-import { readVaultSync, patchLocalVault } from '../services/vaultService';
+import { readVaultSync, patchLocalVault, scheduleVaultSnapshot } from '../services/vaultService';
+
+let _aiModalScrollLockCount = 0;
+let _aiModalPrevOverflow = '';
+
+function lockBodyScroll() {
+  if (typeof document === 'undefined') return;
+  if (_aiModalScrollLockCount === 0) {
+    _aiModalPrevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  _aiModalScrollLockCount += 1;
+}
+
+function unlockBodyScroll() {
+  if (typeof document === 'undefined') return;
+  if (_aiModalScrollLockCount > 0) {
+    _aiModalScrollLockCount -= 1;
+    if (_aiModalScrollLockCount === 0) {
+      document.body.style.overflow = _aiModalPrevOverflow;
+    }
+  }
+}
 
 const DEFAULT_CATEGORIES = [
   'Food/Dining',
@@ -38,32 +62,45 @@ const CURRENCY_SYMBOLS = {
   PKR: '₨',
 };
 
-const STARTER_CHIPS = [
+const COPILOT_CHIPS = [
   {
-    id: 'top_spend',
-    label: 'এই মাসে কোথায় বেশি খরচ হলো?',
+    id: 'plan_5k',
+    labelEn: 'Plan month with ৳5k',
+    labelBn: '৳৫,০০০ দিয়ে মাসের প্ল্যান',
     mode: 'chat',
-    prompt: 'এই মাসে কোথায় বেশি খরচ হলো?',
+    prompt: '5k amar kache ache, ei mash kmne cholbo?',
   },
   {
-    id: 'budget_503020',
-    label: '50/30/20 অনুযায়ী আমার বাজেট কেমন?',
-    mode: 'chat',
-    prompt: '50/30/20 অনুযায়ী আমার বাজেট কেমন?',
-  },
-  {
-    id: 'bills_goals',
-    label: 'Upcoming bills & goals status',
-    mode: 'chat',
-    prompt: 'Amar upcoming bill r saving goal er ki obostha?',
-  },
-  {
-    id: 'smart_add_chip',
-    label: 'Add expense by typing',
+    id: 'log_today',
+    labelEn: "Log today's expenses",
+    labelBn: 'আজকের খরচ লিখুন',
     mode: 'quick_add',
-    sample: 'Ajke burger khelam 450 taka',
+    sample: 'aj cha 25, bus 30, dupure khawa 120',
+  },
+  {
+    id: 'afford_check',
+    labelEn: 'Can I afford a purchase?',
+    labelBn: 'এই কেনাকাটা সম্ভব?',
+    mode: 'chat',
+    prompt: '1,800 tk diye headphone kinbo? Can I afford it?',
+  },
+  {
+    id: 'pending_reviews',
+    labelEn: 'Show pending reviews',
+    labelBn: 'পেন্ডিং রিভিউ দেখাও',
+    mode: 'chat',
+    prompt: 'Show my pending review or untagged transactions',
   },
 ];
+
+function formatSourceBadge(provider, modelUsed, offTopicBlocked, fastPath) {
+  if (offTopicBlocked || fastPath || provider === 'instant') return 'Instant';
+  if (provider === 'groq') return 'Groq';
+  if (provider === 'coach') return 'Coach';
+  if (provider === 'gemini') return 'Gemini';
+  if (String(modelUsed || '').toLowerCase().includes('groq')) return 'Groq';
+  return 'Gemini';
+}
 
 const QUICK_ADD_EXAMPLES = [
   'Ajke burger khelam 450 taka',
@@ -402,10 +439,14 @@ function AIChatWorkspace({
   currency = 'BDT',
   onClose,
 }) {
+  const { language } = useI18n();
+  const isBn = String(language || 'en').toLowerCase().startsWith('bn');
   const [composeMode, setComposeMode] = useState('chat'); // 'chat' | 'quick_add'
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [statusText, setStatusText] = useState('');
   const [savingCardId, setSavingCardId] = useState(null);
+  const [actionStates, setActionStates] = useState({}); // actionId -> { status, receipt, error, busy }
   const [messages, setMessages] = useState([INITIAL_ASSISTANT_MESSAGE]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [wallets, setWallets] = useState([]);
@@ -414,6 +455,7 @@ function AIChatWorkspace({
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
+  const abortRef = useRef(null);
   const currencySymbol = CURRENCY_SYMBOLS[currency] || '৳';
 
   useEffect(() => {
@@ -467,13 +509,37 @@ function AIChatWorkspace({
     ]);
     if (textOverride === undefined) setInput('');
     setSending(true);
+    setStatusText(isBn ? 'ডেটা যাচাই করা হচ্ছে...' : 'Checking data...');
+
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(), 19000);
 
     try {
-      const res = await aiAPI.chat(text, history);
-      const reply = res.data?.reply || 'Sorry, I could not generate a response.';
-      const modelUsed = res.data?.model_used || '';
-      const latencyMs = typeof res.data?.latency_ms === 'number' ? res.data.latency_ms : null;
-      const offTopicBlocked = Boolean(res.data?.off_topic_blocked);
+      let res;
+      try {
+        res = await aiAPI.chatStream(text, history, {
+          signal: controller.signal,
+          onStatus: (step) => setStatusText(step),
+        });
+      } catch (streamErr) {
+        if (controller.signal.aborted) throw streamErr;
+        // Clean non-streaming JSON fallback if SSE is unavailable through proxy
+        res = await aiAPI.chat(text, history);
+      }
+
+      const data = res.data || {};
+      const reply = data.reply || 'Sorry, I could not generate a response.';
+      const modelUsed = data.model_used || '';
+      const latencyMs = typeof data.latency_ms === 'number' ? data.latency_ms : null;
+      const offTopicBlocked = Boolean(data.off_topic_blocked);
+      const fastPath = Boolean(data.fast_path);
+      const provider = data.provider || 'gemini';
+      const pendingActions = Array.isArray(data.pending_actions) ? data.pending_actions : [];
+
       setMessages((prev) => [
         ...prev,
         {
@@ -481,23 +547,106 @@ function AIChatWorkspace({
           role: 'assistant',
           text: reply,
           modelUsed,
+          provider,
+          fastPath,
           latencyMs,
           offTopicBlocked,
+          pendingActions,
         },
       ]);
     } catch (err) {
+      const isAbort = err?.name === 'AbortError' || controller.signal.aborted;
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}`,
           role: 'assistant',
-          text: formatApiError(err),
+          text: isAbort
+            ? (isBn ? 'উত্তর আসতে বেশি সময় লেগেছে। আবার চেষ্টা করুন।' : 'Request timed out. Tap Retry to try again.')
+            : formatApiError(err),
           isError: true,
           retryPayload: { mode: 'chat', text },
         },
       ]);
     } finally {
+      clearTimeout(timeoutId);
+      if (abortRef.current === controller) abortRef.current = null;
+      setStatusText('');
       setSending(false);
+    }
+  };
+
+  const syncAfterActionMutation = (result, idemKey) => {
+    if (!isHardOffline()) {
+      walletsAPI.list().then((res) => setWallets(res.data?.wallets || [])).catch(() => {});
+      categoriesAPI
+        .list()
+        .then((res) => {
+          const names = (res.data?.categories || []).map((c) => c.name);
+          if (names.length > 0) setCategories(Array.from(new Set(names)));
+        })
+        .catch(() => {});
+      // Critical vault sync: keep server authoritative so local backup/IDB never revert confirmed rows
+      scheduleVaultSnapshot({ forceBackup: true, markTransactionsAuthoritative: true });
+    }
+    if (onBatchSaved) onBatchSaved(result, idemKey);
+    else if (onTransactionCreated) onTransactionCreated({ offline: false, batch: result });
+  };
+
+  const handleConfirmCopilotAction = async (action, payload) => {
+    const id = action.id;
+    setActionStates((prev) => ({ ...prev, [id]: { ...prev[id], busy: true, error: '' } }));
+    try {
+      const res = await aiAPI.confirmAction({
+        action_id: action.id,
+        idempotency_key: action.idempotency_key || `ai-${Date.now()}`,
+        action_type: action.type,
+        payload,
+      });
+      const receipt = res.data || {};
+      setActionStates((prev) => ({
+        ...prev,
+        [id]: { status: 'confirmed', receipt, busy: false, error: '' },
+      }));
+      syncAfterActionMutation(receipt, action.idempotency_key);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      const msg =
+        typeof detail === 'string'
+          ? detail
+          : detail?.message || 'Failed to confirm action. Please retry.';
+      setActionStates((prev) => ({
+        ...prev,
+        [id]: { ...prev[id], status: 'pending', busy: false, error: msg },
+      }));
+    }
+  };
+
+  const handleCancelCopilotAction = (action) => {
+    setActionStates((prev) => ({ ...prev, [action.id]: { status: 'cancelled', busy: false, error: '' } }));
+  };
+
+  const handleUndoCopilotAction = async (action, receipt) => {
+    if (!receipt?.undo_token) return;
+    const id = action.id;
+    setActionStates((prev) => ({ ...prev, [id]: { ...prev[id], busy: true, error: '' } }));
+    try {
+      await aiAPI.undoAction(receipt.undo_token);
+      setActionStates((prev) => ({
+        ...prev,
+        [id]: { status: 'undone', receipt: null, busy: false, error: '' },
+      }));
+      syncAfterActionMutation({ undone: true }, action.idempotency_key);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setActionStates((prev) => ({
+        ...prev,
+        [id]: {
+          ...prev[id],
+          busy: false,
+          error: typeof detail === 'string' ? detail : 'Undo window expired or failed.',
+        },
+      }));
     }
   };
 
@@ -843,10 +992,33 @@ function AIChatWorkspace({
                 </button>
               )}
 
+              {Array.isArray(m.pendingActions) && m.pendingActions.length > 0 && (
+                <div className="space-y-2 mt-1">
+                  {m.pendingActions.map((act) => {
+                    const st = actionStates[act.id] || {};
+                    return (
+                      <CopilotActionCard
+                        key={act.id}
+                        action={act}
+                        status={st.status || 'pending'}
+                        receipt={st.receipt || null}
+                        errorText={st.error || ''}
+                        busy={Boolean(st.busy)}
+                        wallets={wallets}
+                        currencySymbol={currencySymbol}
+                        onConfirm={handleConfirmCopilotAction}
+                        onCancel={handleCancelCopilotAction}
+                        onUndo={handleUndoCopilotAction}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
               {m.modelUsed && !m.parsedTx && (
                 <div className="mt-1.5 flex justify-end">
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 tabular-nums">
-                    {m.offTopicBlocked ? 'Instant' : m.modelUsed}
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#10B981]/10 text-[#10B981] border border-[#10B981]/20 tabular-nums">
+                    {formatSourceBadge(m.provider, m.modelUsed, m.offTopicBlocked, m.fastPath)}
                     {typeof m.latencyMs === 'number'
                       ? ` · ${m.latencyMs >= 1000 ? `${(m.latencyMs / 1000).toFixed(1)}s` : `${m.latencyMs}ms`}`
                       : ''}
@@ -865,8 +1037,8 @@ function AIChatWorkspace({
                 <AppIcon name="loader-2" size={14} className="animate-spin" />
                 <span>
                   {composeMode === 'quick_add'
-                    ? 'Parsing transaction with Gemini...'
-                    : 'Thinking with Gemini AI...'}
+                    ? (isBn ? 'এন্ট্রি বিশ্লেষণ করা হচ্ছে...' : 'Parsing entries...')
+                    : (statusText || (isBn ? 'ডেটা যাচাই করা হচ্ছে...' : 'Checking data...'))}
                 </span>
               </div>
               <div className="space-y-1.5 animate-pulse">
@@ -893,7 +1065,7 @@ function AIChatWorkspace({
                 ⚡ {sample}
               </button>
             ))
-          : STARTER_CHIPS.map((chip) => (
+          : COPILOT_CHIPS.map((chip) => (
               <button
                 key={chip.id}
                 type="button"
@@ -901,12 +1073,12 @@ function AIChatWorkspace({
                 disabled={sending}
                 className={`text-[11px] whitespace-nowrap flex-shrink-0 px-2.5 py-1 rounded-full border transition-colors ${
                   chip.mode === 'quick_add'
-                    ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300/70 dark:border-amber-700/60 hover:bg-amber-100'
-                    : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                    ? 'bg-[#F97316]/10 text-[#F97316] border-[#F97316]/35 hover:bg-[#F97316]/20'
+                    : 'bg-[#18221E] text-[#DCE7E2] border-[#1F2D27] hover:border-[#10B981]/50 hover:text-[#10B981]'
                 }`}
               >
                 {chip.mode === 'quick_add' ? '⚡ ' : ''}
-                {chip.label}
+                {isBn ? chip.labelBn : chip.labelEn}
               </button>
             ))}
       </div>
@@ -1029,44 +1201,15 @@ export default function AIChat({
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
     if (!open || hidden) return undefined;
 
-    const mediaQuery = window.matchMedia('(max-width: 639px)');
-    let isLocked = false;
-    let previousOverflow = '';
-
-    const applyScrollLock = (isMobile) => {
-      if (isMobile) {
-        if (!isLocked) {
-          previousOverflow = document.body.style.overflow;
-          document.body.style.overflow = 'hidden';
-          isLocked = true;
-        }
-      } else if (isLocked) {
-        document.body.style.overflow = previousOverflow;
-        isLocked = false;
-      }
+    lockBodyScroll();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
     };
-
-    applyScrollLock(mediaQuery.matches);
-
-    const handleChange = (e) => {
-      applyScrollLock(e.matches);
-    };
-
-    if (typeof mediaQuery.addEventListener === 'function') {
-      mediaQuery.addEventListener('change', handleChange);
-    } else if (typeof mediaQuery.addListener === 'function') {
-      mediaQuery.addListener(handleChange);
-    }
+    window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      if (typeof mediaQuery.removeEventListener === 'function') {
-        mediaQuery.removeEventListener('change', handleChange);
-      } else if (typeof mediaQuery.removeListener === 'function') {
-        mediaQuery.removeListener(handleChange);
-      }
-      if (isLocked) {
-        document.body.style.overflow = previousOverflow;
-      }
+      window.removeEventListener('keydown', onKeyDown);
+      unlockBodyScroll();
     };
   }, [open, hidden]);
 
@@ -1075,23 +1218,40 @@ export default function AIChat({
   const drawer = (
     <AnimatePresence>
       {open && (
-        <motion.div
-          initial={{ opacity: 0, y: 12, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 12, scale: 0.96 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-          role="dialog"
-          aria-label="AI Finance Assistant"
-          className="fixed inset-0 w-full max-w-full h-[100dvh] rounded-none z-[60] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[390px] sm:max-w-[calc(100vw-2rem)] sm:h-[520px] sm:max-h-[calc(100dvh-6rem)] sm:rounded-2xl flex flex-col bg-white/95 dark:bg-[#121A17]/95 backdrop-blur-xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden overflow-x-hidden transition-[box-shadow,border-color]"
-        >
-          <AIChatWorkspace
-            mode="drawer"
-            currency={currency}
-            onTransactionCreated={onTransactionCreated}
-            onBatchSaved={onBatchSaved}
-            onClose={() => setOpen(false)}
+        <>
+          <motion.div
+            key="ai-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setOpen(false)}
+            aria-hidden="true"
+            className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm md:bg-black/30"
           />
-        </motion.div>
+          <motion.div
+            key="ai-panel"
+            initial={{ opacity: 0, y: 24, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI Finance Assistant"
+            className="fixed bottom-0 left-0 right-0 z-[80] w-full max-w-full h-[88dvh] max-h-[92dvh] rounded-t-3xl md:inset-auto md:bottom-6 md:right-6 md:w-[410px] md:max-w-[calc(100vw-2rem)] md:h-[580px] md:max-h-[calc(100dvh-5rem)] md:rounded-2xl flex flex-col bg-[#121A17] shadow-2xl border-t md:border border-[#1F2D27] overflow-hidden overflow-x-hidden"
+          >
+            <div className="md:hidden h-5 w-full flex items-center justify-center bg-[#0B0F0E] flex-shrink-0">
+              <div className="h-1 w-10 rounded-full bg-[#1F2D27]" />
+            </div>
+            <AIChatWorkspace
+              mode="drawer"
+              currency={currency}
+              onTransactionCreated={onTransactionCreated}
+              onBatchSaved={onBatchSaved}
+              onClose={() => setOpen(false)}
+            />
+          </motion.div>
+        </>
       )}
     </AnimatePresence>
   );

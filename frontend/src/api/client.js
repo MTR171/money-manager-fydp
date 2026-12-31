@@ -489,10 +489,84 @@ export const insightsAPI = {
     explain: (payload) => apiClient.post('/api/insights/explain', payload, { timeout: 15000 }),
 };
 
-// ── Google Gemini AI API ──────────────────────────────────────────────────────
+// ── 3-Layer Hybrid Agentic AI Copilot API ─────────────────────────────────────
 export const aiAPI = {
-    chat: (message, history = []) =>
-        apiClient.post('/api/ai/chat', { message, history }, { timeout: 15000 }),
+    chat: (message, history = [], extra = {}) =>
+        apiClient.post('/api/ai/chat', { message, history, ...extra }, { timeout: 18000 }),
+    chatStream: async (message, history = [], { onStatus, signal } = {}) => {
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        const baseUrl = apiClient.defaults.baseURL || '';
+        const res = await fetch(`${baseUrl}/api/ai/chat`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'text/event-stream',
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({
+                message,
+                history,
+                stream: true,
+                timezone: 'Asia/Dhaka',
+            }),
+            signal,
+        });
+        if (!res.ok) {
+            let detail = `Request failed (${res.status})`;
+            try {
+                const errJson = await res.json();
+                if (errJson?.detail) detail = typeof errJson.detail === 'string' ? errJson.detail : detail;
+            } catch {}
+            const err = new Error(detail);
+            err.response = { status: res.status, data: { detail } };
+            throw err;
+        }
+        const ctype = (res.headers.get('content-type') || '').toLowerCase();
+        if (!ctype.includes('text/event-stream') || !res.body) {
+            return { data: await res.json() };
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let finalResult = null;
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const chunks = buffer.split('\n\n');
+            buffer = chunks.pop() || '';
+            for (const rawEvent of chunks) {
+                const lines = rawEvent.split('\n');
+                let eventName = 'message';
+                let dataStr = '';
+                for (const line of lines) {
+                    if (line.startsWith('event:')) eventName = line.slice(6).trim();
+                    else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+                }
+                if (!dataStr) continue;
+                try {
+                    const parsed = JSON.parse(dataStr);
+                    if (eventName === 'status' && parsed?.step && onStatus) onStatus(parsed.step);
+                    else if (eventName === 'result') finalResult = parsed;
+                    else if (eventName === 'error') {
+                        const err = new Error(parsed?.detail || 'AI error');
+                        err.response = { status: parsed?.status_code || 503, data: { detail: parsed?.detail } };
+                        throw err;
+                    }
+                } catch (parseErr) {
+                    if (parseErr?.response) throw parseErr;
+                }
+            }
+        }
+        if (!finalResult) {
+            throw new Error('AI stream ended before completing.');
+        }
+        return { data: finalResult };
+    },
+    confirmAction: (payload) =>
+        apiClient.post('/api/ai/actions/confirm', payload, { timeout: 20000 }),
+    undoAction: (undoToken) =>
+        apiClient.post('/api/ai/actions/undo', { undo_token: undoToken }, { timeout: 15000 }),
     parseTransaction: (text) =>
         apiClient.post('/api/ai/parse-transaction', { text }, { timeout: 25000 }),
     parseEntries: (payload) =>

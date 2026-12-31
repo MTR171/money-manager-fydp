@@ -408,6 +408,7 @@ export function NotificationProvider({
         title: `Upcoming ${w.title}`,
         message: `${formatExpectedCycle(w)} · Est. ${fmtAmt(w.expected_min, currency)}–${fmtAmt(w.expected_max, currency)}.`,
         actionLabel: 'View Budgets',
+        actionLabelKey: 'view_budgets',
         targetView: 'budgets',
         timestamp: now.toISOString(),
       });
@@ -427,6 +428,7 @@ export function NotificationProvider({
         title: `${missingWalletCount} ${missingWalletCount === 1 ? 'entry' : 'entries'} missing wallet tag`,
         message: 'Legacy imported rows stay counted accurately; wallet balances stay untouched.',
         actionLabel: 'Review',
+        actionLabelKey: 'review_now',
         targetView: 'transactions',
         timestamp: now.toISOString(),
       });
@@ -446,6 +448,7 @@ export function NotificationProvider({
         title: `${needsReviewCount} SMS ${needsReviewCount === 1 ? 'entry' : 'entries'} waiting for sector`,
         message: 'Confirm auto-synced bKash, Nagad, or Rocket categories in one tap.',
         actionLabel: 'Review Now',
+        actionLabelKey: 'review_now',
         targetView: 'transactions',
         targetFilter: { review_only: true },
         timestamp: now.toISOString(),
@@ -466,6 +469,7 @@ export function NotificationProvider({
         title: 'Adaptive budget draft ready',
         message: `${adaptivePlan.learning_label || 'Next-month draft'} is ready to review or apply.`,
         actionLabel: 'Open Budgets',
+        actionLabelKey: 'open_budgets',
         targetView: 'budgets',
         timestamp: now.toISOString(),
       });
@@ -497,6 +501,7 @@ export function NotificationProvider({
         title: `Goal: ${goal.title}`,
         message: `${fmtAmt(goal.current, currency)} / ${fmtAmt(goal.target, currency)} (${Number(goal.pct || 0).toFixed(1)}%).`,
         actionLabel: 'Add to Goal',
+        actionLabelKey: 'add_to_goal',
         targetView: 'goals',
         timestamp: now.toISOString(),
       });
@@ -884,7 +889,7 @@ export function NotificationBell() {
                           }}
                           className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#10B981] hover:underline"
                         >
-                          <span>{item.actionLabel}</span>
+                          <span>{item.actionLabelKey ? (t(item.actionLabelKey) || item.actionLabel) : item.actionLabel}</span>
                           <ArrowUpRight size={12} strokeWidth={2} />
                         </button>
                       )}
