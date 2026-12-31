@@ -11,6 +11,7 @@ import {
   GoalsIcon,
   BillsIcon,
   ReportsIcon,
+  InsightsIcon,
   AiAssistantIcon,
   SettingsIcon,
   NavIconTile,
@@ -27,6 +28,7 @@ const BOTTOM_NAV_ICONS = {
   goals: GoalsIcon,
   bills: BillsIcon,
   reports: ReportsIcon,
+  insights: InsightsIcon,
   settings: SettingsIcon,
 };
 
@@ -49,7 +51,7 @@ const MORE_ITEMS = [
 export default function BottomNav({ activeView, onNavigate }) {
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
-  const isMoreActive = MORE_ITEMS.some((m) => m.key === activeView);
+  const isMoreActive = activeView === 'insights' || MORE_ITEMS.some((m) => m.key === activeView);
 
   return (
     <>
@@ -81,7 +83,34 @@ export default function BottomNav({ activeView, onNavigate }) {
               </Drawer.Close>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-2">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-2 space-y-2">
+              {/* Featured full-width row for Insights (leaves clean 3x2 grid below with zero orphan hole) */}
+              <button
+                type="button"
+                onClick={() => { onNavigate('insights'); setMoreOpen(false); }}
+                className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl border text-left transition-all ${
+                  activeView === 'insights'
+                    ? 'bg-[#10B981]/[0.12] border-[#10B981]/45 text-emerald-700 dark:text-[#DCE7E2]'
+                    : 'bg-slate-50 dark:bg-[#121A17] border-slate-100 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <NavIconTile
+                    active={activeView === 'insights'}
+                    className={activeView === 'insights' ? '' : 'bg-white border-slate-200 dark:bg-[#0B0F0E] dark:border-[#1F2D27]'}
+                  >
+                    <InsightsIcon size={20} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
+                  </NavIconTile>
+                  <div className="min-w-0">
+                    <span className="block text-sm font-bold leading-tight">{t('insights') || 'Insights'}</span>
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {t('insights_subtitle') || 'Smart Analytics & Forecast'}
+                    </span>
+                  </div>
+                </div>
+                <AppIcon name="chevron-right" size={16} className="text-[#10B981] shrink-0" />
+              </button>
+
               <div className="grid grid-cols-3 gap-2">
                 {MORE_ITEMS.map(({ key, i18nKey }) => {
                   const active = activeView === key;

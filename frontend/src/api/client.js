@@ -484,6 +484,11 @@ export const syncAPI = {
     restoreVault: (payload) => apiClient.post('/api/sync/vault/restore', payload),
 };
 
+export const insightsAPI = {
+    getInsights: (params = {}) => apiClient.get('/api/insights', { params }),
+    explain: (payload) => apiClient.post('/api/insights/explain', payload, { timeout: 15000 }),
+};
+
 // ── Google Gemini AI API ──────────────────────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = []) =>

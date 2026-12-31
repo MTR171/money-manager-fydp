@@ -10,6 +10,7 @@ import {
   GoalsIcon,
   BillsIcon,
   ReportsIcon,
+  InsightsIcon,
   AiAssistantIcon,
   SettingsIcon,
   NavIconTile,
@@ -25,6 +26,7 @@ const SIDEBAR_ICON_MAP = {
   goals: GoalsIcon,
   bills: BillsIcon,
   reports: ReportsIcon,
+  insights: InsightsIcon,
   'ai-assistant': AiAssistantIcon,
   settings: SettingsIcon,
 };
@@ -38,6 +40,7 @@ export const NAV_ITEMS = [
   { id: 'goals',        label: 'Goals',        i18nKey: 'goals',        icon: 'target',           route: '/goals',        iconColor: 'text-pink-500 dark:text-rose-400' },
   { id: 'bills',        label: 'Bills',        i18nKey: 'bills',        icon: 'receipt',          route: '/bills',        iconColor: 'text-red-400' },
   { id: 'reports',      label: 'Reports',      i18nKey: 'reports',      icon: 'bar-chart-3',      route: '/reports',      iconColor: 'text-sky-500 dark:text-cyan-400' },
+  { id: 'insights',     label: 'Insights',     i18nKey: 'insights',     icon: 'sparkles',         route: '/insights',     iconColor: 'text-[#10B981] dark:text-[#34D399]' },
   { id: 'ai-assistant', label: 'AI Assistant', i18nKey: 'ai_assistant', icon: 'sparkles',         route: '/ai-assistant', iconColor: 'text-[#10B981] dark:text-[#34D399]' },
   { id: 'settings',     label: 'Settings',     i18nKey: 'settings',     icon: 'settings',         route: '/settings',     iconColor: 'text-teal-500 dark:text-emerald-300/80' },
 ];

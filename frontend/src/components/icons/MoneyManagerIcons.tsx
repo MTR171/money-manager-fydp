@@ -393,6 +393,22 @@ export function WeeklyTrendIcon({
   );
 }
 
+export function InsightsIcon({
+  size = 20,
+  className = '',
+  strokeWidth = 1.75,
+  primaryColor = ICON_TOKENS.primary,
+  accentColor = ICON_TOKENS.emerald,
+}: MoneyIconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M12 3.5C8.13 3.5 5 6.63 5 10.5C5 13.06 6.38 15.3 8.43 16.52V18.75C8.43 19.44 8.99 20 9.68 20H14.32C15.01 20 15.57 19.44 15.57 18.75V16.52C17.62 15.3 19 13.06 19 10.5C19 6.63 15.87 3.5 12 3.5Z" stroke={primaryColor} strokeWidth={strokeWidth} fill={accentColor} fillOpacity="0.1" />
+      <path d="M9.25 12.25L11.25 10.25L13 11.75L15 8.75" stroke={accentColor} strokeWidth={strokeWidth} />
+      <path d="M9.5 22H14.5" stroke={primaryColor} strokeWidth={strokeWidth} />
+    </svg>
+  );
+}
+
 export const ICON_REGISTRY = {
   dashboard: DashboardIcon,
   transactions: TransactionsIcon,
@@ -402,6 +418,7 @@ export const ICON_REGISTRY = {
   goals: GoalsIcon,
   bills: BillsIcon,
   reports: ReportsIcon,
+  insights: InsightsIcon,
   aiAssistant: AiAssistantIcon,
   settings: SettingsIcon,
   kpiNetBalance: KpiNetBalanceIcon,

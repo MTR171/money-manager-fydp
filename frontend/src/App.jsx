@@ -5,14 +5,13 @@ import { Drawer } from 'vaul';
 import { Plus, Sparkles, X } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
-  authAPI, transactionsAPI, analyticsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
+  authAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
   checkBackendHealth, updateCachedTransactions, updateCachedDashboard, clearUserHttpCaches, readCachedResponse, getCurrentUserEmail
 } from './api/client';
 import DashboardCards from './components/DashboardCards';
 import ExpenseCharts from './components/ExpenseCharts';
 import TransactionModal from './components/TransactionModal';
 import ImportTransactionsModal from './components/ImportTransactionsModal';
-import AIRecommendations from './components/AIRecommendations';
 import InstallBanner from './components/InstallBanner';
 import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
@@ -29,6 +28,7 @@ const GoalsView    = lazy(() => import('./components/GoalsView'));
 const BudgetsView  = lazy(() => import('./components/BudgetsView'));
 const BillsView    = lazy(() => import('./components/BillsView'));
 const ReportsView  = lazy(() => import('./components/ReportsView'));
+const InsightsView = lazy(() => import('./components/InsightsView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 const WalletsView  = lazy(() => import('./components/WalletsView'));
 const LoansView    = lazy(() => import('./components/LoansView'));
@@ -870,7 +870,7 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
 };
 
 // --- Transaction History ---
-const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassify, onImport, onClearAll, currency }) => {
+const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassify, onImport, onClearAll, currency, initialFilter = null }) => {
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
   const [filterType, setFilterType] = useState('');
@@ -903,6 +903,14 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
   useEffect(() => {
     setCurrentPage(1);
   }, [search, filterCat, filterType, filterDateRange, filterReviewOnly, itemsPerPage]);
+
+  useEffect(() => {
+    if (!initialFilter) return;
+    if (initialFilter.category !== undefined) setFilterCat(initialFilter.category || '');
+    if (initialFilter.type !== undefined) setFilterType(initialFilter.type || '');
+    if (initialFilter.review_only !== undefined) setFilterReviewOnly(Boolean(initialFilter.review_only));
+    setCurrentPage(1);
+  }, [initialFilter]);
 
   const needsReviewCount = transactions.filter(t => t.review_status === 'needs_review').length;
   const activeFilterCount =
@@ -1796,6 +1804,8 @@ export default function App() {
   const undoTimerRef = React.useRef(null);
   const [undoing, setUndoing] = useState(false);
   const [largeInflowBanner, setLargeInflowBanner] = useState(null);
+  const [txNavFilter, setTxNavFilter] = useState(null);
+  const [insightsSummary, setInsightsSummary] = useState(null);
   const [aiTipDismissed, setAiTipDismissed] = useState(() => {
     try {
       return localStorage.getItem('mm_ai_fab_tip_dismissed') === '1';
@@ -2023,10 +2033,14 @@ export default function App() {
     if (!user) return;
     setLoadingRecs(true);
     try {
-      const res = await analyticsAPI.getRecommendations();
-      setRecommendations(res.data);
-    } catch (err) {
-      console.error('Recommendations fetch error:', err);
+      const [recRes, insRes] = await Promise.all([
+        analyticsAPI.getRecommendations().catch(() => ({ data: null })),
+        insightsAPI.getInsights({ scope: 'core' }).catch(() => ({ data: null })),
+      ]);
+      if (recRes?.data) setRecommendations(recRes.data);
+      if (insRes?.data) setInsightsSummary(insRes.data);
+    } catch {
+      // keep prior state on transient error
     } finally {
       setLoadingRecs(false);
     }
@@ -2856,11 +2870,39 @@ export default function App() {
                 }
                 currency={user.currency || 'USD'}
               />
-              <AIRecommendations
-                recommendations={recommendations}
-                onRefresh={fetchRecommendations}
-                loading={loadingRecs}
-              />
+              {/* Sleek single-line Insights status pill replacing bulky Dashboard panel */}
+              {(() => {
+                const count = insightsSummary
+                  ? Number(insightsSummary.alert_count || 0)
+                  : ((recommendations && Array.isArray(recommendations.alerts)) ? recommendations.alerts.length : 0);
+                const hasCritical = insightsSummary?.active_alerts?.some((a) => a.severity === 'critical');
+                const dotCls = hasCritical ? 'bg-[#F43F5E]' : count > 0 ? 'bg-[#F97316]' : 'bg-[#10B981]';
+                const label = count > 0
+                  ? `${count} alert${count !== 1 ? 's' : ''}`
+                  : (t('all_clear') || 'All clear');
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('insights')}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] hover:border-[#10B981]/50 transition-colors text-left"
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${dotCls}`} />
+                      <span className="text-sm font-semibold text-gray-800 dark:text-[#DCE7E2] truncate">
+                        {label}
+                      </span>
+                      {insightsSummary?.safe_to_spend?.available && (
+                        <span className="hidden sm:inline text-xs text-gray-500 dark:text-slate-400 mm-tabular">
+                          · {t('safe_to_spend') || 'Safe to Spend'}: {insightsSummary.safe_to_spend.label}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs font-semibold text-[#10B981] whitespace-nowrap shrink-0">
+                      {t('view_insights') || 'View Insights'} →
+                    </span>
+                  </button>
+                );
+              })()}
             </>
           )}
 
@@ -2931,6 +2973,7 @@ export default function App() {
               }}
               onClearAll={handleClearAllTransactions}
               onClassify={handleClassifyTransaction}
+              initialFilter={txNavFilter}
               currency={user.currency || 'USD'}
             />
           )}
@@ -3003,6 +3046,23 @@ export default function App() {
           {activeView === 'reports' && (
             <Suspense fallback={<ViewFallback />}>
               <ReportsView currency={user.currency || 'BDT'} />
+            </Suspense>
+          )}
+
+          {activeView === 'insights' && (
+            <Suspense fallback={<ViewFallback />}>
+              <InsightsView
+                user={user}
+                currency={user.currency || 'BDT'}
+                initialPeriod={`${dashYear}-${String(dashMonth).padStart(2, '0')}`}
+                onOpenAddTransaction={() => setShowTransactionModal(true)}
+                onNavigate={(view, filter) => {
+                  if (view === 'transactions' && filter) {
+                    setTxNavFilter({ ...filter, _ts: Date.now() });
+                  }
+                  setActiveView(view);
+                }}
+              />
             </Suspense>
           )}
 
