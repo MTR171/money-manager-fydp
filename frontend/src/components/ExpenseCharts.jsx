@@ -71,35 +71,34 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
   const totalPieSpend = pieData.reduce((s, c) => s + Number(c.amount || 0), 0);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-6">
       {/* Expense Breakdown Pie Chart */}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32 }}
         whileHover={{ y: -3 }}
-        className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group"
+        className="bg-white dark:bg-[#121A17] rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200 dark:border-[#1F2D27] relative overflow-hidden group"
       >
-        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-amber-400 via-emerald-500 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
-        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-cyan-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
-        <div className="flex items-center justify-between mb-6 relative z-10">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
-            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#121A17] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
-              <BreakdownIcon size={19} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
+        <div className="absolute top-0 inset-x-0 h-[2px] bg-[#14B8A6]/70" />
+        <div className="flex items-center justify-between mb-3 md:mb-6 relative z-10">
+          <h3 className="text-base md:text-lg font-semibold text-gray-800 dark:text-[#DCE7E2] flex items-center gap-2">
+            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#18221E] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
+              <BreakdownIcon size={18} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             </span>
             {t('expense_breakdown')}
           </h3>
         </div>
         {pieData.length === 0 ? (
-          <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
+          <div className="flex items-center justify-center h-44 text-gray-400 dark:text-[#8EA39A]">
             <div className="text-center">
-              <BreakdownIcon size={42} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
+              <BreakdownIcon size={40} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
               <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (
-          <div className="relative h-[280px]">
-            <ResponsiveContainer width="100%" height={280}>
+          <div className="relative h-[240px] md:h-[280px]">
+            <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={pieData}
@@ -141,30 +140,29 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, delay: 0.08 }}
         whileHover={{ y: -3 }}
-        className="mm-neon-card mm-neon-amber bg-white dark:bg-slate-800/90 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-800 relative overflow-hidden group"
+        className="bg-white dark:bg-[#121A17] rounded-2xl p-4 md:p-6 shadow-sm border border-slate-200 dark:border-[#1F2D27] relative overflow-hidden group"
       >
-        <div className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 shadow-[0_0_12px_rgba(16,185,129,0.5)]" />
-        <div className="pointer-events-none absolute -top-14 -right-14 w-36 h-36 rounded-full bg-amber-400/15 blur-2xl opacity-45 group-hover:opacity-100 transition-opacity duration-300" />
-        <div className="flex items-center justify-between mb-6 relative z-10">
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-emerald-50 flex items-center gap-2.5">
-            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#121A17] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
-              <WeeklyTrendIcon size={19} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
+        <div className="absolute top-0 inset-x-0 h-[2px] bg-[#10B981]/70" />
+        <div className="flex items-center justify-between mb-3 md:mb-6 relative z-10">
+          <h3 className="text-base md:text-lg font-semibold text-gray-800 dark:text-[#DCE7E2] flex items-center gap-2">
+            <span className="inline-flex p-1.5 rounded-lg bg-emerald-50 dark:bg-[#18221E] border border-emerald-200 dark:border-[#1F2D27] text-slate-700 dark:text-[#DCE7E2]">
+              <WeeklyTrendIcon size={18} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" />
             </span>
             {t('weekly_spending_trend')}
           </h3>
-          <div className="flex gap-1.5 bg-[#efe8d8] dark:bg-[#0d1c15] p-1 rounded-xl border border-[#dfd3bc] dark:border-emerald-900/50 shadow-inner">
+          <div className="flex gap-1 bg-[#efe8d8] dark:bg-[#0B0F0E] p-1 rounded-xl border border-[#dfd3bc] dark:border-[#1F2D27]">
             <button
               onClick={() => setActiveChart('bar')}
-              className={`px-3 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
-                activeChart === 'bar' ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white font-semibold shadow-[0_4px_12px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)]' : 'text-gray-600 dark:text-emerald-200/70 hover:text-gray-900 dark:hover:text-white'
+              className={`px-2.5 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
+                activeChart === 'bar' ? 'bg-[#10B981] text-[#052016] font-semibold' : 'text-gray-600 dark:text-[#8EA39A] hover:text-gray-900 dark:hover:text-[#DCE7E2]'
               }`}
             >
               Bar
             </button>
             <button
               onClick={() => setActiveChart('line')}
-              className={`px-3 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
-                activeChart === 'line' ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white font-semibold shadow-[0_4px_12px_rgba(16,185,129,0.4),inset_0_1px_0_rgba(255,255,255,0.4)]' : 'text-gray-600 dark:text-emerald-200/70 hover:text-gray-900 dark:hover:text-white'
+              className={`px-2.5 py-1 text-xs rounded-lg transition-all outline-none focus:outline-none ${
+                activeChart === 'line' ? 'bg-[#10B981] text-[#052016] font-semibold' : 'text-gray-600 dark:text-[#8EA39A] hover:text-gray-900 dark:hover:text-[#DCE7E2]'
               }`}
             >
               Line
@@ -172,14 +170,15 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
           </div>
         </div>
         {weeklyData.length === 0 ? (
-          <div className="flex items-center justify-center h-48 text-gray-400 dark:text-emerald-200/50">
+          <div className="flex items-center justify-center h-44 text-gray-400 dark:text-[#8EA39A]">
             <div className="text-center">
-              <WeeklyTrendIcon size={42} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
+              <WeeklyTrendIcon size={40} strokeWidth={1.75} primaryColor="currentColor" accentColor="#10B981" className="mx-auto mb-2 opacity-40" />
               <p className="text-sm">{t('no_expense_data')}</p>
             </div>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
+          <div className="h-[240px] md:h-[280px]">
+          <ResponsiveContainer width="100%" height="100%">
             {activeChart === 'bar' ? (
               <BarChart data={weeklyData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
                 <defs>
@@ -219,6 +218,7 @@ const ExpenseCharts = ({ categoryBreakdown = [], weeklyTrend = [], monthlyIncome
               </AreaChart>
             )}
           </ResponsiveContainer>
+          </div>
         )}
       </motion.div>
     </div>

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { Bell } from 'lucide-react';
 import AppIcon from '../components/AppIcon';
 import { budgetsAPI, billsAPI } from '../api/client';
 
@@ -472,15 +473,15 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen(prev => !prev)}
-        className="relative p-2 hover:bg-[#efe8d8] dark:hover:bg-emerald-950/60 rounded-xl transition-colors outline-none focus:outline-none"
+        className="relative p-1.5 sm:p-2 shrink-0 hover:bg-[#efe8d8] dark:hover:bg-[#18221E] rounded-xl transition-colors outline-none focus:outline-none"
         title="Notifications & Smart Alerts"
-        aria-label="Notifications"
+        aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
       >
-        <AppIcon name="bell" size={19} className="text-gray-600 dark:text-emerald-200" />
+        <Bell size={19} strokeWidth={1.75} className="text-gray-600 dark:text-[#DCE7E2]" />
         {unreadCount > 0 && (
           <span
-            className={`absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center shadow-xs ${
-              hasCriticalUnread ? 'bg-red-500 animate-pulse' : 'bg-emerald-600'
+            className={`absolute top-0.5 right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9.5px] font-bold text-white flex items-center justify-center ring-2 ring-white dark:ring-[#0B0F0E] ${
+              hasCriticalUnread ? 'bg-[#F43F5E]' : 'bg-[#10B981] text-[#052016]'
             }`}
           >
             {unreadCount > 9 ? '9+' : unreadCount}

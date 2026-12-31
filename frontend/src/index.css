@@ -356,7 +356,7 @@ html.dark .mm-neon-rose:hover {
 /* ── Floating Action Pair (Ask AI pill + Quick-Add circle) ─────────────────── */
 
 .mm-fab-anchor {
-    bottom: calc(var(--bottom-nav-h, 64px) + max(0.75rem, env(safe-area-inset-bottom, 0px)) + 12px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
 }
 
 .mm-fab-anchor-above-pager {

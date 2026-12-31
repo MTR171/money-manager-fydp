@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { Plus, Sparkles, X } from 'lucide-react';
+import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
   authAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
@@ -1806,6 +1806,15 @@ export default function App() {
   const [largeInflowBanner, setLargeInflowBanner] = useState(null);
   const [txNavFilter, setTxNavFilter] = useState(null);
   const [insightsSummary, setInsightsSummary] = useState(null);
+  const [dashFlowScope, setDashFlowScope] = useState('core'); // 'core' | 'all'
+  const [showDashMonthPicker, setShowDashMonthPicker] = useState(false);
+  const [dismissedWarnings, setDismissedWarnings] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('mm_dismissed_periodic_warnings') || '{}');
+    } catch {
+      return {};
+    }
+  });
   const [aiTipDismissed, setAiTipDismissed] = useState(() => {
     try {
       return localStorage.getItem('mm_ai_fab_tip_dismissed') === '1';
@@ -2657,7 +2666,7 @@ export default function App() {
           className={
             activeView === 'transactions'
               ? 'flex-1 min-h-0 flex flex-col overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+max(0.75rem,env(safe-area-inset-bottom,0px))+2px)] md:overflow-auto md:pb-20'
-              : 'flex-1 overflow-auto pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-20'
+              : 'flex-1 overflow-auto pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:pb-20'
           }
         >
           <motion.div
@@ -2668,7 +2677,7 @@ export default function App() {
             className={
               activeView === 'transactions'
                 ? 'flex-1 min-h-0 flex flex-col w-full max-w-[1550px] mx-auto px-3 pt-2 pb-1.5 md:px-6 md:py-4 md:space-y-4'
-                : 'w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4'
+                : 'w-full max-w-[1550px] mx-auto px-3 sm:px-4 md:px-6 py-3 md:py-4 space-y-3 md:space-y-4'
             }
           >
           {largeInflowBanner && (() => {
@@ -2706,48 +2715,336 @@ export default function App() {
             );
           })()}
 
-          {activeView === 'dashboard' && (
-            <>
-              {/* ── Auto-detected Periodic Earmarked Warning (~21 days ahead) ── */}
-              {Array.isArray(dashboardData?.periodic_warnings) && dashboardData.periodic_warnings.length > 0 && (() => {
-                const w = dashboardData.periodic_warnings[0];
-                const sym = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[user.currency || 'BDT'] || '৳';
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-amber-50/90 dark:bg-[#121A17] border border-amber-200 dark:border-amber-500/35 text-xs">
-                    <span className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium mm-tabular">
-                      <AppIcon name="calendar" size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                      Upcoming <strong>{w.title}</strong> in {w.days_until === 0 ? 'today' : `${w.days_until}d`} · Est. {sym}{Number(w.expected_min).toLocaleString('en-US')}–{sym}{Number(w.expected_max).toLocaleString('en-US')}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700/50">
-                      {w.tag || 'Separate / Earmarked'}
-                    </span>
-                  </div>
-                );
-              })()}
+          {activeView === 'dashboard' && (() => {
+            const sym = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[user.currency || 'BDT'] || '৳';
+            const monthShortNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const activeMonthLabel = `${monthShortNames[(dashMonth - 1 + 12) % 12]} ${dashYear}`;
 
-              {/* ── Dashboard Period Filter Bar ── */}
-              <div className="mm-neon-card flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
-                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  <AppIcon name="calendar" size={16} className="text-emerald-500 dark:text-emerald-400" />
+            const shiftDashMonth = (delta) => {
+              const dt = new Date(dashYear, dashMonth - 1 + delta, 1);
+              const nextM = dt.getMonth() + 1;
+              const nextY = dt.getFullYear();
+              userPickedPeriodRef.current = true;
+              setAutoFallbackMonth(false);
+              setDashScope('month');
+              setDashMonth(nextM);
+              setDashYear(nextY);
+              setDashFilterActive(true);
+              fetchDashboard({ month: nextM, year: nextY });
+            };
+
+            // Read-time Core classifier mirroring backend/ml/adaptive_budget.py (zero DB mutations)
+            const isExcludedCoreFlow = (tx) => {
+              if (!tx) return false;
+              if (tx.flow_class === 'earmarked_pass_through' || tx.flow_class === 'debt_or_transfer') return true;
+              if (tx.flow_class === 'base_recurring' || tx.flow_class === 'irregular_one_off') return false;
+              const cat = String(tx.category || '').toLowerCase();
+              const note = String(tx.note || '').toLowerCase();
+              const combined = `${cat} ${note}`;
+              if (cat === 'semester/exam fees' || cat === 'edu fee (separate)') return true;
+              if (/(\bdhar\b|\bloan\b|bkash loan|nagad loan|payback|repay|\blend\b|\blent\b|borrow|\bowed\b|\bowe\b|transfer|ধার|লোন|পাওনা|দেনা|শোধ)/.test(note)) return true;
+              if (/(\bedu\b|education|tuition\s*fee|semester|exam|registration|\breg\b|retake|admission|\bfee\b|\bfees\b|\bmeem\b|held[\s-]*for|form\s*fill|সেমিস্টার|পরীক্ষা|রেজিস্ট্রেশন|রিটেক|ভর্তি)/.test(combined)) {
+                if (String(tx.type || '').toLowerCase() === 'income' && cat === 'tuition/part-time' && !note.includes('fee') && !note.includes('meem')) return false;
+                return true;
+              }
+              if (cat === 'utilities' && Number(tx.amount || 0) >= 15000) return true;
+              return false;
+            };
+
+            // Derive non-destructive Core view over active dashboardData
+            let effectiveDashboard = dashboardData;
+            let earmarkedInAmount = 0;
+            if (dashboardData && dashFlowScope === 'core' && Array.isArray(transactions) && transactions.length > 0) {
+              const targetM = dashboardData.current_month?.month || dashMonth;
+              const targetY = dashboardData.current_month?.year || dashYear;
+              const scopeRows = transactions.filter((tx) => {
+                if (dashScope === 'all') return true;
+                const d = new Date(tx.date);
+                return !Number.isNaN(d.getTime()) && d.getFullYear() === targetY && (d.getMonth() + 1) === targetM;
+              });
+              if (scopeRows.length > 0) {
+                let cInc = 0;
+                let cExp = 0;
+                const catMap = {};
+                const weekMap = { 'W1 (1-7)': 0, 'W2 (8-14)': 0, 'W3 (15-21)': 0, 'W4 (22+)': 0 };
+                scopeRows.forEach((tx) => {
+                  const amt = Number(tx.amount || 0);
+                  const excluded = isExcludedCoreFlow(tx);
+                  if (excluded) {
+                    if (tx.type === 'income') earmarkedInAmount += amt;
+                    return;
+                  }
+                  if (tx.type === 'income') cInc += amt;
+                  else {
+                    cExp += amt;
+                    const catName = tx.category || 'Other';
+                    catMap[catName] = (catMap[catName] || 0) + amt;
+                    const day = new Date(tx.date).getDate();
+                    const wk = day <= 7 ? 'W1 (1-7)' : day <= 14 ? 'W2 (8-14)' : day <= 21 ? 'W3 (15-21)' : 'W4 (22+)';
+                    weekMap[wk] += amt;
+                  }
+                });
+                const cRate = cInc > 0 ? ((cInc - cExp) / cInc) * 100 : 0;
+                const cBreakdown = Object.entries(catMap)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([category, amount]) => ({
+                    category,
+                    amount: Math.round(amount * 100) / 100,
+                    percentage: cExp > 0 ? Math.round((amount / cExp) * 1000) / 10 : 0,
+                  }));
+                const cWeekly = dashScope === 'all'
+                  ? (dashboardData.weekly_trend || [])
+                  : Object.entries(weekMap).map(([week, amount]) => ({ week, amount: Math.round(amount * 100) / 100 }));
+                effectiveDashboard = {
+                  ...dashboardData,
+                  current_month: {
+                    ...dashboardData.current_month,
+                    total_income: Math.round(cInc * 100) / 100,
+                    total_expense: Math.round(cExp * 100) / 100,
+                    period_net: Math.round((cInc - cExp) * 100) / 100,
+                    savings_rate: Math.round(cRate * 100) / 100,
+                  },
+                  category_breakdown: cBreakdown,
+                  weekly_trend: cWeekly,
+                };
+              }
+            }
+
+            const rawWarning = Array.isArray(dashboardData?.periodic_warnings) && dashboardData.periodic_warnings.length > 0
+              ? dashboardData.periodic_warnings[0]
+              : null;
+            const warningDismissKey = rawWarning ? `${user?.id || 'anon'}:${rawWarning.id}:${rawWarning.expected_date}` : null;
+            const showPeriodicWarning = rawWarning && warningDismissKey && !dismissedWarnings[warningDismissKey];
+            const formatExpectedCycle = (w) => {
+              if (!w?.expected_date) return '';
+              const d = new Date(`${w.expected_date}T00:00:00`);
+              const monYr = !Number.isNaN(d.getTime())
+                ? d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                : w.expected_date;
+              if (w.source === 'manual' || Number(w.days_until) <= 1) {
+                return `Expected ${monYr}`;
+              }
+              return `in ${w.days_until}d · ${monYr}`;
+            };
+
+            return (
+            <>
+              {/* ── Compact Upcoming Periodic Earmarked Banner ── */}
+              {showPeriodicWarning && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-amber-50/90 dark:bg-[#121A17] border border-amber-200 dark:border-[#1F2D27] text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('insights')}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                  >
+                    <Calendar size={15} strokeWidth={1.75} className="text-[#F97316] shrink-0" />
+                    <span className="min-w-0 truncate text-amber-900 dark:text-[#DCE7E2] mm-tabular">
+                      <strong>{rawWarning.title}</strong> · {formatExpectedCycle(rawWarning)} · Est. {sym}{Number(rawWarning.expected_min).toLocaleString('en-US')}–{sym}{Number(rawWarning.expected_max).toLocaleString('en-US')}
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F97316]/15 text-[#F97316] border border-[#F97316]/30 whitespace-nowrap">
+                      Separate
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Dismiss upcoming fee banner"
+                      onClick={() => {
+                        const next = { ...dismissedWarnings, [warningDismissKey]: true };
+                        setDismissedWarnings(next);
+                        try { localStorage.setItem('mm_dismissed_periodic_warnings', JSON.stringify(next)); } catch {}
+                      }}
+                      className="p-1 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-[#DCE7E2]"
+                    >
+                      <X size={14} strokeWidth={1.75} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* ── Mobile (< md): Slim 1-line Period bar + Core | All toggle ── */}
+              <div className="md:hidden space-y-2">
+                <div className="h-11 px-2 rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <button
+                      type="button"
+                      aria-label="Previous month"
+                      onClick={() => shiftDashMonth(-1)}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-600 dark:text-[#DCE7E2] hover:bg-gray-100 dark:hover:bg-[#18221E]"
+                    >
+                      <ChevronLeft size={16} strokeWidth={1.75} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowDashMonthPicker(true)}
+                      className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-xs font-bold text-gray-800 dark:text-[#DCE7E2] hover:bg-gray-100 dark:hover:bg-[#18221E] whitespace-nowrap"
+                    >
+                      <Calendar size={14} strokeWidth={1.75} className="text-[#10B981]" />
+                      <span>{dashScope === 'all' ? (t('all_time') || 'All Time') : activeMonthLabel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next month"
+                      onClick={() => shiftDashMonth(1)}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-600 dark:text-[#DCE7E2] hover:bg-gray-100 dark:hover:bg-[#18221E]"
+                    >
+                      <ChevronRight size={16} strokeWidth={1.75} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F0E] border border-slate-200 dark:border-[#1F2D27]">
+                      {[
+                        { id: 'core', label: 'Core' },
+                        { id: 'all', label: 'All' },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDashFlowScope(opt.id)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                            dashFlowScope === opt.id
+                              ? 'bg-[#10B981] text-[#052016]'
+                              : 'text-gray-500 dark:text-[#8EA39A]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (dashScope === 'all') {
+                          const nowD = new Date();
+                          userPickedPeriodRef.current = true;
+                          setAutoFallbackMonth(false);
+                          setDashScope('month');
+                          setDashFilterActive(false);
+                          setDashMonth(nowD.getMonth() + 1);
+                          setDashYear(nowD.getFullYear());
+                          fetchDashboard(null);
+                        } else {
+                          userPickedPeriodRef.current = true;
+                          setAutoFallbackMonth(false);
+                          setDashScope('all');
+                          setDashFilterActive(false);
+                          fetchDashboard({ scope: 'all' });
+                        }
+                      }}
+                      className={`px-2.5 h-8 rounded-xl text-[11px] font-semibold border transition-colors whitespace-nowrap ${
+                        dashScope === 'all'
+                          ? 'bg-[#10B981] text-[#052016] border-[#10B981]'
+                          : 'bg-slate-50 dark:bg-[#0B0F0E] text-gray-600 dark:text-[#8EA39A] border-slate-200 dark:border-[#1F2D27]'
+                      }`}
+                    >
+                      {t('all_time')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Portaled mobile month-year picker sheet (16px inputs prevent iOS auto-zoom) */}
+              {showDashMonthPicker && createPortal(
+                <>
+                  <div className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm" onClick={() => setShowDashMonthPicker(false)} aria-hidden="true" />
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Choose Dashboard Period"
+                    className="fixed bottom-0 left-0 right-0 z-[80] mx-auto w-full max-w-md bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-200 dark:border-[#1F2D27] p-5 space-y-4"
+                    style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-base font-bold text-gray-900 dark:text-[#DCE7E2]">Select Period</h3>
+                      <button type="button" onClick={() => setShowDashMonthPicker(false)} className="p-1.5 rounded-lg text-gray-400">
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <select
+                        value={dashMonth}
+                        onChange={(e) => {
+                          const m = Number(e.target.value);
+                          userPickedPeriodRef.current = true;
+                          setAutoFallbackMonth(false);
+                          setDashScope('month');
+                          setDashMonth(m);
+                          setDashFilterActive(true);
+                          fetchDashboard({ month: m, year: dashYear });
+                        }}
+                        className="h-11 px-3 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-[16px] text-gray-900 dark:text-[#DCE7E2]"
+                      >
+                        {['January','February','March','April','May','June','July','August','September','October','November','December'].map((label, idx) => (
+                          <option key={label} value={idx + 1}>{label}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={dashYear}
+                        onChange={(e) => {
+                          const y = Number(e.target.value);
+                          userPickedPeriodRef.current = true;
+                          setAutoFallbackMonth(false);
+                          setDashScope('month');
+                          setDashYear(y);
+                          setDashFilterActive(true);
+                          fetchDashboard({ month: dashMonth, year: y });
+                        }}
+                        className="h-11 px-3 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-[16px] text-gray-900 dark:text-[#DCE7E2]"
+                      >
+                        {[2024, 2025, 2026, 2027].map((y) => (
+                          <option key={y} value={y}>{y}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowDashMonthPicker(false)}
+                      className="w-full py-2.5 rounded-xl bg-[#10B981] text-[#052016] text-sm font-semibold"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </>,
+                document.body
+              )}
+
+              {/* ── Desktop (>= md): Full Period Filter Bar (calm dark emerald tokens) ── */}
+              <div className="hidden md:flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#121A17] px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-[#1F2D27] shadow-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-[#DCE7E2]">
+                  <Calendar size={15} strokeWidth={1.75} className="text-[#10B981]" />
                   <span>{t('period_filter')}:</span>
                   {dashScope === 'all' ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30">
                       {t('all_time')}
                     </span>
                   ) : dashFilterActive ? (
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#10B981]/15 text-[#10B981] border border-[#10B981]/30">
                       {autoFallbackMonth ? 'Latest Active: ' : ''}
                       {new Date(dashYear, dashMonth - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                     </span>
                   ) : (
-                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#18221E] text-slate-600 dark:text-[#8EA39A] border border-transparent dark:border-[#1F2D27]">
                       {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
                     </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Quick Presets */}
+                  <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F0E] border border-slate-200 dark:border-[#1F2D27]">
+                    {[{ id: 'core', label: 'Core' }, { id: 'all', label: 'All' }].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDashFlowScope(opt.id)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                          dashFlowScope === opt.id ? 'bg-[#10B981] text-[#052016]' : 'text-gray-500 dark:text-[#8EA39A]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -2762,8 +3059,8 @@ export default function App() {
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all outline-none focus:outline-none ${
                       dashScope === 'month' && !dashFilterActive
-                        ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
-                        : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
+                        ? 'bg-[#10B981] text-[#052016] border-[#10B981]'
+                        : 'bg-[#f6f1e6] dark:bg-[#0B0F0E] text-slate-600 dark:text-[#8EA39A] border-[#e0d5be] dark:border-[#1F2D27] hover:border-[#10B981]/50'
                     }`}
                   >
                     {t('this_month')}
@@ -2786,8 +3083,8 @@ export default function App() {
                         dashScope === 'month' && dashFilterActive &&
                         dashMonth === dashboardData.current_month.latest_active_month.month &&
                         dashYear === dashboardData.current_month.latest_active_month.year
-                          ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
-                          : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
+                          ? 'bg-[#10B981] text-[#052016] border-[#10B981]'
+                          : 'bg-[#f6f1e6] dark:bg-[#0B0F0E] text-slate-600 dark:text-[#8EA39A] border-[#e0d5be] dark:border-[#1F2D27] hover:border-[#10B981]/50'
                       }`}
                     >
                       {new Date(
@@ -2809,8 +3106,8 @@ export default function App() {
                     }}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all outline-none focus:outline-none ${
                       dashScope === 'all'
-                        ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white border-emerald-500 shadow-[0_4px_14px_-2px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.4)]'
-                        : 'bg-[#f6f1e6] dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-[#e0d5be] dark:border-slate-700 hover:border-emerald-400'
+                        ? 'bg-[#10B981] text-[#052016] border-[#10B981]'
+                        : 'bg-[#f6f1e6] dark:bg-[#0B0F0E] text-slate-600 dark:text-[#8EA39A] border-[#e0d5be] dark:border-[#1F2D27] hover:border-[#10B981]/50'
                     }`}
                   >
                     {t('all_time')}
@@ -2827,7 +3124,7 @@ export default function App() {
                       setDashFilterActive(true);
                       fetchDashboard({ month: m, year: dashYear });
                     }}
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-slate-700 dark:text-[#DCE7E2] focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                   >
                     {[
                       'January', 'February', 'March', 'April', 'May', 'June',
@@ -2847,7 +3144,7 @@ export default function App() {
                       setDashFilterActive(true);
                       fetchDashboard({ month: dashMonth, year: y });
                     }}
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-slate-700 dark:text-[#DCE7E2] focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                   >
                     {[2024, 2025, 2026, 2027].map((y) => (
                       <option key={y} value={y}>{y}</option>
@@ -2857,16 +3154,20 @@ export default function App() {
               </div>
 
               <DashboardCards
-                dashboardData={dashboardData}
+                dashboardData={effectiveDashboard}
                 currency={user.currency || 'USD'}
+                flowScope={dashFlowScope}
+                earmarkedInAmount={earmarkedInAmount}
+                onOpenInsights={() => setActiveView('insights')}
+                onOpenUntagged={() => setActiveView('transactions')}
               />
               <ExpenseCharts
-                categoryBreakdown={(dashboardData && dashboardData.category_breakdown) || []}
-                weeklyTrend={(dashboardData && dashboardData.weekly_trend) || []}
+                categoryBreakdown={(effectiveDashboard && effectiveDashboard.category_breakdown) || []}
+                weeklyTrend={(effectiveDashboard && effectiveDashboard.weekly_trend) || []}
                 monthlyIncome={
                   dashScope === 'all'
-                    ? ((dashboardData && dashboardData.current_month && dashboardData.current_month.total_income) || user.monthly_income || 0)
-                    : (user.monthly_income || (dashboardData && dashboardData.current_month && dashboardData.current_month.total_income) || 0)
+                    ? ((effectiveDashboard && effectiveDashboard.current_month && effectiveDashboard.current_month.total_income) || user.monthly_income || 0)
+                    : ((effectiveDashboard && effectiveDashboard.current_month && effectiveDashboard.current_month.total_income) || user.monthly_income || 0)
                 }
                 currency={user.currency || 'USD'}
               />
@@ -2904,7 +3205,8 @@ export default function App() {
                 );
               })()}
             </>
-          )}
+            );
+          })()}
 
           {activeView === 'transactions' && (
             <TransactionHistory
@@ -3176,10 +3478,10 @@ export default function App() {
                     tabIndex={hideFab ? -1 : 0}
                     aria-label={aiAriaLabel}
                     style={{ touchAction: 'manipulation' }}
-                    className="relative h-12 min-h-[48px] px-4 rounded-full bg-[#131F1B]/[0.92] backdrop-blur-md text-white text-[13px] font-semibold tracking-tight flex items-center gap-2 whitespace-nowrap active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
+                    className="relative h-11 min-h-[44px] px-3.5 md:h-12 md:min-h-[48px] md:px-4 rounded-full bg-[#131F1B]/[0.92] backdrop-blur-md text-white text-[12.5px] md:text-[13px] font-semibold tracking-tight flex items-center gap-1.5 md:gap-2 whitespace-nowrap active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
                   >
                     <Sparkles
-                      size={18}
+                      size={16}
                       strokeWidth={2}
                       className="text-[#34D399] shrink-0 mm-ai-sparkle-once"
                       aria-hidden="true"
@@ -3196,9 +3498,9 @@ export default function App() {
               tabIndex={hideFab ? -1 : 0}
               aria-label={addAriaLabel}
               style={{ touchAction: 'manipulation' }}
-              className="md:hidden h-[52px] w-[52px] rounded-full bg-[#10B981] hover:bg-[#34D399] text-[#052016] shadow-[0_6px_20px_rgba(16,185,129,0.28)] flex items-center justify-center shrink-0 active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
+              className="md:hidden h-12 w-12 rounded-full bg-[#10B981] hover:bg-[#34D399] text-[#052016] shadow-[0_6px_20px_rgba(16,185,129,0.28)] flex items-center justify-center shrink-0 active:scale-95 transition-transform outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0F0E]"
             >
-              <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
+              <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
             </button>
           </div>
         );
