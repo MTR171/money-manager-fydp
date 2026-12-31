@@ -91,10 +91,11 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
 
   // ── Profile form ──────────────────────────────────────────────────────────
   const [profile, setProfile] = useState({
-    full_name:           (user && user.full_name)            || '',
-    monthly_income:      (user && user.monthly_income)       || '',
-    target_savings_goal: (user && user.target_savings_goal)  || '',
-    currency:            (user && user.currency)             || 'BDT',
+    full_name:                (user && user.full_name)                || '',
+    monthly_income:           (user && user.monthly_income)           || '',
+    monthly_base_income_hint: (user && user.monthly_base_income_hint) || '',
+    target_savings_goal:      (user && user.target_savings_goal)      || '',
+    currency:                 (user && user.currency)                 || 'BDT',
   });
   const [profileLoading, setProfileLoading] = useState(false);
 
@@ -254,10 +255,11 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
   useEffect(() => {
     if (user) {
       setProfile({
-        full_name:           user.full_name            || '',
-        monthly_income:      user.monthly_income        || '',
-        target_savings_goal: user.target_savings_goal   || '',
-        currency:            user.currency              || 'BDT',
+        full_name:                user.full_name                || '',
+        monthly_income:           user.monthly_income           || '',
+        monthly_base_income_hint: user.monthly_base_income_hint || '',
+        target_savings_goal:      user.target_savings_goal      || '',
+        currency:                 user.currency                 || 'BDT',
       });
       setPwd(prev => ({ ...prev, email: user.email || '' }));
     }
@@ -284,10 +286,11 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
     e.preventDefault();
     setProfileLoading(true);
     const payload = {
-      full_name:           profile.full_name,
-      monthly_income:      parseFloat(profile.monthly_income)      || 0,
-      target_savings_goal: parseFloat(profile.target_savings_goal) || 0,
-      currency:            profile.currency,
+      full_name:                profile.full_name,
+      monthly_income:           parseFloat(profile.monthly_income)           || 0,
+      monthly_base_income_hint: parseFloat(profile.monthly_base_income_hint) || 0,
+      target_savings_goal:      parseFloat(profile.target_savings_goal)      || 0,
+      currency:                 profile.currency,
     };
     const saveOffline = () => {
       enqueue({ entity: 'profile', op: 'UPDATE', payload });
@@ -730,6 +733,24 @@ export default function SettingsView({ user, onUpdate, onForceSync, onDataReset 
                   </div>
                 </Field>
               </div>
+
+              <Field
+                label={`Monthly Allowance / Base Income Hint (${activeCurrencySymbol})`}
+                hint="Optional. Keeps adaptive student budgets grounded without counting semester/edu fees."
+              >
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-400 text-sm font-bold select-none">
+                    {activeCurrencySymbol}
+                  </span>
+                  <input
+                    type="number" min="0" step="100"
+                    className={`${inputCls} pl-9`}
+                    value={profile.monthly_base_income_hint}
+                    onChange={e => setProfile(p => ({ ...p, monthly_base_income_hint: e.target.value }))}
+                    placeholder="e.g. 15000 (optional)"
+                  />
+                </div>
+              </Field>
 
               <Field label="Preferred Currency" hint="Dynamically updates currency icons and formatting across the entire app.">
                 <div className="relative">

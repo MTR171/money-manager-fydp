@@ -786,11 +786,12 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
 };
 
 // --- Transaction History ---
-const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport, onClearAll, currency }) => {
+const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassify, onImport, onClearAll, currency }) => {
   const [search, setSearch] = useState('');
   const [filterCat, setFilterCat] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterDateRange, setFilterDateRange] = useState('all');
+  const [filterReviewOnly, setFilterReviewOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -800,7 +801,9 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, filterCat, filterType, filterDateRange]);
+  }, [search, filterCat, filterType, filterDateRange, filterReviewOnly]);
+
+  const needsReviewCount = transactions.filter(t => t.review_status === 'needs_review').length;
 
   const now = new Date();
   const filtered = transactions.filter(t => {
@@ -810,6 +813,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
     const matchSearch = !search || noteText.includes(q) || catText.includes(q);
     const matchCat    = !filterCat  || t.category === filterCat;
     const matchType   = !filterType || t.type === filterType;
+    const matchReview = !filterReviewOnly || t.review_status === 'needs_review';
     let   matchDate   = true;
     if (filterDateRange === 'this_month') {
       const d = new Date(t.date);
@@ -817,7 +821,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
     } else if (filterDateRange === 'last_30') {
       matchDate = (now - new Date(t.date)) <= 30 * 24 * 60 * 60 * 1000;
     }
-    return matchSearch && matchCat && matchType && matchDate;
+    return matchSearch && matchCat && matchType && matchReview && matchDate;
   });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
@@ -928,6 +932,19 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100">Transaction History</h3>
           <div className="flex items-center gap-2 flex-wrap">
+            {needsReviewCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setFilterReviewOnly((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                  filterReviewOnly
+                    ? 'bg-amber-500 text-slate-950 border-amber-500'
+                    : 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 hover:bg-amber-100 dark:hover:bg-amber-950/70'
+                }`}
+              >
+                <AppIcon name="alert-triangle" size={13} /> Review ({needsReviewCount})
+              </button>
+            )}
             <button
               onClick={() => setShowImportModal(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/50 hover:bg-teal-100 dark:hover:bg-teal-950/80 border border-teal-200 dark:border-teal-800 rounded-lg transition-colors"
@@ -970,8 +987,8 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
             <option value="income">Income</option>
             <option value="expense">Expense</option>
           </select>
-          {(search || filterCat || filterType || filterDateRange !== 'all') && (
-            <button onClick={() => { setSearch(''); setFilterCat(''); setFilterType(''); setFilterDateRange('all'); }} className="px-3 py-2 text-sm text-gray-500 dark:text-emerald-300 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex items-center gap-1">
+          {(search || filterCat || filterType || filterDateRange !== 'all' || filterReviewOnly) && (
+            <button onClick={() => { setSearch(''); setFilterCat(''); setFilterType(''); setFilterDateRange('all'); setFilterReviewOnly(false); }} className="px-3 py-2 text-sm text-gray-500 dark:text-emerald-300 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-xl transition-colors flex items-center gap-1">
               <AppIcon name="x" size={14} /> Clear
             </button>
           )}
@@ -1023,8 +1040,13 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
                             <p className="text-sm font-semibold text-gray-900 dark:text-emerald-50 truncate">
                               {primaryText}
                             </p>
-                            <p className="text-xs text-gray-500 dark:text-slate-400 truncate mt-0.5">
-                              {subtitleText}
+                            <p className="text-xs text-gray-500 dark:text-slate-400 truncate mt-0.5 flex items-center gap-1.5">
+                              <span className="truncate">{subtitleText}</span>
+                              {t.review_status === 'needs_review' && (
+                                <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60">
+                                  Review
+                                </span>
+                              )}
                             </p>
                           </div>
 
@@ -1223,6 +1245,36 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onImport,
                           <p className="text-gray-800 dark:text-emerald-50 break-words">{noteText}</p>
                         </div>
                       )}
+                      {onClassify && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-white/10">
+                          <span className="block text-xs text-gray-500 dark:text-slate-400 mb-2">
+                            Quick Classify {tx.review_status === 'needs_review' ? '· Needs Review' : ''}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { onClassify(tx.id, { flow_class: 'base_recurring', review_status: 'ok' }); setDetailTransaction(null); }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-[#18221E] text-emerald-700 dark:text-[#10B981] border border-emerald-200 dark:border-[#1F2D27]"
+                            >
+                              Regular / OK
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { onClassify(tx.id, { flow_class: 'earmarked_pass_through', review_status: 'ok' }); setDetailTransaction(null); }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60"
+                            >
+                              Edu / Separate
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { onClassify(tx.id, { flow_class: 'debt_or_transfer', review_status: 'ok' }); setDetailTransaction(null); }}
+                              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10"
+                            >
+                              Loan / Transfer
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1404,6 +1456,7 @@ export default function App() {
   const [undoToast, setUndoToast] = useState(null);
   const undoTimerRef = React.useRef(null);
   const [undoing, setUndoing] = useState(false);
+  const [largeInflowBanner, setLargeInflowBanner] = useState(null);
   const [aiTipDismissed, setAiTipDismissed] = useState(() => {
     try {
       return localStorage.getItem('mm_ai_fab_tip_dismissed') === '1';
@@ -1938,7 +1991,31 @@ export default function App() {
     fetchTransactions(true);
     fetchRecommendations();
     showNotification('Transaction added successfully!');
+    if (result?.transaction?.large_inflow_prompt && result?.transaction?.id) {
+      setLargeInflowBanner({
+        id: result.transaction.id,
+        amount: result.transaction.amount,
+      });
+    }
   };
+
+  const handleClassifyTransaction = useCallback(async (txId, classifyPayload) => {
+    try {
+      await transactionsAPI.classify(txId, classifyPayload);
+      setTransactions((prev) => prev.map((t) => (t.id === txId ? { ...t, ...classifyPayload } : t)));
+      setLargeInflowBanner((prev) => (prev && prev.id === txId ? null : prev));
+      fetchDashboard();
+      showNotification(
+        classifyPayload.flow_class === 'earmarked_pass_through'
+          ? 'Marked as Separate / Earmarked!'
+          : classifyPayload.flow_class === 'debt_or_transfer'
+          ? 'Marked as Loan / Transfer!'
+          : 'Classification saved!'
+      );
+    } catch {
+      showNotification('Could not update classification right now.', 'error');
+    }
+  }, [fetchDashboard]);
 
   const handleBatchSaved = useCallback((result, idempotencyKey) => {
     if (result?.skipped_duplicate_batch) {
@@ -2221,8 +2298,60 @@ export default function App() {
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4"
           >
+          {largeInflowBanner && (() => {
+            const sym = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[user.currency || 'BDT'] || '৳';
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-white dark:bg-[#121A17] border border-amber-300/60 dark:border-amber-500/35 text-xs">
+                <span className="font-semibold text-gray-800 dark:text-emerald-50 mm-tabular">
+                  {sym}{Number(largeInflowBanner.amount).toLocaleString('en-US')} received — classify for clean budgets:
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => handleClassifyTransaction(largeInflowBanner.id, { flow_class: 'base_recurring', review_status: 'ok' })}
+                    className="px-2.5 py-1 rounded-lg bg-[#10B981] text-[#052016] font-semibold"
+                  >
+                    Regular
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleClassifyTransaction(largeInflowBanner.id, { flow_class: 'earmarked_pass_through', review_status: 'ok' })}
+                    className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 font-semibold"
+                  >
+                    Edu Fee / Separate
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss banner"
+                    onClick={() => setLargeInflowBanner(null)}
+                    className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
+                  >
+                    <AppIcon name="x" size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
           {activeView === 'dashboard' && (
             <>
+              {/* ── Auto-detected Periodic Earmarked Warning (~21 days ahead) ── */}
+              {Array.isArray(dashboardData?.periodic_warnings) && dashboardData.periodic_warnings.length > 0 && (() => {
+                const w = dashboardData.periodic_warnings[0];
+                const sym = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[user.currency || 'BDT'] || '৳';
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-amber-50/90 dark:bg-[#121A17] border border-amber-200 dark:border-amber-500/35 text-xs">
+                    <span className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium mm-tabular">
+                      <AppIcon name="calendar" size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                      Upcoming <strong>{w.title}</strong> in {w.days_until === 0 ? 'today' : `${w.days_until}d`} · Est. {sym}{Number(w.expected_min).toLocaleString('en-US')}–{sym}{Number(w.expected_max).toLocaleString('en-US')}
+                    </span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-700/50">
+                      {w.tag || 'Separate / Earmarked'}
+                    </span>
+                  </div>
+                );
+              })()}
+
               {/* ── Dashboard Period Filter Bar ── */}
               <div className="mm-neon-card flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800/90 px-4 py-2.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -2442,13 +2571,23 @@ export default function App() {
                 showNotification(`Imported ${payloads.length} transaction${payloads.length === 1 ? '' : 's'} successfully!`);
               }}
               onClearAll={handleClearAllTransactions}
+              onClassify={handleClassifyTransaction}
               currency={user.currency || 'USD'}
             />
           )}
 
           {activeView === 'budgets' && (
             <Suspense fallback={<ViewFallback />}>
-              <BudgetsView currency={user.currency || 'BDT'} />
+              <BudgetsView
+                currency={user.currency || 'BDT'}
+                user={user}
+                onUserUpdate={(updated) => {
+                  setUser(updated);
+                  localStorage.setItem('user', JSON.stringify(updated));
+                  patchLocalVault((v) => ({ ...v, user_profile: { ...(v.user_profile || {}), ...updated } }));
+                  scheduleVaultSnapshot();
+                }}
+              />
             </Suspense>
           )}
 

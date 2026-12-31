@@ -246,6 +246,12 @@ def update_me(
         current_user.full_name = updates.full_name.strip()
     if updates.monthly_income is not None:
         current_user.monthly_income = updates.monthly_income
+    if updates.monthly_base_income_hint is not None:
+        current_user.monthly_base_income_hint = (
+            float(updates.monthly_base_income_hint)
+            if float(updates.monthly_base_income_hint) > 0
+            else None
+        )
     if updates.target_savings_goal is not None:
         current_user.target_savings_goal = updates.target_savings_goal
     if updates.currency is not None:

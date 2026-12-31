@@ -119,7 +119,11 @@ def ensure_database_schema():
     _safe_add_col("users", "otp_code", "VARCHAR")
     _safe_add_col("users", "otp_expiry", "TIMESTAMP")
     _safe_add_col("users", "sms_webhook_token", "VARCHAR")
+    _safe_add_col("users", "monthly_base_income_hint", "FLOAT")
     _safe_add_col("transactions", "wallet_id", "INTEGER")
+    _safe_add_col("transactions", "flow_class", "VARCHAR")
+    _safe_add_col("transactions", "budget_bucket", "VARCHAR")
+    _safe_add_col("transactions", "review_status", "VARCHAR")
     _safe_add_col("category_budgets", "rollover_enabled", "BOOLEAN DEFAULT FALSE")
     _safe_add_col("category_budgets", "rollover_amount", "FLOAT DEFAULT 0.0")
 

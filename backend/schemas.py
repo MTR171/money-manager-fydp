@@ -56,6 +56,7 @@ class PasswordResetRequest(BaseModel):
 class UserUpdate(BaseModel):
     full_name: Optional[str] = None
     monthly_income: Optional[float] = None
+    monthly_base_income_hint: Optional[float] = None
     target_savings_goal: Optional[float] = None
     currency: Optional[str] = None
 
@@ -65,6 +66,7 @@ class UserOut(BaseModel):
     email: EmailStr
     full_name: str
     monthly_income: float
+    monthly_base_income_hint: Optional[float] = None
     target_savings_goal: float
     currency: str
     is_verified: bool = False
@@ -96,11 +98,14 @@ class VerifyEmailResponse(BaseModel):
 class TransactionCreate(BaseModel):
     amount: float = Field(gt=0)
     type: Literal['income', 'expense']
-    category: str
+    category: Optional[str] = None
     date: datetime
     note: Optional[str] = None
     description: Optional[str] = None
     wallet_id: Optional[int] = None
+    flow_class: Optional[str] = None
+    budget_bucket: Optional[str] = None
+    review_status: Optional[str] = None
 
 class TransactionUpdate(BaseModel):
     amount: Optional[float] = None
@@ -110,6 +115,15 @@ class TransactionUpdate(BaseModel):
     note: Optional[str] = None
     description: Optional[str] = None
     wallet_id: Optional[int] = None
+    flow_class: Optional[str] = None
+    budget_bucket: Optional[str] = None
+    review_status: Optional[str] = None
+
+class TransactionClassifyRequest(BaseModel):
+    flow_class: Optional[Literal['base_recurring', 'irregular_one_off', 'earmarked_pass_through', 'debt_or_transfer']] = None
+    budget_bucket: Optional[str] = None
+    category: Optional[str] = None
+    review_status: Optional[Literal['ok', 'needs_review']] = None
 
 class TransactionOut(BaseModel):
     id: int
@@ -121,9 +135,16 @@ class TransactionOut(BaseModel):
     date: datetime
     note: Optional[str] = None
     description: Optional[str] = None
+    flow_class: Optional[str] = None
+    budget_bucket: Optional[str] = None
+    review_status: Optional[str] = None
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class TransactionCreateResponse(TransactionOut):
+    large_inflow_prompt: bool = False
+    large_inflow_threshold: Optional[float] = None
 
 # Budget schemas:
 class BudgetCreate(BaseModel):
@@ -321,3 +342,35 @@ class CashflowMonth(BaseModel):
     month: str
     income: float
     expense: float
+
+# Adaptive Budget v2.0 schemas
+class ExpectedPeriodicEventCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=120)
+    keyword: Optional[str] = None
+    category: Optional[str] = 'Semester/Exam Fees'
+    expected_amount_min: float = Field(ge=0)
+    expected_amount_max: float = Field(ge=0)
+    due_months: str = Field(..., min_length=1, max_length=60)  # e.g. "1,5,9"
+
+class ExpectedPeriodicEventOut(BaseModel):
+    id: int
+    user_id: int
+    title: str
+    keyword: Optional[str] = None
+    category: Optional[str] = None
+    expected_amount_min: float
+    expected_amount_max: float
+    due_months: str
+    is_active: bool = True
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+class AdaptiveBudgetApplyRequest(BaseModel):
+    month: int = Field(ge=1, le=12)
+    year: int = Field(ge=2020, le=2100)
+    overwrite_existing: bool = False
+    selected_categories: Optional[List[str]] = None
+
+class AdaptiveBudgetDismissRequest(BaseModel):
+    month: int = Field(ge=1, le=12)
+    year: int = Field(ge=2020, le=2100)

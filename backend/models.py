@@ -20,6 +20,7 @@ class User(Base):
     otp_code = Column(String, nullable=True)
     otp_expiry = Column(DateTime, nullable=True)
     sms_webhook_token = Column(String, nullable=True, index=True)
+    monthly_base_income_hint = Column(Float, nullable=True)
 
     transactions = relationship("Transaction", back_populates="user")
     budgets = relationship("Budget", back_populates="user")
@@ -41,6 +42,9 @@ class Transaction(Base):
     category = Column(String)
     date = Column(DateTime, index=True)
     note = Column(String, nullable=True)
+    flow_class = Column(String, nullable=True, index=True)  # base_recurring | irregular_one_off | earmarked_pass_through | debt_or_transfer
+    budget_bucket = Column(String, nullable=True)  # needs | wants | savings | pass_through | debt_transfer | income_base | income_irregular
+    review_status = Column(String, nullable=True, index=True)  # ok | needs_review
     created_at = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User", back_populates="transactions")
@@ -179,3 +183,28 @@ class BatchIdempotencyKey(Base):
     idempotency_key = Column(String, unique=True, index=True, nullable=False)
     result_json = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ExpectedPeriodicEvent(Base):
+    """User-configured recurring earmarked event (e.g., Semester Fee months) for early warnings."""
+    __tablename__ = 'expected_periodic_events'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True, nullable=False)
+    title = Column(String, nullable=False)
+    keyword = Column(String, nullable=True)
+    category = Column(String, nullable=True, default='Semester/Exam Fees')
+    expected_amount_min = Column(Float, nullable=False, default=0.0)
+    expected_amount_max = Column(Float, nullable=False, default=0.0)
+    due_months = Column(String, nullable=False)  # CSV e.g. "1,5,9"
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AdaptiveBudgetDismissal(Base):
+    """Records when a user explicitly dismisses a target month's adaptive budget draft card."""
+    __tablename__ = 'adaptive_budget_dismissals'
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey('users.id'), index=True, nullable=False)
+    month = Column(Integer, nullable=False)
+    year = Column(Integer, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

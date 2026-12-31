@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import AppIcon from './AppIcon';
-import apiClient, { budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
+import apiClient, { authAPI, budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
 
@@ -69,7 +69,7 @@ const MonthYearPicker = ({ month, year, onMonth, onYear }) => (
   </div>
 );
 
-const MyBudgetsTab = ({ currency }) => {
+const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year,  setYear]  = useState(new Date().getFullYear());
   const [budgets, setBudgets] = useState({});
@@ -77,6 +77,22 @@ const MyBudgetsTab = ({ currency }) => {
   const [loading, setLoading] = useState(true);
   const [alerts,  setAlerts]  = useState([]);
   const [rolloverBanner, setRolloverBanner] = useState('');
+
+  // Adaptive Draft v2.0 state
+  const [adaptivePlan, setAdaptivePlan] = useState(null);
+  const [hintInput, setHintInput] = useState(() => (user?.monthly_base_income_hint ? String(user.monthly_base_income_hint) : ''));
+  const [savingHint, setSavingHint] = useState(false);
+  const [applyingDraft, setApplyingDraft] = useState(false);
+  const [editingDraft, setEditingDraft] = useState(false);
+  const [showEventsPanel, setShowEventsPanel] = useState(false);
+  const [expectedEvents, setExpectedEvents] = useState([]);
+  const [eventForm, setEventForm] = useState({
+    title: '',
+    expected_amount_min: '',
+    expected_amount_max: '',
+    due_months: '1,5,9',
+  });
+  const [savingEvent, setSavingEvent] = useState(false);
 
   // Budget Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -102,10 +118,22 @@ const MyBudgetsTab = ({ currency }) => {
         : [];
       const fallbackCatPayload = cachedCats || { categories: [...DEFAULT_CATEGORIES, ...vaultCustom] };
 
-      const [statusRes, catRes] = await Promise.all([
+      const [statusRes, catRes, adaptiveRes, eventsRes] = await Promise.all([
         budgetsAPI.status(month, year),
         categoriesAPI.list().catch(() => ({ data: fallbackCatPayload })),
+        budgetsAPI.getAdaptivePlan(month, year).catch(() => ({ data: null })),
+        budgetsAPI.getExpectedEvents().catch(() => ({ data: [] })),
       ]);
+
+      if (adaptiveRes?.data) {
+        setAdaptivePlan(adaptiveRes.data);
+        if (adaptiveRes.data.monthly_base_income_hint > 0 && !hintInput) {
+          setHintInput(String(adaptiveRes.data.monthly_base_income_hint));
+        }
+      }
+      if (Array.isArray(eventsRes?.data)) {
+        setExpectedEvents(eventsRes.data);
+      }
 
       const fetchedCats = catRes.data?.categories || fallbackCatPayload.categories || DEFAULT_CATEGORIES;
       setCategoryList(fetchedCats);
@@ -348,6 +376,85 @@ const MyBudgetsTab = ({ currency }) => {
 
   const totalLimit = Object.values(budgets).reduce((s, b) => s + (b.effectiveLimit || b.limit || 0), 0);
   const totalSpent = Object.values(budgets).reduce((s, b) => s + (b.spent || 0), 0);
+  const handleSaveIncomeHint = async (e) => {
+    e.preventDefault();
+    const val = Number(hintInput);
+    if (!val || val <= 0) return;
+    setSavingHint(true);
+    try {
+      const res = await authAPI.updateMe({ monthly_base_income_hint: val });
+      if (onUserUpdate && res?.data) onUserUpdate(res.data);
+      setRolloverBanner(`Base allowance hint saved: ${fmt(val, currency)}. Adaptive draft refreshed.`);
+      await fetchStatus();
+    } catch {
+      setRolloverBanner('Could not save base income hint right now.');
+    } finally {
+      setSavingHint(false);
+    }
+  };
+
+  const handleApplyAdaptiveDraft = async () => {
+    if (!adaptivePlan) return;
+    setApplyingDraft(true);
+    try {
+      const res = await budgetsAPI.applyAdaptivePlan({
+        month: adaptivePlan.target_month,
+        year: adaptivePlan.target_year,
+        overwrite_existing: false,
+      });
+      setRolloverBanner(res?.data?.message || 'Applied adaptive draft!');
+      setEditingDraft(false);
+      await fetchStatus();
+    } catch {
+      setRolloverBanner('Failed to apply adaptive draft.');
+    } finally {
+      setApplyingDraft(false);
+    }
+  };
+
+  const handleDismissAdaptiveDraft = async () => {
+    if (!adaptivePlan) return;
+    try {
+      await budgetsAPI.dismissAdaptivePlan({
+        month: adaptivePlan.target_month,
+        year: adaptivePlan.target_year,
+      });
+      setAdaptivePlan((prev) => (prev ? { ...prev, dismissed: true } : prev));
+    } catch {
+      // non-fatal
+    }
+  };
+
+  const handleCreateExpectedEvent = async (e) => {
+    e.preventDefault();
+    if (!eventForm.title.trim()) return;
+    setSavingEvent(true);
+    try {
+      await budgetsAPI.createExpectedEvent({
+        title: eventForm.title.trim(),
+        category: 'Semester/Exam Fees',
+        expected_amount_min: Number(eventForm.expected_amount_min) || 0,
+        expected_amount_max: Number(eventForm.expected_amount_max) || Number(eventForm.expected_amount_min) || 0,
+        due_months: eventForm.due_months.trim(),
+      });
+      setEventForm({ title: '', expected_amount_min: '', expected_amount_max: '', due_months: '1,5,9' });
+      await fetchStatus();
+    } catch {
+      setRolloverBanner('Check event title and due months (e.g. 1,5,9).');
+    } finally {
+      setSavingEvent(false);
+    }
+  };
+
+  const handleDeleteExpectedEvent = async (id) => {
+    try {
+      await budgetsAPI.deleteExpectedEvent(id);
+      await fetchStatus();
+    } catch {
+      // non-fatal
+    }
+  };
+
   const anyLimitSet = totalLimit > 0;
 
   return (
@@ -384,6 +491,210 @@ const MyBudgetsTab = ({ currency }) => {
           {rolloverBanner}
         </div>
       )}
+
+      {/* Optional skip-able base allowance onboarding input */}
+      {adaptivePlan && adaptivePlan.needs_income_hint && (
+        <form
+          onSubmit={handleSaveIncomeHint}
+          className="rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-gray-800 dark:text-emerald-50">
+              Monthly allowance / base income? <span className="text-xs font-normal text-gray-400">(Optional)</span>
+            </p>
+            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+              Helps scale your student plan without distorting it with semester or edu fees.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min="1"
+              step="100"
+              value={hintInput}
+              onChange={(e) => setHintInput(e.target.value)}
+              placeholder="e.g. 15000"
+              className="w-32 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-emerald-50 text-[16px] sm:text-sm mm-tabular outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <button
+              type="submit"
+              disabled={savingHint}
+              className="px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] text-xs font-semibold whitespace-nowrap disabled:opacity-50"
+            >
+              {savingHint ? 'Saving…' : 'Set Hint'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Adaptive Next-Month Draft Card (Apply / Edit / Dismiss) */}
+      {adaptivePlan && !adaptivePlan.dismissed && Array.isArray(adaptivePlan.adaptive_draft) && adaptivePlan.adaptive_draft.length > 0 && (
+        <div className="rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] p-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-gray-800 dark:text-emerald-50 flex items-center gap-1.5">
+                  <AppIcon name="sparkles" size={15} className="text-[#10B981]" />
+                  Adaptive Draft · {MONTHS.find(m => m.val === adaptivePlan.target_month)?.label} {adaptivePlan.target_year}
+                </h3>
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#18221E] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-[#1F2D27]">
+                  {adaptivePlan.learning_label}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1 mm-tabular">
+                Base: {fmt(adaptivePlan.reference_income_used, currency)} · Buffer ({adaptivePlan.buffer_pct}%): {fmt(adaptivePlan.buffer_amount, currency)} · Savings target: {fmt(adaptivePlan.target_savings_amount, currency)}
+                {adaptivePlan.rebalanced && (
+                  <span className="ml-1.5 text-amber-600 dark:text-amber-300 font-medium">· Rebalanced wants</span>
+                )}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleApplyAdaptiveDraft}
+                disabled={applyingDraft}
+                className="px-3 py-1.5 rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] text-xs font-semibold disabled:opacity-50"
+              >
+                {applyingDraft ? 'Applying…' : 'Apply'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingDraft(v => !v)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#18221E] border border-slate-200 dark:border-[#1F2D27] text-slate-700 dark:text-slate-200 text-xs font-semibold"
+              >
+                {editingDraft ? 'Done' : 'Edit'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissAdaptiveDraft}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-medium text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-white/10"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {adaptivePlan.adaptive_draft.slice(0, editingDraft ? 12 : 4).map((item) => (
+              <div
+                key={item.category}
+                className="rounded-xl bg-slate-50 dark:bg-[#18221E] border border-slate-100 dark:border-[#1F2D27] px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-medium text-gray-600 dark:text-slate-300 truncate">{item.category}</span>
+                  {item.user_locked && (
+                    <span className="text-[9px] px-1 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300">Kept</span>
+                  )}
+                </div>
+                <p className="text-sm font-bold text-gray-900 dark:text-emerald-50 mm-tabular mt-0.5">
+                  {fmt(item.recommended_amount, currency)}
+                </p>
+                {item.trim_amount > 0 && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-300 mm-tabular">
+                    Trim -{fmt(item.trim_amount, currency)}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {editingDraft && (
+            <p className="text-[11px] text-gray-400 dark:text-slate-400">
+              Existing user-set category budgets are never overwritten when you click Apply. Click Edit on any sector card below to customize individual limits.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Hidden/collapsible optional Expected Periodic Events quick form */}
+      <div className="rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowEventsPanel(v => !v)}
+          className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.02] transition-colors"
+        >
+          <span className="text-xs font-semibold text-gray-700 dark:text-slate-200 flex items-center gap-2">
+            <AppIcon name="calendar" size={14} className="text-[#10B981]" />
+            Expected Periodic Events (Semester / Edu Fees)
+            {expectedEvents.length > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-[#18221E] text-emerald-700 dark:text-[#10B981] text-[10px]">
+                {expectedEvents.length}
+              </span>
+            )}
+          </span>
+          <AppIcon name={showEventsPanel ? 'chevron-up' : 'chevron-down'} size={15} className="text-gray-400" />
+        </button>
+
+        {showEventsPanel && (
+          <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-[#1F2D27] space-y-3">
+            <form onSubmit={handleCreateExpectedEvent} className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input
+                type="text"
+                required
+                value={eventForm.title}
+                onChange={(e) => setEventForm(f => ({ ...f, title: e.target.value }))}
+                placeholder="Title (e.g. Semester Fee)"
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-emerald-50 text-[16px] sm:text-xs"
+              />
+              <input
+                type="number"
+                min="0"
+                value={eventForm.expected_amount_min}
+                onChange={(e) => setEventForm(f => ({ ...f, expected_amount_min: e.target.value }))}
+                placeholder="Min ৳ (e.g. 20000)"
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-emerald-50 text-[16px] sm:text-xs mm-tabular"
+              />
+              <input
+                type="number"
+                min="0"
+                value={eventForm.expected_amount_max}
+                onChange={(e) => setEventForm(f => ({ ...f, expected_amount_max: e.target.value }))}
+                placeholder="Max ৳ (e.g. 30000)"
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-emerald-50 text-[16px] sm:text-xs mm-tabular"
+              />
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  required
+                  value={eventForm.due_months}
+                  onChange={(e) => setEventForm(f => ({ ...f, due_months: e.target.value }))}
+                  placeholder="Months: 1,5,9"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-emerald-50 text-[16px] sm:text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={savingEvent}
+                  className="px-3 py-2 rounded-xl bg-[#10B981] text-[#052016] text-xs font-semibold whitespace-nowrap"
+                >
+                  Add
+                </button>
+              </div>
+            </form>
+
+            {expectedEvents.length > 0 && (
+              <div className="space-y-1.5">
+                {expectedEvents.map((ev) => (
+                  <div key={ev.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#18221E] text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-gray-800 dark:text-emerald-50">{ev.title}</span>
+                      <span className="ml-2 text-gray-500 dark:text-slate-400 mm-tabular">
+                        {fmt(ev.expected_amount_min, currency)}–{fmt(ev.expected_amount_max, currency)} · Months: {ev.due_months}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteExpectedEvent(ev.id)}
+                      className="text-rose-500 hover:underline text-[11px] shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Summary row */}
       {anyLimitSet && (
@@ -651,13 +962,20 @@ const BenchmarkTab = ({ currency }) => {
   const [month, setMonth] = useState(new Date().getMonth() + 1);
   const [year,  setYear]  = useState(new Date().getFullYear());
   const [data,  setData]  = useState(null);
+  const [adaptiveBench, setAdaptiveBench] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchBenchmark = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await apiClient.get('/api/analytics/budget-benchmark', { params: { month, year } });
+      const [res, adaptRes] = await Promise.all([
+        apiClient.get('/api/analytics/budget-benchmark', { params: { month, year } }),
+        budgetsAPI.getAdaptivePlan(month, year).catch(() => ({ data: null })),
+      ]);
       setData(res.data);
+      if (adaptRes?.data?.benchmark_50_30_20) {
+        setAdaptiveBench(adaptRes.data.benchmark_50_30_20);
+      }
     } catch (err) {
       console.error('[BenchmarkTab] fetch error:', err);
     } finally {
@@ -711,6 +1029,53 @@ const BenchmarkTab = ({ currency }) => {
           </p>
         </div>
       </div>
+
+      {/* 3 side-by-side reference scales computed on core_income_base (excluding edu fees & debt) */}
+      {adaptiveBench && (
+        <div className="rounded-2xl bg-white dark:bg-[#121A17] border border-slate-200 dark:border-[#1F2D27] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-slate-800 dark:text-emerald-50 text-sm">50/30/20 Reference Scale (Core Income Only)</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mm-tabular">
+                Computed on {fmt(adaptiveBench.core_income_base, currency)} base — excludes earmarked edu fees &amp; loans/transfers.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {[
+              adaptiveBench.standard_scale,
+              adaptiveBench.last_month_actual,
+              adaptiveBench.adaptive_plan,
+            ].map((col) => (
+              <div
+                key={col.label}
+                className="rounded-xl bg-slate-50 dark:bg-[#18221E] border border-slate-100 dark:border-[#1F2D27] p-3 space-y-2"
+              >
+                <p className="text-xs font-bold text-slate-700 dark:text-emerald-100">{col.label}</p>
+                <div className="space-y-1 text-xs mm-tabular">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Needs</span>
+                    <span className="font-semibold text-slate-800 dark:text-emerald-50">{col.needs_pct}% ({fmt(col.needs_amount, currency)})</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Wants</span>
+                    <span className="font-semibold text-slate-800 dark:text-emerald-50">{col.wants_pct}% ({fmt(col.wants_amount, currency)})</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Savings</span>
+                    <span className="font-semibold text-[#10B981]">{col.savings_pct}% ({fmt(col.savings_amount, currency)})</span>
+                  </div>
+                </div>
+                {(col.excluded_pass_through > 0 || col.excluded_debt_transfer > 0) && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-300/90 pt-1 border-t border-slate-200/70 dark:border-[#1F2D27] mm-tabular">
+                    Excluded: {fmt((col.excluded_pass_through || 0) + (col.excluded_debt_transfer || 0), currency)} earmarked/debt
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {pillars.map(p => {
@@ -777,12 +1142,12 @@ const BenchmarkTab = ({ currency }) => {
   );
 };
 
-export default function BudgetsView({ currency = 'BDT' }) {
+export default function BudgetsView({ currency = 'BDT', user = null, onUserUpdate = null }) {
   const [tab, setTab] = useState('custom');
 
   const tabs = [
-    { id: 'custom',    label: '💰 My Budgets',       desc: 'Custom limits, categories & rollover' },
-    { id: 'benchmark', label: '📊 50/30/20 Advisor', desc: 'Financial health benchmark' },
+    { id: 'custom',    label: '💰 My Budgets',       desc: 'Adaptive draft, limits & events' },
+    { id: 'benchmark', label: '📊 50/30/20 Advisor', desc: 'Reference scale (core only)' },
   ];
 
   return (
@@ -813,7 +1178,7 @@ export default function BudgetsView({ currency = 'BDT' }) {
         ))}
       </div>
 
-      {tab === 'custom' && <MyBudgetsTab currency={currency} />}
+      {tab === 'custom' && <MyBudgetsTab currency={currency} user={user} onUserUpdate={onUserUpdate} />}
       {tab === 'benchmark' && <BenchmarkTab currency={currency} />}
     </div>
   );

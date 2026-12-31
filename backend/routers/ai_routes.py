@@ -38,7 +38,8 @@ from ml.entry_parser import (
     resolve_wallet_from_text,
     try_fast_parse_single_entry,
 )
-from models import Bill, Budget, CategoryBudget, CustomCategory, Goal, LoanEntry, Transaction, User, Wallet, WalletTransfer
+from ml.adaptive_budget import compute_adaptive_budget_plan
+from models import Bill, Budget, CategoryBudget, CustomCategory, ExpectedPeriodicEvent, Goal, LoanEntry, Transaction, User, Wallet, WalletTransfer
 from routers.categories_routes import DEFAULT_CATEGORIES
 
 # Load backend/.env even when uvicorn is launched from repository root
@@ -714,6 +715,31 @@ def build_user_financial_summary(
         for w in wallets
     ]
 
+    # Adaptive Student Budget & Earmarked Forecast (non-destructive read-time classification)
+    all_txs_adaptive = db.query(Transaction).filter(Transaction.user_id == user.id).all()
+    manual_events = db.query(ExpectedPeriodicEvent).filter(
+        ExpectedPeriodicEvent.user_id == user.id,
+        ExpectedPeriodicEvent.is_active == True,
+    ).all()
+    next_m, next_y = (1, y + 1) if m == 12 else (m + 1, y)
+    adaptive_plan = compute_adaptive_budget_plan(
+        transactions=all_txs_adaptive,
+        monthly_base_income_hint=getattr(user, "monthly_base_income_hint", None),
+        target_month=next_m,
+        target_year=next_y,
+        manual_events=manual_events,
+        ref_date=today,
+    )
+    compact_draft = [
+        {
+            "cat": d["category"],
+            "rec": d["recommended_amount"],
+            "trim": d["trim_amount"] if d["trim_amount"] > 0 else None,
+        }
+        for d in adaptive_plan["adaptive_draft"][:6]
+    ]
+    compact_draft = [{k: v for k, v in item.items() if v is not None} for item in compact_draft]
+
     # Optional filtered recent entries (strictly capped at 12 rows)
     recent_entries: List[Dict[str, Any]] = []
     if include_recent_entries:
@@ -764,6 +790,17 @@ def build_user_financial_summary(
         "wallets": wallet_items,
         "unassigned_wallet_count": int(unassigned_period_count),
         "unassigned_wallet_total_count": int(unassigned_total_count),
+        "core_income_base": adaptive_plan["core_income_base"],
+        "adaptive_draft": {
+            "stage": adaptive_plan["learning_stage"],
+            "clean_months": adaptive_plan["clean_months_count"],
+            "buffer": adaptive_plan["buffer_amount"],
+            "savings_target": adaptive_plan["target_savings_amount"],
+            "rebalanced": adaptive_plan["rebalanced"],
+            "sectors": compact_draft,
+        },
+        "benchmark_50_30_20": adaptive_plan["benchmark_50_30_20"],
+        "periodic_warnings": adaptive_plan["periodic_warnings"][:3],
         "recent_entries": recent_entries,
     }
 
@@ -775,8 +812,12 @@ def format_financial_context_prompt(summary: Dict[str, Any]) -> str:
         "period": summary["month_label"],
         "month": summary["current_month"],
         "all_time_net": summary["all_time_net_balance"],
+        "core_income_base": summary.get("core_income_base", 0.0),
         "top_5_categories": summary.get("top_categories", summary.get("category_breakdown", [])[:5]),
         "rule_50_30_20": summary.get("budget_50_30_20", {}),
+        "benchmark_50_30_20": summary.get("benchmark_50_30_20", {}),
+        "adaptive_draft": summary.get("adaptive_draft", {}),
+        "periodic_warnings": summary.get("periodic_warnings", []),
         "wallets": summary.get("wallets", []),
         "unassigned_wallet_tx_count": summary.get("unassigned_wallet_count", 0),
         "loans": summary.get("loans_summary", {}),

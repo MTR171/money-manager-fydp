@@ -397,6 +397,8 @@ export const transactionsAPI = {
     batchCreate: (items) => apiClient.post('/api/transactions/batch', items),
     batchCreateEntries: (payload) => apiClient.post('/api/transactions/batch-create', payload),
     batchUndo: (payload) => apiClient.post('/api/transactions/batch-undo', payload),
+    classify: (id, data) => apiClient.patch(`/api/transactions/${id}/classify`, data),
+    reviewQueue: () => apiClient.get('/api/transactions/review-queue'),
     list: (params) => apiClient.get('/api/transactions/', { params }),
     get: (id) => apiClient.get(`/api/transactions/${id}`),
     update: (id, data) => apiClient.put(`/api/transactions/${id}`, data),
@@ -460,6 +462,12 @@ export const budgetsAPI = {
     set: (data) => apiClient.post('/api/budgets/', data),
     rollover: (month, year) => apiClient.post('/api/budgets/rollover', null, { params: { month, year } }),
     delete: (id) => apiClient.delete(`/api/budgets/${id}`),
+    getAdaptivePlan: (month, year) => apiClient.get('/api/budgets/adaptive-plan', { params: { month, year } }),
+    applyAdaptivePlan: (payload) => apiClient.post('/api/budgets/adaptive-plan/apply', payload),
+    dismissAdaptivePlan: (payload) => apiClient.post('/api/budgets/adaptive-plan/dismiss', payload),
+    getExpectedEvents: () => apiClient.get('/api/budgets/expected-events'),
+    createExpectedEvent: (payload) => apiClient.post('/api/budgets/expected-events', payload),
+    deleteExpectedEvent: (id) => apiClient.delete(`/api/budgets/expected-events/${id}`),
 };
 
 export const billsAPI = {

@@ -10,7 +10,24 @@ from pydantic import BaseModel, Field
 from database import get_db
 from models import User, Transaction, Wallet, WalletTransfer, LoanEntry, BatchIdempotencyKey
 from auth import get_current_user
-from schemas import TransactionCreate, TransactionUpdate, TransactionOut, SummaryResponse, CategoryBreakdown
+from ml.adaptive_budget import (
+    ALL_VALID_BUCKETS,
+    ALL_VALID_FLOW_CLASSES,
+    CATEGORY_DEFAULT_BUCKET,
+    classify_transaction,
+    compute_adaptive_budget_plan,
+    is_large_unusual_inflow,
+    suggest_categories,
+)
+from schemas import (
+    TransactionCreate,
+    TransactionCreateResponse,
+    TransactionClassifyRequest,
+    TransactionUpdate,
+    TransactionOut,
+    SummaryResponse,
+    CategoryBreakdown,
+)
 
 router = APIRouter(prefix='/api/transactions', tags=['Transactions'])
 
@@ -146,13 +163,35 @@ def get_category_breakdown(
 
 # ─── CRUD endpoints ───
 
-@router.post('/', response_model=TransactionOut)
+@router.post('/', response_model=TransactionCreateResponse)
 def create_transaction(
     trans_in: TransactionCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     note_val = trans_in.note if trans_in.note is not None else trans_in.description
+    clean_category = (trans_in.category or "").strip()
+    if not clean_category:
+        suggested = suggest_categories(note_val, trans_in.amount, trans_in.type)
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Category is required. Please choose a sector.",
+                "suggested_categories": suggested,
+            },
+        )
+
+    tx_dt = trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow()
+    cls = classify_transaction(
+        tx_type=trans_in.type,
+        amount=trans_in.amount,
+        category=clean_category,
+        note=note_val,
+        existing_flow_class=trans_in.flow_class if trans_in.flow_class in ALL_VALID_FLOW_CLASSES else None,
+        existing_bucket=trans_in.budget_bucket if trans_in.budget_bucket in ALL_VALID_BUCKETS else None,
+        existing_review_status=trans_in.review_status or "ok",
+    )
+
     if trans_in.wallet_id:
         _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
 
@@ -161,14 +200,46 @@ def create_transaction(
         wallet_id=trans_in.wallet_id,
         amount=trans_in.amount,
         type=trans_in.type,
-        category=trans_in.category,
-        date=trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow(),
-        note=note_val
+        category=clean_category,
+        date=tx_dt,
+        note=note_val,
+        flow_class=cls["flow_class"],
+        budget_bucket=cls["budget_bucket"],
+        review_status=cls["review_status"],
     )
     db.add(new_trans)
     db.commit()
     db.refresh(new_trans)
-    return new_trans
+
+    # Check if this inflow should trigger the non-blocking 1-tap classification banner
+    large_inflow_prompt = False
+    large_inflow_threshold = None
+    if trans_in.type == "income":
+        hist_txs = db.query(Transaction).filter(
+            Transaction.user_id == current_user.id,
+            Transaction.id != new_trans.id,
+        ).all()
+        plan = compute_adaptive_budget_plan(
+            transactions=hist_txs,
+            monthly_base_income_hint=getattr(current_user, "monthly_base_income_hint", None),
+            target_month=tx_dt.month,
+            target_year=tx_dt.year,
+        )
+        has_thin_history = plan["clean_months_count"] < 2
+        triggered, threshold = is_large_unusual_inflow(
+            tx_type=new_trans.type,
+            amount=new_trans.amount,
+            flow_class=cls["flow_class"],
+            core_income_base=plan["core_income_base"],
+            has_thin_history=has_thin_history,
+        )
+        large_inflow_prompt = triggered
+        large_inflow_threshold = threshold if threshold > 0 else None
+
+    out = TransactionCreateResponse.model_validate(new_trans)
+    out.large_inflow_prompt = large_inflow_prompt
+    out.large_inflow_threshold = large_inflow_threshold
+    return out
 
 
 def _batch_tx_sig(
@@ -211,14 +282,27 @@ def create_transactions_batch(
 
         if trans_in.wallet_id:
             _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
+        clean_cat = (trans_in.category or "Other").strip() or "Other"
+        cls = classify_transaction(
+            tx_type=trans_in.type,
+            amount=trans_in.amount,
+            category=clean_cat,
+            note=note_val,
+            existing_flow_class=trans_in.flow_class if trans_in.flow_class in ALL_VALID_FLOW_CLASSES else None,
+            existing_bucket=trans_in.budget_bucket if trans_in.budget_bucket in ALL_VALID_BUCKETS else None,
+            existing_review_status=trans_in.review_status or "ok",
+        )
         new_trans = Transaction(
             user_id=current_user.id,
             wallet_id=trans_in.wallet_id,
             amount=trans_in.amount,
             type=trans_in.type,
-            category=trans_in.category,
+            category=clean_cat,
             date=tx_dt,
-            note=note_val
+            note=note_val,
+            flow_class=cls["flow_class"],
+            budget_bucket=cls["budget_bucket"],
+            review_status=cls["review_status"],
         )
         db.add(new_trans)
         created.append(new_trans)
@@ -338,14 +422,25 @@ def batch_create_entries(
                     delta = amt if item.entry_kind == "income" else -amt
                     w.balance = round((w.balance or 0.0) + delta, 2)
                     touched_wallet_ids.add(w.id)
+                clean_cat = (item.category or "Other").strip() or "Other"
+                cls = classify_transaction(
+                    tx_type=item.entry_kind,
+                    amount=amt,
+                    category=clean_cat,
+                    note=clean_note,
+                    existing_review_status="ok",
+                )
                 new_tx = Transaction(
                     user_id=current_user.id,
                     wallet_id=item.wallet_id,
                     amount=amt,
                     type=item.entry_kind,
-                    category=(item.category or "Other").strip() or "Other",
+                    category=clean_cat,
                     date=entry_dt,
                     note=clean_note,
+                    flow_class=cls["flow_class"],
+                    budget_bucket=cls["budget_bucket"],
+                    review_status=cls["review_status"],
                 )
                 db.add(new_tx)
                 db.flush()
@@ -510,6 +605,24 @@ def batch_undo_entries(
         raise HTTPException(status_code=500, detail="Failed to undo batch entries cleanly.")
 
 
+@router.get('/review-queue', response_model=List[TransactionOut])
+def get_review_queue(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Return transactions flagged with review_status='needs_review' (e.g. unmatched SMS webhook rows)."""
+    return (
+        db.query(Transaction)
+        .filter(
+            Transaction.user_id == current_user.id,
+            Transaction.review_status == "needs_review",
+        )
+        .order_by(Transaction.date.desc())
+        .limit(100)
+        .all()
+    )
+
+
 @router.get('/', response_model=List[TransactionOut])
 def list_transactions(
     start_date: Optional[str] = None,
@@ -517,6 +630,7 @@ def list_transactions(
     category: Optional[str] = None,
     type: Optional[str] = None,
     wallet_id: Optional[int] = None,
+    review_status: Optional[str] = None,
     limit: int = 100,
     skip: int = 0,
     db: Session = Depends(get_db),
@@ -534,8 +648,47 @@ def list_transactions(
         query = query.filter(Transaction.type == type)
     if wallet_id is not None:
         query = query.filter(Transaction.wallet_id == wallet_id)
+    if review_status:
+        query = query.filter(Transaction.review_status == review_status)
 
     return query.order_by(Transaction.date.desc()).offset(skip).limit(limit).all()
+
+
+@router.patch('/{transaction_id}/classify', response_model=TransactionOut)
+def classify_transaction_override(
+    transaction_id: int,
+    payload: TransactionClassifyRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """One-tap override for flow_class, budget_bucket, category, or review_status."""
+    trans = db.query(Transaction).filter(
+        Transaction.id == transaction_id,
+        Transaction.user_id == current_user.id,
+    ).first()
+    if not trans:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    if payload.category is not None and payload.category.strip():
+        trans.category = payload.category.strip()
+    if payload.flow_class is not None:
+        trans.flow_class = payload.flow_class
+        if payload.budget_bucket is None:
+            if payload.flow_class == "earmarked_pass_through":
+                trans.budget_bucket = "pass_through"
+            elif payload.flow_class == "debt_or_transfer":
+                trans.budget_bucket = "debt_transfer"
+            elif trans.type == "income":
+                trans.budget_bucket = "income_base" if payload.flow_class == "base_recurring" else "income_irregular"
+            else:
+                trans.budget_bucket = CATEGORY_DEFAULT_BUCKET.get(trans.category, "wants")
+    if payload.budget_bucket is not None and payload.budget_bucket in ALL_VALID_BUCKETS:
+        trans.budget_bucket = payload.budget_bucket
+    trans.review_status = payload.review_status or "ok"
+
+    db.commit()
+    db.refresh(trans)
+    return trans
 
 
 @router.get('/{transaction_id}', response_model=TransactionOut)

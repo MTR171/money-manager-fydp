@@ -22,7 +22,8 @@ from ml.auto_categorizer import (
     parse_sms_or_receipt,
     predict_category,
 )
-from models import User, Transaction, Budget, CategoryBudget, Wallet, LoanEntry, Goal, Bill
+from ml.adaptive_budget import classify_transaction, detect_periodic_warnings
+from models import User, Transaction, Budget, CategoryBudget, Wallet, LoanEntry, Goal, Bill, ExpectedPeriodicEvent
 from schemas import (
     RuleBasedAnalysis, RecommendationAlert, MLPredictRequest, MLPredictResponse,
     CashflowMonth, BudgetBenchmark, BudgetBenchmarkCategory
@@ -459,6 +460,21 @@ def get_dashboard_summary(
         Transaction.user_id == current_user.id,
         Transaction.wallet_id.is_(None),
     ).scalar() or 0
+    needs_review_count = db.query(func.count(Transaction.id)).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.review_status == "needs_review",
+    ).scalar() or 0
+    all_txs_for_warnings = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
+    manual_events = db.query(ExpectedPeriodicEvent).filter(
+        ExpectedPeriodicEvent.user_id == current_user.id,
+        ExpectedPeriodicEvent.is_active == True,
+    ).all()
+    periodic_warnings = detect_periodic_warnings(
+        all_txs_for_warnings,
+        manual_events=manual_events,
+        ref_date=today,
+        lookahead_days=21,
+    )
 
     top_cat_amt = max(cat_amounts.values()) if cat_amounts else 0
     top_category_ratio = (top_cat_amt / total_expense) if total_expense > 0 else 0
@@ -577,8 +593,11 @@ def get_dashboard_summary(
             "latest_active_month": latest_active_month,
             "has_prior_month_data": bool(prev_tx_count > 0),
             "unassigned_wallet_count": int(unassigned_wallet_count),
+            "needs_review_count": int(needs_review_count),
         },
         "risk_prediction": risk_response.model_dump(),
+        "periodic_warnings": periodic_warnings,
+        "needs_review_count": int(needs_review_count),
         "category_breakdown": category_breakdown,
         "recent_transactions": [
             {
@@ -1357,6 +1376,21 @@ async def receive_sms_webhook(
         except Exception:
             pass
 
+        prov_norm = str(item_provider or "").strip().lower()
+        needs_review = (
+            matched_wallet is None
+            or not prov_norm
+            or prov_norm in ("unknown", "other")
+            or str(item.get("category") or "Other").strip().lower() == "other"
+        )
+        cls = classify_transaction(
+            tx_type=item["type"],
+            amount=item["amount"],
+            category=item["category"],
+            note=note_val,
+            existing_review_status="needs_review" if needs_review else "ok",
+        )
+
         new_tx = Transaction(
             user_id=user.id,
             wallet_id=wallet_id,
@@ -1365,6 +1399,9 @@ async def receive_sms_webhook(
             category=item["category"],
             date=tx_dt,
             note=note_val,
+            flow_class=cls["flow_class"],
+            budget_bucket=cls["budget_bucket"],
+            review_status=cls["review_status"],
         )
         db.add(new_tx)
         db.flush()
@@ -1376,6 +1413,9 @@ async def receive_sms_webhook(
             "note": new_tx.note,
             "wallet_id": wallet_id,
             "wallet_name": matched_wallet.name if matched_wallet else None,
+            "flow_class": cls["flow_class"],
+            "budget_bucket": cls["budget_bucket"],
+            "review_status": cls["review_status"],
         })
 
     db.commit()

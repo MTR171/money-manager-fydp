@@ -1,12 +1,28 @@
-from datetime import datetime
+from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from typing import List
+from typing import List, Optional
 from database import get_db
-from schemas import CategoryBudgetCreate, CategoryBudgetOut, BudgetStatusItem
+from schemas import (
+    AdaptiveBudgetApplyRequest,
+    AdaptiveBudgetDismissRequest,
+    CategoryBudgetCreate,
+    CategoryBudgetOut,
+    BudgetStatusItem,
+    ExpectedPeriodicEventCreate,
+    ExpectedPeriodicEventOut,
+)
 from auth import get_current_user
-from models import User, CategoryBudget, Transaction, CustomCategory
+from ml.adaptive_budget import compute_adaptive_budget_plan
+from models import (
+    AdaptiveBudgetDismissal,
+    CategoryBudget,
+    CustomCategory,
+    ExpectedPeriodicEvent,
+    Transaction,
+    User,
+)
 
 router = APIRouter(prefix='/api/budgets', tags=['Budgets'])
 
@@ -235,6 +251,202 @@ def upsert_budget(
 @router.get('/', response_model=List[CategoryBudgetOut])
 def list_budgets(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return db.query(CategoryBudget).filter(CategoryBudget.user_id == current_user.id).all()
+
+
+@router.get('/adaptive-plan')
+def get_adaptive_budget_plan(
+    month: Optional[int] = Query(default=None, ge=1, le=12),
+    year: Optional[int] = Query(default=None, ge=2020, le=2100),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Pure-Python Adaptive Next-Month Budget Draft + 3-scale 50/30/20 benchmark + periodic warnings.
+    Reads legacy rows non-destructively (never mutates category_budgets or transactions).
+    """
+    today = date.today()
+    t_year = year or (today.year + (1 if today.month == 12 else 0))
+    t_month = month or (1 if today.month == 12 else today.month + 1)
+
+    txs = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
+    existing = db.query(CategoryBudget).filter(
+        CategoryBudget.user_id == current_user.id,
+        CategoryBudget.month == t_month,
+        CategoryBudget.year == t_year,
+    ).all()
+    existing_map = {b.category: b.monthly_limit for b in existing}
+    manual_events = db.query(ExpectedPeriodicEvent).filter(
+        ExpectedPeriodicEvent.user_id == current_user.id,
+        ExpectedPeriodicEvent.is_active == True,
+    ).all()
+    dismissed = db.query(AdaptiveBudgetDismissal).filter(
+        AdaptiveBudgetDismissal.user_id == current_user.id,
+        AdaptiveBudgetDismissal.month == t_month,
+        AdaptiveBudgetDismissal.year == t_year,
+    ).first() is not None
+    needs_review_count = db.query(func.count(Transaction.id)).filter(
+        Transaction.user_id == current_user.id,
+        Transaction.review_status == "needs_review",
+    ).scalar() or 0
+
+    plan = compute_adaptive_budget_plan(
+        transactions=txs,
+        monthly_base_income_hint=getattr(current_user, "monthly_base_income_hint", None),
+        target_month=t_month,
+        target_year=t_year,
+        existing_user_budgets=existing_map,
+        manual_events=manual_events,
+        ref_date=today,
+    )
+    plan["dismissed"] = dismissed
+    plan["monthly_base_income_hint"] = getattr(current_user, "monthly_base_income_hint", None)
+    plan["needs_review_count"] = int(needs_review_count)
+    return plan
+
+
+@router.post('/adaptive-plan/apply')
+def apply_adaptive_budget_plan(
+    payload: AdaptiveBudgetApplyRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Apply adaptive draft amounts into category_budgets ONLY on explicit user click."""
+    txs = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
+    existing_rows = db.query(CategoryBudget).filter(
+        CategoryBudget.user_id == current_user.id,
+        CategoryBudget.month == payload.month,
+        CategoryBudget.year == payload.year,
+    ).all()
+    existing_map = {b.category: b for b in existing_rows}
+    manual_events = db.query(ExpectedPeriodicEvent).filter(
+        ExpectedPeriodicEvent.user_id == current_user.id,
+        ExpectedPeriodicEvent.is_active == True,
+    ).all()
+
+    plan = compute_adaptive_budget_plan(
+        transactions=txs,
+        monthly_base_income_hint=getattr(current_user, "monthly_base_income_hint", None),
+        target_month=payload.month,
+        target_year=payload.year,
+        existing_user_budgets={k: v.monthly_limit for k, v in existing_map.items()},
+        manual_events=manual_events,
+    )
+
+    selected_set = set(payload.selected_categories) if payload.selected_categories else None
+    applied_count = 0
+    skipped_locked: List[str] = []
+
+    for item in plan["adaptive_draft"]:
+        cat = item["category"]
+        rec = float(item["recommended_amount"] or 0.0)
+        if rec <= 0:
+            continue
+        if selected_set is not None and cat not in selected_set:
+            continue
+        existing = existing_map.get(cat)
+        if existing and not payload.overwrite_existing:
+            skipped_locked.append(cat)
+            continue
+        if existing:
+            existing.monthly_limit = rec
+        else:
+            db.add(CategoryBudget(
+                user_id=current_user.id,
+                category=cat,
+                monthly_limit=rec,
+                month=payload.month,
+                year=payload.year,
+                rollover_enabled=False,
+                rollover_amount=0.0,
+            ))
+        applied_count += 1
+
+    db.commit()
+    return {
+        "applied_count": applied_count,
+        "skipped_locked": skipped_locked,
+        "message": f"Applied {applied_count} adaptive budget sector(s)"
+        + (f" ({len(skipped_locked)} user-set sector(s) kept intact)." if skipped_locked else "."),
+    }
+
+
+@router.post('/adaptive-plan/dismiss')
+def dismiss_adaptive_budget_plan(
+    payload: AdaptiveBudgetDismissRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    existing = db.query(AdaptiveBudgetDismissal).filter(
+        AdaptiveBudgetDismissal.user_id == current_user.id,
+        AdaptiveBudgetDismissal.month == payload.month,
+        AdaptiveBudgetDismissal.year == payload.year,
+    ).first()
+    if not existing:
+        db.add(AdaptiveBudgetDismissal(
+            user_id=current_user.id,
+            month=payload.month,
+            year=payload.year,
+        ))
+        db.commit()
+    return {"dismissed": True, "month": payload.month, "year": payload.year}
+
+
+@router.get('/expected-events', response_model=List[ExpectedPeriodicEventOut])
+def list_expected_events(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return (
+        db.query(ExpectedPeriodicEvent)
+        .filter(ExpectedPeriodicEvent.user_id == current_user.id)
+        .order_by(ExpectedPeriodicEvent.created_at.desc())
+        .all()
+    )
+
+
+@router.post('/expected-events', response_model=ExpectedPeriodicEventOut, status_code=201)
+def create_expected_event(
+    payload: ExpectedPeriodicEventCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    valid_months = sorted({
+        int(tok.strip())
+        for tok in payload.due_months.split(",")
+        if tok.strip().isdigit() and 1 <= int(tok.strip()) <= 12
+    })
+    if not valid_months:
+        raise HTTPException(status_code=422, detail="Provide at least one valid month number (1–12), e.g. '1,5,9'.")
+    ev = ExpectedPeriodicEvent(
+        user_id=current_user.id,
+        title=payload.title.strip(),
+        keyword=(payload.keyword or "").strip() or None,
+        category=(payload.category or "Semester/Exam Fees").strip(),
+        expected_amount_min=float(payload.expected_amount_min),
+        expected_amount_max=max(float(payload.expected_amount_max), float(payload.expected_amount_min)),
+        due_months=",".join(str(m) for m in valid_months),
+        is_active=True,
+    )
+    db.add(ev)
+    db.commit()
+    db.refresh(ev)
+    return ev
+
+
+@router.delete('/expected-events/{event_id}', status_code=204)
+def delete_expected_event(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    ev = db.query(ExpectedPeriodicEvent).filter(
+        ExpectedPeriodicEvent.id == event_id,
+        ExpectedPeriodicEvent.user_id == current_user.id,
+    ).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Expected event not found")
+    db.delete(ev)
+    db.commit()
 
 
 @router.delete('/{budget_id}', status_code=204)

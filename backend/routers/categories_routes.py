@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from database import get_db
 from auth import get_current_user
+from ml.adaptive_budget import EXPENSE_INLINE_CHIPS, EXPENSE_MORE_CHIPS, INCOME_CHIPS
 from models import CustomCategory, User
 from schemas import CustomCategoryCreate, CustomCategoryOut
 
@@ -41,6 +42,11 @@ def list_categories(
     return {
         "categories": DEFAULT_CATEGORIES + custom_items,
         "custom_categories": custom_items,
+        "student_sectors": {
+            "expense_inline": EXPENSE_INLINE_CHIPS,
+            "expense_more": EXPENSE_MORE_CHIPS,
+            "income_chips": INCOME_CHIPS,
+        },
     }
 
 
