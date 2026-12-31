@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import AppIcon from './AppIcon';
 import { analyticsAPI } from '../api/client';
 
@@ -127,6 +128,20 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   const receiptInputRef = useRef(null);
 
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '৳';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -299,12 +314,23 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+  return createPortal(
+    <>
       <div
-        className="mm-neon-card mm-neon-cyan bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-100 dark:border-slate-700 overflow-hidden max-h-[90vh] flex flex-col"
-        onClick={e => e.stopPropagation()}
+        className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Import Transactions"
       >
+        <div
+          className="pointer-events-auto bg-white dark:bg-[#121A17] rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-100 dark:border-[#1F2D27] overflow-hidden max-h-[90dvh] flex flex-col"
+          onClick={e => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
@@ -539,7 +565,9 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
             </button>
           </div>
         </div>
+        </div>
       </div>
-    </div>
+    </>,
+    document.body
   );
 }

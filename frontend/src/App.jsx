@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
 import { Plus, Sparkles, X } from 'lucide-react';
@@ -706,10 +707,40 @@ const getMergedCategories = () => {
   return Array.from(new Set([...DEFAULT_CAT_NAMES, ...extra].filter(Boolean)));
 };
 
+let __mmModalLockCount = 0;
+let __mmSavedBodyOverflow = '';
+
+const useViewportModalLock = (isOpen, onEscape) => {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    if (__mmModalLockCount === 0) {
+      __mmSavedBodyOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+    }
+    __mmModalLockCount += 1;
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && onEscape) onEscape();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      __mmModalLockCount = Math.max(0, __mmModalLockCount - 1);
+      if (__mmModalLockCount === 0) {
+        document.body.style.overflow = __mmSavedBodyOverflow;
+      }
+    };
+  }, [isOpen, onEscape]);
+};
+
 const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }) => {
   const [form, setForm] = useState({ amount: '', type: 'expense', category: 'Food/Dining', date: '', note: '' });
   const [categories, setCategories] = useState(DEFAULT_CAT_NAMES);
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
+  const active = Boolean(isOpen && transaction);
+
+  useViewportModalLock(active, onClose);
 
   useEffect(() => {
     if (transaction) {
@@ -724,7 +755,7 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
     }
   }, [transaction]);
 
-  if (!isOpen || !transaction) return null;
+  if (!active) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -737,51 +768,104 @@ const EditTransactionModal = ({ isOpen, transaction, onClose, onSave, currency }
     });
   };
 
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
-      <div className="mm-neon-card mm-neon-cyan bg-white dark:bg-[#102119] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-emerald-500/30 overflow-hidden" onClick={e => e.stopPropagation()}>
-        <div className="h-[3px] w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400 shadow-[0_0_12px_rgba(34,211,238,0.6)]" />
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 dark:border-emerald-900/50">
-          <h2 className="text-lg font-bold text-gray-800 dark:text-emerald-50">Edit Transaction</h2>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg"><AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" /></button>
+  return createPortal(
+    <>
+      <div
+        className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <div
+        className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 pointer-events-none"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Edit Transaction"
+      >
+        <div
+          className="pointer-events-auto bg-white dark:bg-[#121A17] rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-md border border-slate-100 dark:border-[#1F2D27] overflow-hidden max-h-[90dvh] flex flex-col"
+          onClick={e => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-[#1F2D27] flex-shrink-0">
+            <h2 className="text-lg font-bold text-gray-800 dark:text-[#DCE7E2]">Edit Transaction</h2>
+            <button type="button" onClick={onClose} aria-label="Close edit dialog" className="p-1.5 hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg">
+              <AppIcon name="x" size={18} className="text-gray-500 dark:text-[#DCE7E2]" />
+            </button>
+          </div>
+          <form
+            onSubmit={handleSubmit}
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] sm:pb-5 space-y-4"
+          >
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">Amount ({currencySymbol})</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  inputMode="decimal"
+                  required
+                  value={form.amount}
+                  onChange={e => setForm(p => ({ ...p, amount: e.target.value }))}
+                  className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-[#DCE7E2] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] text-[16px] sm:text-sm mm-tabular"
+                />
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">Type</label>
+                <select
+                  value={form.type}
+                  onChange={e => setForm(p => ({ ...p, type: e.target.value }))}
+                  className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-[#DCE7E2] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] text-[16px] sm:text-sm"
+                >
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">Category</label>
+                <select
+                  value={form.category}
+                  onChange={e => setForm(p => ({ ...p, category: e.target.value }))}
+                  className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-[#DCE7E2] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] text-[16px] sm:text-sm"
+                >
+                  {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="min-w-0">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">Date</label>
+                <input
+                  type="date"
+                  required
+                  value={form.date}
+                  onChange={e => setForm(p => ({ ...p, date: e.target.value }))}
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 py-2 border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-[#DCE7E2] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] text-[16px] sm:text-sm appearance-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">Note (Optional)</label>
+              <input
+                type="text"
+                value={form.note}
+                onChange={e => setForm(p => ({ ...p, note: e.target.value }))}
+                placeholder="Add a note..."
+                className="w-full h-[44px] px-3 py-2 border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#18221E] text-gray-900 dark:text-[#DCE7E2] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#10B981] text-[16px] sm:text-sm"
+              />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button type="button" onClick={onClose} className="flex-1 py-2.5 border border-gray-200 dark:border-[#1F2D27] rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5">
+                Cancel
+              </button>
+              <button type="submit" className="flex-1 py-2.5 bg-[#10B981] hover:bg-[#34D399] text-[#052016] rounded-xl text-sm font-semibold transition-colors">
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
-            <div className="min-w-0">
-              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Amount ({currencySymbol})</label>
-              <input type="number" step="0.01" min="0.01" required value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
-            </div>
-            <div className="min-w-0">
-              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Type</label>
-              <select value={form.type} onChange={e => setForm(p => ({ ...p, type: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
-                <option value="expense">Expense</option>
-                <option value="income">Income</option>
-              </select>
-            </div>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
-            <div className="min-w-0">
-              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Category</label>
-              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} className="w-full min-w-0 h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm bg-white">
-                {categories.map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div className="min-w-0">
-              <label className="block text-sm font-medium text-gray-700 dark:text-emerald-200 mb-1.5">Date</label>
-              <input type="date" required value={form.date} onChange={e => setForm(p => ({ ...p, date: e.target.value }))} className="w-full min-w-0 max-w-full h-[44px] px-3 py-2 border border-gray-200 dark:border-emerald-900/60 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm appearance-none" />
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Note (Optional)</label>
-            <input type="text" value={form.note} onChange={e => setForm(p => ({ ...p, note: e.target.value }))} placeholder="Add a note..." className="w-full px-3 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm" />
-          </div>
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-600 hover:bg-gray-50">Cancel</button>
-            <button type="submit" className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors">Save Changes</button>
-          </div>
-        </form>
       </div>
-    </div>
+    </>,
+    document.body
   );
 };
 
@@ -792,18 +876,40 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
   const [filterType, setFilterType] = useState('');
   const [filterDateRange, setFilterDateRange] = useState('all');
   const [filterReviewOnly, setFilterReviewOnly] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() => (
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
+  ));
+  const [mobilePageSize, setMobilePageSize] = useState(8);
+  const [desktopPageSize, setDesktopPageSize] = useState(15);
   const [currentPage, setCurrentPage] = useState(1);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [showMobileActions, setShowMobileActions] = useState(false);
   const [clearLoading, setClearLoading] = useState(false);
   const currencySymbol = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[currency] || '$';
-  const ITEMS_PER_PAGE = 20;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const itemsPerPage = isMobileViewport ? mobilePageSize : desktopPageSize;
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, filterCat, filterType, filterDateRange, filterReviewOnly]);
+  }, [search, filterCat, filterType, filterDateRange, filterReviewOnly, itemsPerPage]);
 
   const needsReviewCount = transactions.filter(t => t.review_status === 'needs_review').length;
+  const activeFilterCount =
+    (filterCat ? 1 : 0) +
+    (filterType ? 1 : 0) +
+    (filterDateRange !== 'all' ? 1 : 0) +
+    (filterReviewOnly ? 1 : 0);
 
   const now = new Date();
   const filtered = transactions.filter(t => {
@@ -824,11 +930,17 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
     return matchSearch && matchCat && matchType && matchReview && matchDate;
   });
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
-  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, filtered.length);
+  const startIndex = (safePage - 1) * itemsPerPage;
+  const endIndex = Math.min(startIndex + itemsPerPage, filtered.length);
   const paginatedTransactions = filtered.slice(startIndex, endIndex);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const handleExportCSV = () => {
     const headers = ['Date', 'Category', 'Type', 'Amount', 'Note'];
@@ -853,6 +965,20 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
   const [detailTransaction, setDetailTransaction] = useState(null);
   const [deletingTransaction, setDeletingTransaction] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const closeDeleteModal = useCallback(() => {
+    if (!deleteLoading) setDeletingTransaction(null);
+  }, [deleteLoading]);
+  const closeClearModal = useCallback(() => {
+    if (!clearLoading) setShowClearConfirm(false);
+  }, [clearLoading]);
+  const closeMobileFilters = useCallback(() => setShowMobileFilters(false), []);
+  const closeMobileActions = useCallback(() => setShowMobileActions(false), []);
+
+  useViewportModalLock(Boolean(deletingTransaction), closeDeleteModal);
+  useViewportModalLock(showClearConfirm, closeClearModal);
+  useViewportModalLock(showMobileFilters, closeMobileFilters);
+  useViewportModalLock(showMobileActions, closeMobileActions);
 
   const CATEGORY_COLORS = {
     'Food/Dining':               { bg: 'bg-amber-50 dark:bg-amber-950/50',     text: 'text-amber-700 dark:text-amber-300',     border: 'border-amber-200 dark:border-amber-800/60'     },
@@ -922,13 +1048,62 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
   }, []);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
-      className="mm-neon-card bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 overflow-hidden"
+    <div
+      className="mm-neon-card flex flex-col flex-1 min-h-0 md:flex-none bg-white dark:bg-[#121A17] rounded-2xl shadow-sm border border-slate-100 dark:border-[#1F2D27] overflow-hidden"
     >
-      <div className="p-5 border-b border-slate-100 dark:border-slate-800">
+      {/* Mobile (<768px): Ultra-compact single-row toolbar */}
+      <div className="md:hidden flex items-center gap-2 px-3 py-2.5 border-b border-slate-100 dark:border-[#1F2D27] flex-shrink-0">
+        <div className="relative flex-1 min-w-0">
+          <AppIcon name="search" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-emerald-400/60" />
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search transactions..."
+            className="w-full h-10 pl-9 pr-8 border border-gray-200 dark:border-[#1F2D27] rounded-xl text-[16px] bg-white dark:bg-[#0B0F0E] text-gray-800 dark:text-[#DCE7E2] focus:outline-none focus:ring-2 focus:ring-[#10B981]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-[#DCE7E2]"
+            >
+              <AppIcon name="x" size={14} />
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowMobileFilters(true)}
+          aria-label="Filters"
+          className={`relative h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border transition-colors ${
+            activeFilterCount > 0
+              ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#10B981]'
+              : 'bg-white dark:bg-[#0B0F0E] border-gray-200 dark:border-[#1F2D27] text-gray-600 dark:text-[#DCE7E2]'
+          }`}
+        >
+          <AppIcon name="filter" size={17} />
+          {(activeFilterCount > 0 || needsReviewCount > 0) && (
+            <span className={`absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${
+              needsReviewCount > 0 ? 'bg-amber-500 text-slate-950' : 'bg-[#10B981] text-[#052016]'
+            }`}>
+              {needsReviewCount > 0 ? needsReviewCount : activeFilterCount}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowMobileActions(true)}
+          aria-label="Transaction actions"
+          className="h-10 w-10 shrink-0 flex items-center justify-center rounded-xl border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-gray-600 dark:text-[#DCE7E2]"
+        >
+          <AppIcon name="more-horizontal" size={18} />
+        </button>
+      </div>
+
+      {/* Desktop (>=768px): Existing full toolbar */}
+      <div className="hidden md:block p-5 border-b border-slate-100 dark:border-slate-800 flex-shrink-0">
         <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
           <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100">Transaction History</h3>
           <div className="flex items-center gap-2 flex-wrap">
@@ -995,7 +1170,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
         </div>
       </div>
 
-      <div>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain md:overflow-visible">
         {loading ? (
           <div className="p-8 text-center text-gray-400">Loading transactions...</div>
         ) : filtered.length === 0 ? (
@@ -1005,16 +1180,16 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
           </div>
         ) : (
           <>
-            {/* Mobile (<768px): Date-grouped stacked flex rows */}
-            <div className="md:hidden divide-y divide-gray-100 dark:divide-slate-800/80">
+            {/* Mobile (<768px): Compact date-grouped stacked flex rows */}
+            <div className="md:hidden divide-y divide-gray-100 dark:divide-white/[0.06]">
               {groupedMobileTransactions.map((group) => (
                 <section key={group.key} aria-label={group.label}>
-                  <div className="px-4 py-2 bg-gray-50/95 dark:bg-slate-900/75 border-b border-gray-100 dark:border-slate-800/80">
-                    <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-emerald-300/75">
+                  <div className="px-3.5 py-1 bg-gray-50/95 dark:bg-[#0B0F0E]/90 border-b border-gray-100 dark:border-[#1F2D27]">
+                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-emerald-300/75">
                       {group.label}
                     </h4>
                   </div>
-                  <div className="divide-y divide-gray-50 dark:divide-slate-800/60">
+                  <div className="divide-y divide-gray-50 dark:divide-white/[0.05]">
                     {group.items.map((t) => {
                       const catColor = CATEGORY_COLORS[t.category] || { bg: 'bg-slate-100 dark:bg-slate-800', text: 'text-slate-700 dark:text-slate-300', border: 'border-slate-200 dark:border-slate-700' };
                       const walletName = t.wallet_name || (t.wallet && t.wallet.name) || (t.wallet_id != null ? walletNameMap[Number(t.wallet_id)] : null);
@@ -1030,9 +1205,9 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
                         <div
                           key={t.id}
                           onClick={() => setDetailTransaction(t)}
-                          className="flex items-center gap-3 px-3.5 py-2.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-white/[0.03] active:bg-gray-100/70 dark:active:bg-white/[0.05] transition-colors"
+                          className="flex items-center gap-2.5 px-3.5 py-1.5 cursor-pointer hover:bg-gray-50 dark:hover:bg-white/[0.03] active:bg-gray-100/70 dark:active:bg-white/[0.05] transition-colors"
                         >
-                          <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${catColor.bg} ${catColor.text} ${catColor.border}`}>
+                          <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${catColor.bg} ${catColor.text} ${catColor.border}`}>
                             <AppIcon name={getCategoryIcon(t)} size={19} />
                           </div>
 
@@ -1125,30 +1300,49 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
           </>
         )}
       </div>
+      {/* Fixed footer pagination bar (sits cleanly inside flex layout directly above BottomNav) */}
       {filtered.length > 0 && (
-        <div className="px-5 py-3.5 border-t border-gray-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-gray-500 dark:text-slate-400 font-medium">
-            Showing <span className="font-semibold text-gray-700 dark:text-slate-200">{startIndex + 1}-{endIndex}</span> of <span className="font-semibold text-gray-700 dark:text-slate-200">{filtered.length}</span>
-          </p>
-          <div className="flex items-center gap-2">
+        <div className="flex-shrink-0 px-2.5 sm:px-5 py-2 sm:py-3 border-t border-gray-100 dark:border-[#1F2D27] bg-white/95 dark:bg-[#121A17] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <p className="text-[11px] sm:text-xs text-gray-500 dark:text-slate-400 font-medium whitespace-nowrap mm-tabular">
+              <span className="font-semibold text-gray-700 dark:text-[#DCE7E2]">{startIndex + 1}–{endIndex}</span> of <span className="font-semibold text-gray-700 dark:text-[#DCE7E2]">{filtered.length}</span>
+            </p>
+            <select
+              aria-label="Rows per page"
+              value={itemsPerPage}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (isMobileViewport) setMobilePageSize(val);
+                else setDesktopPageSize(val);
+              }}
+              className="h-7 px-1.5 rounded-lg border border-gray-200 dark:border-[#1F2D27] bg-gray-50 dark:bg-[#0B0F0E] text-[11px] font-semibold text-gray-700 dark:text-[#DCE7E2] focus:outline-none focus:ring-1 focus:ring-[#10B981]"
+            >
+              {isMobileViewport
+                ? [8, 12, 15].map(n => <option key={n} value={n}>{n}/pg</option>)
+                : [15, 20].map(n => <option key={n} value={n}>{n}/pg</option>)}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={safePage <= 1}
-              className="px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              aria-label="Previous page"
+              className="px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 dark:text-[#DCE7E2] bg-white dark:bg-[#0B0F0E] border border-gray-200 dark:border-[#1F2D27] rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              Previous
+              ← <span className="hidden min-[380px]:inline">Prev</span>
             </button>
-            <span className="px-2.5 py-1 text-xs font-semibold text-gray-600 dark:text-slate-300">
-              Page {safePage} of {totalPages}
+            <span className="px-1.5 sm:px-2 text-[11px] sm:text-xs font-semibold text-gray-600 dark:text-slate-300 whitespace-nowrap mm-tabular">
+              <span className="hidden sm:inline">Page </span>{safePage} / {totalPages}
             </span>
             <button
               type="button"
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
               disabled={safePage >= totalPages}
-              className="px-3 py-1.5 text-xs font-semibold text-gray-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              aria-label="Next page"
+              className="px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-gray-700 dark:text-[#DCE7E2] bg-white dark:bg-[#0B0F0E] border border-gray-200 dark:border-[#1F2D27] rounded-lg hover:bg-gray-50 dark:hover:bg-white/5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              Next
+              <span className="hidden min-[380px]:inline">Next</span> →
             </button>
           </div>
         </div>
@@ -1168,11 +1362,11 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
         shouldScaleBackground={false}
       >
         <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+          <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm" />
           <Drawer.Content
             aria-describedby={undefined}
-            className="mm-neon-card fixed bottom-0 left-0 right-0 z-50 mx-auto w-full max-w-md flex flex-col max-h-[90dvh] bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-100 dark:border-white/10 shadow-2xl overflow-hidden outline-none"
-            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+            className="fixed bottom-0 left-0 right-0 z-[80] mx-auto w-full max-w-md flex flex-col max-h-[90dvh] bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-100 dark:border-[#1F2D27] shadow-2xl overflow-hidden outline-none"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
           >
             <div className="h-12 w-full flex items-center justify-center flex-shrink-0 cursor-grab active:cursor-grabbing">
               <Drawer.Handle className="!w-10 !h-1.5 !rounded-full !bg-slate-300 dark:!bg-white/20 !opacity-100 !m-0" />
@@ -1307,62 +1501,191 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
         </Drawer.Portal>
       </Drawer.Root>
 
-      {/* ── Delete Single Transaction Confirmation Modal ── */}
-      {deletingTransaction && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm delete transaction"
-          onClick={() => { if (!deleteLoading) setDeletingTransaction(null); }}
-        >
+      {/* ── Mobile Filters Bottom Sheet (Portaled to document.body) ── */}
+      {showMobileFilters && createPortal(
+        <>
+          <div className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm" onClick={closeMobileFilters} aria-hidden="true" />
           <div
-            className="mm-neon-card bg-white dark:bg-[#121A17] rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-white/10"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed bottom-0 left-0 right-0 z-[80] mx-auto w-full max-w-md bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-100 dark:border-[#1F2D27] shadow-2xl p-5 space-y-4"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter transactions"
           >
-            <div className="p-6 text-center space-y-4">
-              <div className="w-14 h-14 bg-red-100 dark:bg-red-950/50 rounded-full flex items-center justify-center mx-auto">
-                <AppIcon name="trash-2" size={24} className="text-red-600 dark:text-rose-400" />
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-gray-900 dark:text-[#DCE7E2]">Filter Transactions</h3>
+              <button type="button" onClick={closeMobileFilters} aria-label="Close filters" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10">
+                <AppIcon name="x" size={18} />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Date Range</label>
+                <select value={filterDateRange} onChange={e => setFilterDateRange(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-[16px] text-gray-800 dark:text-[#DCE7E2]">
+                  <option value="all">All Time</option>
+                  <option value="this_month">This Month</option>
+                  <option value="last_30">Last 30 Days</option>
+                </select>
               </div>
               <div>
-                <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">Delete Transaction?</h3>
-                <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                  Delete{' '}
-                  <strong className="text-gray-800 dark:text-emerald-50">
-                    {(deletingTransaction.note || deletingTransaction.description || deletingTransaction.category || 'this entry').trim()}
-                  </strong>{' '}
-                  ({deletingTransaction.type === 'income' ? '+' : '-'}{currencySymbol}{Number(deletingTransaction.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})?
-                </p>
+                <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Category</label>
+                <select value={filterCat} onChange={e => setFilterCat(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-[16px] text-gray-800 dark:text-[#DCE7E2]">
+                  <option value="">All Categories</option>
+                  {getMergedCategories().map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
-              <div className="flex gap-3 pt-2">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-slate-400 mb-1">Type</label>
+                <select value={filterType} onChange={e => setFilterType(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-gray-200 dark:border-[#1F2D27] bg-white dark:bg-[#0B0F0E] text-[16px] text-gray-800 dark:text-[#DCE7E2]">
+                  <option value="">All Types</option>
+                  <option value="income">Income</option>
+                  <option value="expense">Expense</option>
+                </select>
+              </div>
+              {needsReviewCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setDeletingTransaction(null)}
-                  disabled={deleteLoading}
-                  className="flex-1 py-2.5 border border-gray-200 dark:border-white/10 rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                  onClick={() => setFilterReviewOnly((v) => !v)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-sm font-semibold ${
+                    filterReviewOnly
+                      ? 'bg-amber-500 text-slate-950 border-amber-500'
+                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                  }`}
                 >
-                  Cancel
+                  <span>Needs Review Only</span>
+                  <span>{needsReviewCount}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={deleteLoading}
-                  onClick={async () => {
-                    setDeleteLoading(true);
-                    try {
-                      await onDelete(deletingTransaction.id, { skipConfirm: true });
-                      setDeletingTransaction(null);
-                    } finally {
-                      setDeleteLoading(false);
-                    }
-                  }}
-                  className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-60"
-                >
-                  {deleteLoading ? 'Deleting...' : 'Delete'}
-                </button>
+              )}
+            </div>
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => { setFilterCat(''); setFilterType(''); setFilterDateRange('all'); setFilterReviewOnly(false); }}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 dark:border-[#1F2D27] text-sm font-semibold text-gray-600 dark:text-slate-300"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={closeMobileFilters}
+                className="flex-1 py-2.5 rounded-xl bg-[#10B981] text-[#052016] text-sm font-semibold"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </>,
+        document.body
+      )}
+
+      {/* ── Mobile Actions Bottom Sheet (Import / Export / Clear All, portaled) ── */}
+      {showMobileActions && createPortal(
+        <>
+          <div className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm" onClick={closeMobileActions} aria-hidden="true" />
+          <div
+            className="fixed bottom-0 left-0 right-0 z-[80] mx-auto w-full max-w-md bg-white dark:bg-[#121A17] rounded-t-3xl border-t border-slate-100 dark:border-[#1F2D27] shadow-2xl p-5 space-y-2.5"
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Transaction actions"
+          >
+            <div className="flex items-center justify-between pb-1">
+              <h3 className="text-base font-bold text-gray-900 dark:text-[#DCE7E2]">Transaction Actions</h3>
+              <button type="button" onClick={closeMobileActions} aria-label="Close actions" className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10">
+                <AppIcon name="x" size={18} />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => { closeMobileActions(); setShowImportModal(true); }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-teal-50 dark:bg-[#0B0F0E] border border-teal-200 dark:border-[#1F2D27] text-teal-700 dark:text-[#10B981] text-sm font-semibold"
+            >
+              <AppIcon name="upload" size={17} /> Import Transactions
+            </button>
+            <button
+              type="button"
+              disabled={filtered.length === 0}
+              onClick={() => { closeMobileActions(); handleExportCSV(); }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-emerald-50 dark:bg-[#0B0F0E] border border-emerald-200 dark:border-[#1F2D27] text-emerald-700 dark:text-[#DCE7E2] text-sm font-semibold disabled:opacity-40"
+            >
+              <AppIcon name="download" size={17} /> Export CSV ({filtered.length})
+            </button>
+            <button
+              type="button"
+              disabled={transactions.length === 0}
+              onClick={() => { closeMobileActions(); setShowClearConfirm(true); }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-rose-950/30 border border-red-200 dark:border-rose-500/35 text-red-600 dark:text-[#F43F5E] text-sm font-semibold disabled:opacity-40"
+            >
+              <AppIcon name="trash-2" size={17} /> Clear All Transactions
+            </button>
+          </div>
+        </>,
+        document.body
+      )}
+
+      {/* ── Delete Single Transaction Confirmation Modal (Portaled to document.body) ── */}
+      {deletingTransaction && createPortal(
+        <>
+          <div
+            className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm"
+            onClick={closeDeleteModal}
+            aria-hidden="true"
+          />
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm delete transaction"
+          >
+            <div
+              className="pointer-events-auto bg-white dark:bg-[#121A17] rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-[#1F2D27]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 text-center space-y-4">
+                <div className="w-14 h-14 bg-red-100 dark:bg-rose-500/15 rounded-full flex items-center justify-center mx-auto">
+                  <AppIcon name="trash-2" size={24} className="text-red-600 dark:text-[#F43F5E]" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900 dark:text-[#DCE7E2]">Delete Transaction?</h3>
+                  <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+                    Delete{' '}
+                    <strong className="text-gray-800 dark:text-[#DCE7E2]">
+                      {(deletingTransaction.note || deletingTransaction.description || deletingTransaction.category || 'this entry').trim()}
+                    </strong>{' '}
+                    ({deletingTransaction.type === 'income' ? '+' : '-'}{currencySymbol}{Number(deletingTransaction.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})?
+                  </p>
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={closeDeleteModal}
+                    disabled={deleteLoading}
+                    className="flex-1 py-2.5 border border-gray-200 dark:border-[#1F2D27] rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleteLoading}
+                    onClick={async () => {
+                      setDeleteLoading(true);
+                      try {
+                        await onDelete(deletingTransaction.id, { skipConfirm: true });
+                        setDeletingTransaction(null);
+                      } finally {
+                        setDeleteLoading(false);
+                      }
+                    }}
+                    className="flex-1 py-2.5 bg-[#F43F5E] hover:bg-rose-600 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-60"
+                  >
+                    {deleteLoading ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </>,
+        document.body
       )}
       <ImportTransactionsModal
         isOpen={showImportModal}
@@ -1371,51 +1694,67 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
         currency={currency}
       />
 
-      {/* ── Clear All Transactions Confirmation Modal ── */}
-      {showClearConfirm && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="mm-neon-card mm-neon-rose bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-red-900/50">
-            <div className="p-6 text-center space-y-4">
-              <div className="w-16 h-16 bg-red-100 dark:bg-red-950/60 rounded-full flex items-center justify-center mx-auto ring-1 ring-red-400/30 shadow-[0_0_20px_rgba(244,63,94,0.3)]">
-                <AppIcon name="trash-2" size={28} className="text-red-600 dark:text-rose-400" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-gray-900 dark:text-slate-100">Clear All Transactions?</h3>
-                <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
-                  This will permanently delete <strong className="text-red-600 dark:text-red-400">{transactions.length} transaction{transactions.length !== 1 ? 's' : ''}</strong> from your account. This cannot be undone.
-                </p>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowClearConfirm(false)}
-                  disabled={clearLoading}
-                  className="flex-1 py-2.5 border border-gray-200 dark:border-slate-600 rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={clearLoading}
-                  onClick={async () => {
-                    setClearLoading(true);
-                    try {
-                      await onClearAll();
-                      setShowClearConfirm(false);
-                    } finally {
-                      setClearLoading(false);
-                    }
-                  }}
-                  className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-60"
-                >
-                  {clearLoading ? 'Deleting...' : 'Yes, Delete All'}
-                </button>
+      {/* ── Clear All Transactions Confirmation Modal (Portaled to document.body) ── */}
+      {showClearConfirm && createPortal(
+        <>
+          <div
+            className="fixed inset-0 z-[70] bg-black/65 backdrop-blur-sm"
+            onClick={closeClearModal}
+            aria-hidden="true"
+          />
+          <div
+            className="fixed inset-0 z-[80] flex items-center justify-center p-4 pointer-events-none"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm clear all transactions"
+          >
+            <div
+              className="pointer-events-auto bg-white dark:bg-[#121A17] rounded-2xl shadow-2xl w-full max-w-sm border border-red-100 dark:border-rose-500/35"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="p-6 text-center space-y-4">
+                <div className="w-16 h-16 bg-red-100 dark:bg-rose-500/15 rounded-full flex items-center justify-center mx-auto ring-1 ring-rose-400/30">
+                  <AppIcon name="trash-2" size={28} className="text-red-600 dark:text-[#F43F5E]" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900 dark:text-[#DCE7E2]">Clear All Transactions?</h3>
+                  <p className="text-sm text-gray-500 dark:text-slate-400 mt-1">
+                    This will permanently delete <strong className="text-red-600 dark:text-[#F43F5E]">{transactions.length} transaction{transactions.length !== 1 ? 's' : ''}</strong> from your account. This cannot be undone.
+                  </p>
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={closeClearModal}
+                    disabled={clearLoading}
+                    className="flex-1 py-2.5 border border-gray-200 dark:border-[#1F2D27] rounded-xl text-sm font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={clearLoading}
+                    onClick={async () => {
+                      setClearLoading(true);
+                      try {
+                        await onClearAll();
+                        setShowClearConfirm(false);
+                      } finally {
+                        setClearLoading(false);
+                      }
+                    }}
+                    className="flex-1 py-2.5 bg-[#F43F5E] hover:bg-rose-600 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-60"
+                  >
+                    {clearLoading ? 'Deleting...' : 'Yes, Delete All'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </>,
+        document.body
       )}
-    </motion.div>
+    </div>
   );
 };
 
@@ -1552,7 +1891,7 @@ export default function App() {
 
     const checkOverlays = () => {
       const openDrawer = document.body.querySelector('[data-vaul-drawer][data-state="open"]');
-      const openDialog = document.body.querySelector('[role="dialog"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\]');
+      const openDialog = document.body.querySelector('[role="dialog"], .fixed.inset-0.z-50, .fixed.inset-0.z-\\[60\\], .fixed.inset-0.z-\\[70\\], .fixed.inset-0.z-\\[80\\]');
       setHasOpenOverlay(Boolean(openDrawer || openDialog));
     };
     checkOverlays();
@@ -2108,7 +2447,7 @@ export default function App() {
       syncStatus={syncStatus}
       onNavigate={setActiveView}
     >
-    <div className="min-h-screen mm-blueprint-grid bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex transition-colors duration-200 relative">
+    <div className={`${activeView === 'transactions' ? 'h-[100dvh] overflow-hidden md:h-auto md:min-h-screen md:overflow-visible' : 'min-h-screen'} mm-blueprint-grid bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 flex transition-colors duration-200 relative`}>
       {/* Sidebar Component */}
       <Sidebar
         activeView={activeView}
@@ -2299,13 +2638,24 @@ export default function App() {
         )}
 
         {/* Content */}
-        <main ref={mainRef} className="flex-1 overflow-auto pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-20">
+        <main
+          ref={mainRef}
+          className={
+            activeView === 'transactions'
+              ? 'flex-1 min-h-0 flex flex-col overflow-hidden pb-[calc(var(--bottom-nav-h,64px)+max(0.75rem,env(safe-area-inset-bottom,0px))+2px)] md:overflow-auto md:pb-20'
+              : 'flex-1 overflow-auto pb-[calc(9rem+env(safe-area-inset-bottom,0px))] md:pb-20'
+          }
+        >
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4"
+            className={
+              activeView === 'transactions'
+                ? 'flex-1 min-h-0 flex flex-col w-full max-w-[1550px] mx-auto px-3 pt-2 pb-1.5 md:px-6 md:py-4 md:space-y-4'
+                : 'w-full max-w-[1550px] mx-auto px-4 md:px-6 py-4 space-y-4'
+            }
           >
           {largeInflowBanner && (() => {
             const sym = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' }[user.currency || 'BDT'] || '৳';
@@ -2729,7 +3079,7 @@ export default function App() {
         return (
           <div
             aria-hidden={hideFab}
-            className={`fixed right-4 sm:right-6 z-30 flex items-center gap-2.5 mm-fab-anchor transition-all duration-200 ease-out ${
+            className={`fixed right-4 sm:right-6 z-30 flex items-center gap-2.5 ${activeView === 'transactions' ? 'mm-fab-anchor-above-pager' : 'mm-fab-anchor'} transition-all duration-200 ease-out ${
               hideFab ? 'opacity-0 translate-y-4 pointer-events-none' : 'opacity-100 translate-y-0'
             }`}
           >

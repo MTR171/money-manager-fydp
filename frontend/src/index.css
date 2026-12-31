@@ -359,8 +359,13 @@ html.dark .mm-neon-rose:hover {
     bottom: calc(var(--bottom-nav-h, 64px) + max(0.75rem, env(safe-area-inset-bottom, 0px)) + 12px);
 }
 
+.mm-fab-anchor-above-pager {
+    bottom: calc(var(--bottom-nav-h, 64px) + max(0.75rem, env(safe-area-inset-bottom, 0px)) + 64px);
+}
+
 @media (min-width: 768px) {
-    .mm-fab-anchor {
+    .mm-fab-anchor,
+    .mm-fab-anchor-above-pager {
         bottom: 1.5rem;
     }
 }
