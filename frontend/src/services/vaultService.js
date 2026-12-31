@@ -93,9 +93,11 @@ export function readVaultSync(email) {
         // ignore parse error
     }
     if (!primary) return backup;
+    // Never resurrect deleted rows from stale backup when primary vault is synced to a persistent DB
     if (
         backup &&
         !primary.user_reset_intentional &&
+        !primary.db_instance_id &&
         _countNonSeedTxs(backup.transactions) > _countNonSeedTxs(primary.transactions)
     ) {
         return {
@@ -276,14 +278,22 @@ function _collectCachedTransactionsFromHttpCache(email) {
     }
 }
 
-function _buildVaultFromServer(serverData, existingVault = null) {
+function _buildVaultFromServer(serverData, existingVault = null, forceServerTruth = false) {
     const email = (serverData?.user_profile?.email || existingVault?.email || getCurrentUserEmail()).toLowerCase();
     const serverTxs = serverData.transactions || [];
     const existingTxs = existingVault?.transactions || [];
+    const sameDbInstance =
+        Boolean(existingVault?.db_instance_id) &&
+        Boolean(serverData?.db_instance_id) &&
+        existingVault.db_instance_id === serverData.db_instance_id;
     const serverNonSeed = _countNonSeedTxs(serverTxs);
     const existingNonSeed = _countNonSeedTxs(existingTxs);
     const serverLooksReset = _serverLooksFreshlyReset(serverData) || _isSeedOnlyServerTxs(serverTxs);
+    // When talking to the SAME persistent DB instance (or forceServerTruth after delete/sync),
+    // the server is strictly authoritative so deleted rows are NEVER resurrected from local backup.
     const localHasRicherTxs =
+        !forceServerTruth &&
+        !sameDbInstance &&
         !existingVault?.user_reset_intentional &&
         (
             existingNonSeed > serverNonSeed ||
@@ -293,11 +303,13 @@ function _buildVaultFromServer(serverData, existingVault = null) {
         ? existingTxs
         : serverTxs;
     const isAuthoritative = Boolean(
+        forceServerTruth ||
+        sameDbInstance ||
         existingVault?.transactions_authoritative ||
         _isNonSeedTransactionList(chosenTxs)
     );
     const keepExistingArr = (srvArr, extArr) =>
-        (!existingVault?.user_reset_intentional && (!Array.isArray(srvArr) || srvArr.length === 0) && Array.isArray(extArr) && extArr.length > 0)
+        (!forceServerTruth && !sameDbInstance && !existingVault?.user_reset_intentional && (!Array.isArray(srvArr) || srvArr.length === 0) && Array.isArray(extArr) && extArr.length > 0)
             ? extArr
             : (srvArr || []);
     return {
@@ -519,14 +531,18 @@ export async function reconcileWithServerVault(user) {
                 );
 
             const needsFullRestore = (instanceChanged || legacyNeedsRestore) && _hasRestorableLocalData(localVault) && _serverLooksFreshlyReset(serverData);
+            // ONLY auto-recover missing local transactions when the DB instance ACTUALLY changed
+            // (ephemeral container reset) or looks freshly wiped — NEVER on a healthy persistent DB
+            // where the user intentionally deleted rows (which would resurrect deleted transactions).
             const needsTxRecovery =
+                (instanceChanged || legacyNeedsRestore) &&
                 Boolean(localVault) &&
                 !localVault.user_reset_intentional &&
                 localNonSeedCount > serverNonSeedCount &&
                 _isNonSeedTransactionList(localVault.transactions);
 
-            // Detect full wipe, partial wipe, or missing local historical transactions even when post-reset items exist
-            if (localVault && !localVault.user_reset_intentional && (needsFullRestore || needsTxRecovery || localHasExtraFeatures)) {
+            // Only push local features back if DB instance changed / looks reset
+            if (localVault && !localVault.user_reset_intentional && (needsFullRestore || needsTxRecovery || ((instanceChanged || legacyNeedsRestore) && localHasExtraFeatures))) {
                 const shouldRestoreTxs = Boolean(localVault.transactions_authoritative || _isNonSeedTransactionList(localVault.transactions));
                 const restorePayload = {
                     mode: 'merge_missing',
@@ -557,10 +573,10 @@ export async function reconcileWithServerVault(user) {
             }
 
             // Same DB instance (or new browser session on an already-populated server):
-            // Keep server authoritative unless offline queue still has unsynced writes
-            const freshVault = _buildVaultFromServer(serverData, localVault);
+            // Keep server strictly authoritative unless offline queue still has unsynced writes.
+            const freshVault = _buildVaultFromServer(serverData, localVault, true);
             if (getQueue().length === 0) {
-                writeVaultSync(freshVault);
+                writeVaultSync(freshVault, { forceBackup: true });
                 _primeHttpCachesFromVault(freshVault);
             }
             return { status: 'synced', vault: freshVault };
@@ -585,12 +601,12 @@ export function scheduleVaultSnapshot(options = {}) {
             const res = await syncAPI.getVault();
             if (!res || !res.data || res._fromOfflineCache) return;
             const prev = readVaultSync(res.data?.user_profile?.email);
-            const next = _buildVaultFromServer(res.data, prev);
+            const next = _buildVaultFromServer(res.data, prev, Boolean(options.forceBackup));
             if (options.markTransactionsAuthoritative !== undefined) {
                 next.transactions_authoritative = Boolean(options.markTransactionsAuthoritative);
             }
             next.user_reset_intentional = false;
-            writeVaultSync(next);
+            writeVaultSync(next, { forceBackup: Boolean(options.forceBackup) });
             _primeHttpCachesFromVault(next);
         } catch {
             // ignore transient snapshot errors
@@ -621,6 +637,43 @@ export function patchLocalVault(updater) {
         _primeHttpCachesFromVault(next);
     }
     return next;
+}
+
+export function purgeTransactionFromLocalVault(txId) {
+    const email = getCurrentUserEmail();
+    if (!email || email === 'guest' || txId == null) return;
+    const normEmail = String(email).trim().toLowerCase();
+    const strip = (vault) => {
+        if (!vault || !Array.isArray(vault.transactions)) return vault;
+        return {
+            ...vault,
+            transactions: vault.transactions.filter((t) => String(t?.id) !== String(txId)),
+        };
+    };
+    try {
+        const rawLs = localStorage.getItem(_keyFor(normEmail));
+        if (rawLs) {
+            const nextLs = strip(JSON.parse(rawLs));
+            localStorage.setItem(_keyFor(normEmail), JSON.stringify(nextLs));
+            _writeToIdb(nextLs);
+        }
+    } catch {
+        // ignore
+    }
+    try {
+        const rawBak = localStorage.getItem(_backupKeyFor(normEmail));
+        if (rawBak) {
+            const nextBak = strip(JSON.parse(rawBak));
+            localStorage.setItem(_backupKeyFor(normEmail), JSON.stringify(nextBak));
+        }
+    } catch {
+        // ignore
+    }
+    _readFromIdb(normEmail).then((idbVault) => {
+        if (idbVault && Array.isArray(idbVault.transactions)) {
+            _writeToIdb(strip(idbVault));
+        }
+    }).catch(() => {});
 }
 
 export function markVaultReset(dbInstanceId = null) {

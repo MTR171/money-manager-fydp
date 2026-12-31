@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
   authAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
@@ -17,7 +17,7 @@ import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
 import { enqueue, getQueue, removeFromQueue, isEffectivelyOffline, isHardOffline, isManualOffline, setManualOffline } from './services/offlineSyncService';
-import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, markVaultReset, readVaultSync, _isNonSeedTransactionList, _countNonSeedTxs } from './services/vaultService';
+import { reconcileWithServerVault, scheduleVaultSnapshot, patchLocalVault, purgeTransactionFromLocalVault, markVaultReset, readVaultSync, _isNonSeedTransactionList, _countNonSeedTxs } from './services/vaultService';
 import { NotificationProvider, NotificationBell, ToastContainer } from './context/NotificationContext';
 import VerifyEmailView from './components/VerifyEmailView';
 import InteractiveShowcaseLanding from './components/InteractiveShowcaseLanding';
@@ -1091,7 +1091,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
               : 'bg-white dark:bg-[#0B0F0E] border-gray-200 dark:border-[#1F2D27] text-gray-600 dark:text-[#DCE7E2]'
           }`}
         >
-          <AppIcon name="filter" size={17} />
+          <SlidersHorizontal size={17} strokeWidth={1.75} className="text-current" />
           {(activeFilterCount > 0 || needsReviewCount > 0) && (
             <span className={`absolute -top-1 -right-1 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center ${
               needsReviewCount > 0 ? 'bg-amber-500 text-slate-950' : 'bg-[#10B981] text-[#052016]'
@@ -1178,7 +1178,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain md:overflow-visible">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-16 md:pb-0 md:overflow-visible">
         {loading ? (
           <div className="p-8 text-center text-gray-400">Loading transactions...</div>
         ) : filtered.length === 0 ? (
@@ -2282,9 +2282,10 @@ export default function App() {
     if (!skipConfirm && !window.confirm('Delete this transaction?')) return;
     const targetTx = transactions.find(t => t.id === id);
     const updatedList = transactions.filter(t => t.id !== id);
-    // Optimistic remove from UI and cache immediately
+    // Optimistic remove from UI, primary vault, rolling backup vault, IndexedDB, and HTTP cache
     setTransactions(updatedList);
     saveAuthoritativeLedger(updatedList, true, true);
+    purgeTransactionFromLocalVault(id);
     updateCachedTransactions(list => list.filter(t => t.id !== id));
     if (targetTx) {
       const updatedDash = updateCachedDashboard(targetTx, -1);
@@ -2304,6 +2305,7 @@ export default function App() {
     }
     try {
       await transactionsAPI.delete(id);
+      scheduleVaultSnapshot({ forceBackup: true, markTransactionsAuthoritative: true });
       fetchDashboard();
       fetchRecommendations();
       showNotification('Transaction deleted');
@@ -2319,7 +2321,7 @@ export default function App() {
       setTransactions([]);
       saveAuthoritativeLedger([], true, true);
       clearUserHttpCaches();
-      scheduleVaultSnapshot({ markTransactionsAuthoritative: true });
+      scheduleVaultSnapshot({ forceBackup: true, markTransactionsAuthoritative: true });
       fetchDashboard();
       fetchRecommendations();
       showNotification('All transactions cleared!');

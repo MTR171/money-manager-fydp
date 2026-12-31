@@ -182,12 +182,11 @@ def ensure_database_schema():
         )
 
         if is_brand_new_user or has_obsolete_15_seed:
-            allow_seed = os.getenv("ALLOW_SEED", "").strip().lower() in ("true", "1", "yes")
-            is_prod_or_postgres = is_production_runtime() or DATABASE_URL.startswith("postgresql")
-            if is_prod_or_postgres and not allow_seed:
+            enable_demo_seed = os.getenv("ENABLE_DEMO_SEED", "false").strip().lower() in ("true", "1", "yes")
+            if not enable_demo_seed:
                 print(
-                    "[Database] Skipping automatic 68-row September seed in production/PostgreSQL "
-                    "(set ALLOW_SEED=true explicitly to enable)."
+                    "[Database] Skipping automatic demo/seed transactions on startup "
+                    "(set ENABLE_DEMO_SEED=true explicitly to opt in)."
                 )
             else:
                 if has_obsolete_15_seed:
