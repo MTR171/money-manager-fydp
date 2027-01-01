@@ -68,7 +68,12 @@ from models import (
 )
 from routers.categories_routes import DEFAULT_CATEGORIES
 from services.ai_fast_path import try_fast_path_chat
-from services.ai_provider import get_ai_provider_config, run_agent_llm_turn
+from services.ai_provider import (
+    get_ai_provider_config,
+    looks_like_raw_tool_json,
+    run_agent_llm_turn,
+    synthesize_reply_with_groq,
+)
 from services.ai_tools import OPENAI_TOOL_SCHEMAS, execute_tool_call
 
 # Load backend/.env even when uvicorn is launched from repository root
@@ -1349,6 +1354,34 @@ def _execute_copilot_pipeline(
         if round_idx == 2 and not final_reply:
             final_reply = str(turn.get("content") or "").strip()
 
+    # Hard output guardrail: NEVER leak raw {"tool_calls": ...} JSON or empty reply after tool calls
+    needs_synth = looks_like_raw_tool_json(final_reply) or (not final_reply and not pending_actions)
+    if needs_synth:
+        synth = synthesize_reply_with_groq(
+            messages=messages,
+            system_instruction=system_instruction,
+            max_tokens=700,
+        )
+        if synth and synth.get("content"):
+            _AI_LOGGER.warning(json.dumps({
+                "event": "ai_raw_json_guard_recovered",
+                "recovered_by": "groq",
+                "model": synth.get("model_used"),
+                "had_raw_tool_json": looks_like_raw_tool_json(final_reply),
+            }))
+            final_reply = str(synth["content"]).strip()
+            provider_used = str(synth.get("provider") or "groq")
+            model_used = str(synth.get("model_used") or model_used)
+            fallback_used = True
+            total_llm_ms += int(synth.get("llm_ms") or 0)
+        elif looks_like_raw_tool_json(final_reply):
+            _AI_LOGGER.warning(json.dumps({
+                "event": "ai_raw_json_guard_stripped",
+                "recovered_by": "safe_fallback_text",
+                "tool_calls": tool_names_called,
+            }))
+            final_reply = ""
+
     if pending_actions:
         if "Ready to confirm" not in status_steps:
             status_steps.append("Ready to confirm")
@@ -1357,7 +1390,12 @@ def _execute_copilot_pipeline(
         if not final_reply:
             final_reply = "I prepared a preview below. Review the details and tap **Confirm** to save."
     elif not final_reply:
-        final_reply = "I checked your financial data. Ask a follow-up about your budget, bills, or daily safe spend."
+        has_bn = bool(re.search(r"[\u0980-\u09FF]", user_message))
+        final_reply = (
+            "আপনার ফিন্যান্সিয়াল ডেটা চেক করেছি — বাজেট, বিল বা আজকের খরচ নিয়ে একটু নির্দিষ্ট করে আবার জিজ্ঞাসা করুন।"
+            if has_bn
+            else "I checked your financial data. Ask a follow-up about your budget, bills, or daily safe spend."
+        )
 
     total_ms = int((time.perf_counter() - req_started) * 1000)
     _AI_LOGGER.info(json.dumps({

@@ -541,6 +541,98 @@ class TestAgenticAICopilot(unittest.TestCase):
         main_src = (BACKEND_DIR / "main.py").read_text(encoding="utf-8")
         self.assertIn('os.getenv("ENABLE_DEMO_SEED", "false")', main_src)
 
+    def test_fenced_truncated_tool_call_json_parsed_and_never_leaked(self):
+        from services.ai_provider import (
+            _call_gemini_agent_turn,
+            _flatten_messages_for_synthesis,
+            extract_tool_call_envelope,
+            looks_like_raw_tool_json,
+        )
+
+        # Exact broken payload with leading ```json and truncated single closing backtick `
+        broken_payload = '```json\n{"tool_calls":[{"name":"get_financial_snapshot","arguments":{"scope":"core"}}],"content":""}\n`'
+        parsed = extract_tool_call_envelope(broken_payload)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["tool_calls"][0]["name"], "get_financial_snapshot")
+        self.assertEqual(parsed["tool_calls"][0]["arguments"], {"scope": "core"})
+        self.assertTrue(looks_like_raw_tool_json(broken_payload))
+
+        # Full end-to-end via POST /api/ai/chat using real _call_gemini_agent_turn parsing
+        gem_responses = iter([
+            (broken_payload, "gemini-3.5-flash-lite"),
+            ('```json\n{"tool_calls":[],"content":"Your core spending is clean today."}\n`', "gemini-3.5-flash-lite"),
+        ])
+
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-gem-key-12345", "GROQ_API_KEY": ""},
+            clear=False,
+        ):
+            with patch("routers.ai_routes._call_gemini_with_fallback", side_effect=lambda **kw: next(gem_responses)):
+                resp = self.client.post(
+                    "/api/ai/chat",
+                    json={"message": "What is my core financial status?", "client_date": "2026-12-20"},
+                )
+
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("get_financial_snapshot", data["tool_calls"])
+        self.assertEqual(data["reply"], "Your core spending is clean today.")
+        self.assertNotIn("tool_calls", data["reply"])
+
+        # Final-turn guardrail: if Gemini keeps returning raw tool_calls JSON on all 3 rounds,
+        # Groq fallback synthesizes a clean reply from fetched tool results (never leaks JSON).
+        captured_groq = {}
+
+        def _fake_groq(**kw):
+            captured_groq.update(kw)
+            return {
+                "content": "আপনার এই মাসের কোর ব্যালেন্স ঠিক আছে।",
+                "tool_calls": [],
+                "provider": "groq",
+                "model_used": kw["model"],
+            }
+
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-gem-key-12345", "GROQ_API_KEY": "fake-groq-key-12345", "GROQ_MODEL": ""},
+            clear=False,
+        ):
+            with patch("routers.ai_routes._call_gemini_with_fallback", return_value=(broken_payload, "gemini-3.5-flash-lite")):
+                with patch("services.ai_provider._call_groq_chat", side_effect=_fake_groq):
+                    resp2 = self.client.post(
+                        "/api/ai/chat",
+                        json={"message": "আমার কোর খরচ কত?", "client_date": "2026-12-20"},
+                    )
+
+        self.assertEqual(resp2.status_code, 200)
+        data2 = resp2.json()
+        # First turn triggers tool_calls cleanly; final turn falls back to Groq without leaking raw JSON
+        self.assertNotIn("tool_calls", data2["reply"])
+        self.assertIn("কোর", data2["reply"])
+        self.assertEqual(data2["provider"], "groq")
+        self.assertTrue(data2["fallback_used"])
+        self.assertEqual(captured_groq.get("model"), "llama-3.3-70b-versatile")
+        self.assertIsNone(captured_groq.get("tools"))
+
+        # Direct unit check: unparseable malformed raw tool_calls JSON raises so fallback fires
+        with self.assertRaises(RuntimeError):
+            _call_gemini_agent_turn(
+                messages=[{"role": "user", "content": "status?"}],
+                system_instruction="sys",
+                tools=[{"type": "function", "function": {"name": "get_financial_snapshot", "description": "d", "parameters": {"properties": {}}}}],
+                gemini_caller=lambda **kw: ('```json\n{"tool_calls":[{"name":"get_financial_snap', "gemini-3.5-flash-lite"),
+            )
+
+        # Flattened messages never contain role=="tool" or raw tool JSON
+        flat = _flatten_messages_for_synthesis([
+            {"role": "user", "content": "hi"},
+            {"role": "assistant", "content": broken_payload},
+            {"role": "tool", "name": "get_financial_snapshot", "content": '{"core_income":10000}'},
+        ])
+        self.assertTrue(all(m["role"] in ("user", "assistant") for m in flat))
+        self.assertFalse(any("tool_calls" in m["content"] and m["role"] == "assistant" for m in flat))
+
 
 if __name__ == "__main__":
     unittest.main()

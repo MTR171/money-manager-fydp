@@ -167,7 +167,190 @@ def _call_groq_chat(
 
 
 def _strip_json_fences(raw: str) -> str:
-    return re.sub(r"^```(?:json)?\s*|\s*```$", "", (raw or "").strip(), flags=re.IGNORECASE).strip()
+    """Strip full or partial markdown code fences (including stray trailing backticks)."""
+    text = (raw or "").strip()
+    # Strip leading fence like ```json, ```JSON, ``, `
+    text = re.sub(r"^\s*`{1,}\s*(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    # Strip trailing fence like ```, ``, `
+    text = re.sub(r"\s*`{1,}\s*$", "", text)
+    return text.strip()
+
+
+def _parse_tool_args(raw_args: Any) -> Dict[str, Any]:
+    if isinstance(raw_args, dict):
+        return raw_args
+    if isinstance(raw_args, str):
+        try:
+            obj = json.loads(raw_args)
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return {}
+
+
+def _is_envelope_dict(obj: Any) -> bool:
+    return isinstance(obj, dict) and ("tool_calls" in obj or "content" in obj)
+
+
+def extract_tool_call_envelope(raw: str) -> Optional[Dict[str, Any]]:
+    """
+    Robustly extract the first valid JSON envelope containing `tool_calls` (preferred)
+    or `content` from raw LLM text, tolerating full/partial markdown fences, stray
+    trailing backticks, and surrounding prose.
+    """
+    if not raw:
+        return None
+
+    candidates: List[str] = []
+    stripped = _strip_json_fences(raw)
+    if stripped:
+        candidates.append(stripped)
+    raw_trimmed = raw.strip()
+    if raw_trimmed and raw_trimmed != stripped:
+        candidates.append(raw_trimmed)
+
+    # 1. Direct full-string parse
+    for cand in candidates:
+        if cand.startswith("{"):
+            try:
+                obj = json.loads(cand)
+                if _is_envelope_dict(obj):
+                    return obj
+            except Exception:
+                pass
+
+    # 2. Balanced JSON scan via raw_decode starting at every '{'
+    decoder = json.JSONDecoder()
+    first_content_only: Optional[Dict[str, Any]] = None
+    for cand in candidates:
+        search_from = 0
+        while True:
+            brace_idx = cand.find("{", search_from)
+            if brace_idx < 0:
+                break
+            try:
+                obj, _end_idx = decoder.raw_decode(cand, brace_idx)
+                if isinstance(obj, dict) and "tool_calls" in obj:
+                    return obj
+                if first_content_only is None and isinstance(obj, dict) and "content" in obj:
+                    first_content_only = obj
+            except Exception:
+                pass
+            search_from = brace_idx + 1
+
+    if first_content_only is not None:
+        return first_content_only
+
+    # 3. Regex fallback targeting a `"tool_calls"` JSON block with stray text/backticks
+    for cand in candidates:
+        m = re.search(r'(\{\s*"tool_calls"\s*:.*\})', cand, flags=re.DOTALL)
+        if m:
+            snippet = m.group(1)
+            for trim_end in range(len(snippet), 0, -1):
+                if snippet[trim_end - 1] != "}":
+                    continue
+                try:
+                    obj = json.loads(snippet[:trim_end])
+                    if isinstance(obj, dict) and "tool_calls" in obj:
+                        return obj
+                except Exception:
+                    continue
+                if len(snippet) - trim_end > 200:
+                    break
+
+    return None
+
+
+def looks_like_raw_tool_json(text: str) -> bool:
+    """Return True if `text` contains a raw `tool_calls` JSON payload that must never leak to UI."""
+    if not text:
+        return False
+    env = extract_tool_call_envelope(text)
+    if isinstance(env, dict) and "tool_calls" in env:
+        return True
+    cleaned = _strip_json_fences(text)
+    if re.search(r'"tool_calls"\s*:\s*\[', cleaned):
+        return True
+    return False
+
+
+def _flatten_messages_for_synthesis(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Convert a multi-role conversation (possibly containing tool_calls / tool messages)
+    into plain system/user/assistant turns safe for `tools=None` Groq synthesis.
+    """
+    flat: List[Dict[str, Any]] = []
+    for m in messages:
+        role = str(m.get("role") or "user").lower()
+        if role == "system":
+            continue
+        if role == "tool":
+            t_name = str(m.get("name") or "tool")
+            t_content = str(m.get("content") or "{}")
+            flat.append({
+                "role": "user",
+                "content": f"[Tool Result: {t_name}] {t_content}\nUse these exact numbers to answer the user concisely without outputting JSON or tool_calls.",
+            })
+            continue
+        content = str(m.get("content") or "").strip()
+        if role == "assistant" and not content and m.get("tool_calls"):
+            continue
+        if role == "assistant" and looks_like_raw_tool_json(content):
+            continue
+        if content:
+            flat.append({"role": "assistant" if role == "assistant" else "user", "content": content})
+    return flat
+
+
+def synthesize_reply_with_groq(
+    *,
+    messages: List[Dict[str, Any]],
+    system_instruction: str,
+    max_tokens: int = _MAX_OUTPUT_TOKENS_CAP,
+) -> Optional[Dict[str, Any]]:
+    """
+    Hard guardrail helper: synthesize a clean human-readable answer via Groq
+    (`llama-3.3-70b-versatile` by default) with `tools=None` when Gemini leaked
+    or stalled on raw tool_calls JSON.
+    """
+    cfg = get_ai_provider_config()
+    if not cfg["groq_key"] or not cfg["groq_model"]:
+        return None
+    clean_turns = _flatten_messages_for_synthesis(messages)
+    if not clean_turns:
+        return None
+    synth_system = (
+        f"{system_instruction}\n\n"
+        "IMPORTANT: Respond in natural human-readable Bangla, Banglish, or English matching the user. "
+        "Do NOT output JSON, code fences, or `tool_calls`."
+    )
+    groq_messages = [{"role": "system", "content": synth_system}] + clean_turns
+    t0 = time.perf_counter()
+    try:
+        res = _call_groq_chat(
+            messages=groq_messages,
+            tools=None,
+            api_key=cfg["groq_key"],
+            model=cfg["groq_model"],
+            timeout_s=_GROQ_TIMEOUT_S,
+            max_tokens=min(int(max_tokens or _MAX_OUTPUT_TOKENS_CAP), _MAX_OUTPUT_TOKENS_CAP),
+        )
+        reply = str(res.get("content") or "").strip()
+        if not reply or looks_like_raw_tool_json(reply):
+            return None
+        res["content"] = reply
+        res["llm_ms"] = int((time.perf_counter() - t0) * 1000)
+        res["fallback_used"] = True
+        return res
+    except Exception as exc:
+        safe_reason = _scrub_secret(str(exc) or exc.__class__.__name__, cfg["groq_key"], cfg["gemini_key"])
+        _PROVIDER_LOGGER.warning(json.dumps({
+            "event": "ai_raw_json_guard_groq_failed",
+            "error_type": exc.__class__.__name__,
+            "reason": safe_reason,
+        }))
+        return None
 
 
 def _call_gemini_agent_turn(
@@ -183,11 +366,26 @@ def _call_gemini_agent_turn(
     Invoke existing cached Gemini client via `gemini_caller` using a compact JSON tool-call
     envelope when tools are supplied, keeping full compatibility across google-genai versions.
     """
-    convo_text = "\n".join(
-        f"{m.get('role', 'user').upper()}: {m.get('content', '')}"
-        for m in messages
-        if m.get("role") != "system" and (m.get("content") or m.get("tool_calls"))
-    )
+    convo_lines: List[str] = []
+    for m in messages:
+        role = str(m.get("role") or "user").upper()
+        if role == "SYSTEM":
+            continue
+        content = str(m.get("content") or "").strip()
+        if role == "TOOL":
+            t_name = str(m.get("name") or "tool")
+            convo_lines.append(f"TOOL({t_name}): {content}")
+        elif content:
+            convo_lines.append(f"{role}: {content}")
+        elif m.get("tool_calls"):
+            names = [
+                str((tc.get("function") or {}).get("name") or tc.get("name") or "")
+                for tc in m.get("tool_calls") or []
+            ]
+            names = [n for n in names if n]
+            if names:
+                convo_lines.append(f"{role}: [called {', '.join(names)}]")
+    convo_text = "\n".join(convo_lines)
 
     if tools:
         compact_tools = [
@@ -202,9 +400,9 @@ def _call_gemini_agent_turn(
         wrapped_system = (
             f"{system_instruction}\n\n"
             "TOOL_CALLING_PROTOCOL:\n"
-            "You may respond with EITHER:\n"
-            "1. Strict JSON: {\"tool_calls\":[{\"name\":\"<tool>\",\"arguments\":{...}}],\"content\":\"\"}\n"
-            "2. Strict JSON: {\"tool_calls\":[],\"content\":\"<final concise answer>\"}\n"
+            "Respond with raw JSON only (NO markdown code fences, NO backticks):\n"
+            "1. {\"tool_calls\":[{\"name\":\"<tool>\",\"arguments\":{...}}],\"content\":\"\"}\n"
+            "2. {\"tool_calls\":[],\"content\":\"<final concise answer>\"}\n"
             f"AVAILABLE_TOOLS:{json.dumps(compact_tools, ensure_ascii=False, separators=(',', ':'))}"
         )
         raw_out, model_used = gemini_caller(
@@ -213,31 +411,29 @@ def _call_gemini_agent_turn(
             max_output_tokens=max_tokens,
             timeout_s=timeout_s,
         )
-        cleaned = _strip_json_fences(raw_out)
-        parsed: Optional[Dict[str, Any]] = None
-        if cleaned.startswith("{"):
-            try:
-                obj = json.loads(cleaned)
-                if isinstance(obj, dict) and ("tool_calls" in obj or "content" in obj):
-                    parsed = obj
-            except Exception:
-                parsed = None
+        parsed = extract_tool_call_envelope(raw_out)
         if parsed is not None:
             tcs: List[Dict[str, Any]] = []
             for idx, tc in enumerate(parsed.get("tool_calls") or [], start=1):
                 if isinstance(tc, dict) and tc.get("name"):
-                    args = tc.get("arguments")
                     tcs.append({
                         "id": str(tc.get("id") or f"gem_tc_{idx}"),
                         "name": str(tc["name"]).strip(),
-                        "arguments": args if isinstance(args, dict) else {},
+                        "arguments": _parse_tool_args(tc.get("arguments")),
                     })
+            clean_content = str(parsed.get("content") or "").strip()
+            # Never leak nested raw tool_calls JSON in content field
+            if not tcs and looks_like_raw_tool_json(clean_content):
+                raise RuntimeError("Malformed tool_calls JSON returned in content field")
             return {
-                "content": str(parsed.get("content") or "").strip(),
+                "content": clean_content,
                 "tool_calls": tcs,
                 "provider": "gemini",
                 "model_used": model_used,
             }
+        # Never leak unparseable raw tool_calls JSON to the user — trigger provider fallback
+        if looks_like_raw_tool_json(raw_out):
+            raise RuntimeError("Unparseable raw tool_calls JSON returned by Gemini")
         # Plain text fallback (e.g. if model skipped JSON envelope)
         return {
             "content": (raw_out or "").strip(),
@@ -252,6 +448,8 @@ def _call_gemini_agent_turn(
         max_output_tokens=max_tokens,
         timeout_s=timeout_s,
     )
+    if looks_like_raw_tool_json(raw_out):
+        raise RuntimeError("Raw tool_calls JSON returned when tools were disabled")
     return {
         "content": (raw_out or "").strip(),
         "tool_calls": [],
