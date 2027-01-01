@@ -515,7 +515,11 @@ def execute_tool_call(
     if name == "get_adaptive_budget_and_alerts":
         return tool_get_adaptive_budget_and_alerts(db, user, ref_date, period=args.get("period")), None
     if name == "get_pending_review_items":
-        return tool_get_pending_review_items(db, user, limit=int(args.get("limit") or 5)), None
+        try:
+            lim = int(args.get("limit") or 5)
+        except (ValueError, TypeError):
+            lim = 5
+        return tool_get_pending_review_items(db, user, limit=lim), None
 
     # Proposal-only tools (NO DB writes)
     if name == "propose_add_transactions":
@@ -694,9 +698,13 @@ def execute_tool_call(
 
     if name == "propose_mark_bill_paid":
         bill_id = args.get("bill_id")
-        if not isinstance(bill_id, int):
+        try:
+            bill_id_int = int(bill_id) if bill_id is not None and str(bill_id).strip().isdigit() else None
+        except (ValueError, TypeError):
+            bill_id_int = None
+        if bill_id_int is None:
             return {"status": "rejected", "reason": "invalid_bill_id"}, None
-        bill = db.query(Bill).filter(Bill.id == bill_id, Bill.user_id == user.id).first()
+        bill = db.query(Bill).filter(Bill.id == bill_id_int, Bill.user_id == user.id).first()
         if not bill:
             return {"status": "rejected", "reason": "bill_not_found"}, None
         amt = _q(_d(args.get("amount") if args.get("amount") is not None else bill.amount))

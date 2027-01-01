@@ -633,6 +633,123 @@ class TestAgenticAICopilot(unittest.TestCase):
         self.assertTrue(all(m["role"] in ("user", "assistant") for m in flat))
         self.assertFalse(any("tool_calls" in m["content"] and m["role"] == "assistant" for m in flat))
 
+    def test_bangla_survival_query_e2e_normal_groq_fallback_and_zero_500(self):
+        from decimal import Decimal
+        from services.ai_provider import _sanitize_groq_messages
+
+        bangla_msg = "কি করলে জানুয়ারি মাসের প্রথম ১০ দিন ১০০০ টাকা দিয়ে সারভাইভ করতে পারব?"
+        self.db.add(Transaction(
+            user_id=1,
+            wallet_id=1,
+            amount=1200.0,
+            type="expense",
+            category="Food/Dining",
+            date=datetime(2027, 1, 1),
+            note="meal",
+        ))
+        self.db.commit()
+
+        # 1. Normal path (Gemini responds cleanly with HTTP 200)
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-g-1", "GROQ_API_KEY": ""},
+            clear=False,
+        ):
+            with patch(
+                "routers.ai_routes._call_gemini_with_fallback",
+                return_value=("প্রথম ১০ দিন প্রতিদিন সর্বোচ্চ ১০০ টাকা বাজেট রাখুন।", "gemini-3.5-flash-lite"),
+            ):
+                r_ok = self.client.post("/api/ai/chat", json={"message": bangla_msg, "client_date": "2027-01-02"})
+        self.assertEqual(r_ok.status_code, 200)
+        d_ok = r_ok.json()
+        self.assertIn("১০০", d_ok["reply"])
+        self.assertNotIn("tool_calls", d_ok["reply"])
+
+        # 2. Simulated Gemini failure -> Groq fallback path (HTTP 200, llama-3.3-70b-versatile)
+        captured = {}
+
+        def _fake_groq(**kw):
+            captured.update(kw)
+            return {
+                "content": "১০ দিনে ১,০০০ টাকা হলে দিনে ১০০ টাকা করে খরচ করুন — ক্যান্টিন খাবার ও হাঁটাচলায় জোর দিন।",
+                "tool_calls": [],
+                "provider": "groq",
+                "model_used": kw["model"],
+            }
+
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-g-1", "GROQ_API_KEY": "fake-q-1", "GROQ_MODEL": ""},
+            clear=False,
+        ):
+            with patch("routers.ai_routes._call_gemini_with_fallback", side_effect=RuntimeError("thinking_budget unsupported")):
+                with patch("services.ai_provider._call_groq_chat", side_effect=_fake_groq):
+                    r_fb = self.client.post("/api/ai/chat", json={"message": bangla_msg, "client_date": "2027-01-02"})
+        self.assertEqual(r_fb.status_code, 200)
+        d_fb = r_fb.json()
+        self.assertEqual(d_fb["provider"], "groq")
+        self.assertTrue(d_fb["fallback_used"])
+        self.assertEqual(captured.get("model"), "llama-3.3-70b-versatile")
+        self.assertIn("১০০", d_fb["reply"])
+        self.assertNotIn("tool_calls", d_fb["reply"])
+
+        # 3. Tool returns Decimal/date + raises on second round -> zero 500, still HTTP 200
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-g-1", "GROQ_API_KEY": "fake-q-1"},
+            clear=False,
+        ):
+            gem_seq = iter([
+                ('```json\n{"tool_calls":[{"name":"get_financial_snapshot","arguments":{"scope":"core"}}],"content":""}\n`', "gemini-3.5-flash-lite"),
+                RuntimeError("boom on round 2"),
+            ])
+
+            def _gem_step(**kw):
+                nxt = next(gem_seq)
+                if isinstance(nxt, Exception):
+                    raise nxt
+                return nxt
+
+            with patch("routers.ai_routes._call_gemini_with_fallback", side_effect=_gem_step):
+                with patch(
+                    "routers.ai_routes.execute_tool_call",
+                    return_value=({"amount": Decimal("1000.00"), "as_of": date(2027, 1, 2)}, None),
+                ):
+                    with patch("services.ai_provider._call_groq_chat", side_effect=_fake_groq):
+                        r_dec = self.client.post("/api/ai/chat", json={"message": bangla_msg, "client_date": "2027-01-02"})
+        self.assertEqual(r_dec.status_code, 200)
+        self.assertNotIn("tool_calls", r_dec.json()["reply"])
+        self.assertTrue(len(r_dec.json()["reply"]) > 0)
+
+        # Verify _sanitize_groq_messages flattens Gemini gem_tc_ tool messages & disables tools
+        sanitized, safe_tools = _sanitize_groq_messages(
+            [
+                {"role": "system", "content": "sys"},
+                {"role": "user", "content": bangla_msg},
+                {"role": "assistant", "content": None, "tool_calls": [{"id": "gem_tc_1", "type": "function", "function": {"name": "get_financial_snapshot", "arguments": "{}"}}]},
+                {"role": "tool", "tool_call_id": "gem_tc_1", "name": "get_financial_snapshot", "content": '{"net":1000}'},
+            ],
+            [{"type": "function", "function": {"name": "get_financial_snapshot"}}],
+        )
+        self.assertIsNone(safe_tools)
+        self.assertTrue(all(m["role"] in ("system", "user", "assistant") for m in sanitized))
+        self.assertTrue(all(isinstance(m["content"], str) for m in sanitized))
+
+        # 4. Both Gemini & Groq fail -> clean HTTP 200 fallback using real ledger numbers (never 500)
+        with patch.dict(
+            os.environ,
+            {"AI_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-g-1", "GROQ_API_KEY": "fake-q-1"},
+            clear=False,
+        ):
+            with patch("routers.ai_routes._call_gemini_with_fallback", side_effect=RuntimeError("gemini down")):
+                with patch("services.ai_provider._call_groq_chat", side_effect=RuntimeError("Groq HTTP 400: bad req")):
+                    r_both_fail = self.client.post("/api/ai/chat", json={"message": bangla_msg, "client_date": "2027-01-02"})
+        self.assertEqual(r_both_fail.status_code, 200)
+        d_both = r_both_fail.json()
+        self.assertTrue(d_both["fallback_used"])
+        self.assertIn("৳", d_both["reply"])
+        self.assertNotIn("tool_calls", d_both["reply"])
+
 
 if __name__ == "__main__":
     unittest.main()

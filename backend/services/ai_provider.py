@@ -22,6 +22,7 @@ import os
 import re
 import threading
 import time
+import traceback
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
@@ -104,6 +105,55 @@ def _is_transient_or_retryable_status(code: int) -> bool:
     return code in (408, 429, 500, 502, 503, 504)
 
 
+def _sanitize_groq_messages(
+    messages: List[Dict[str, Any]],
+    tools: Optional[List[Dict[str, Any]]],
+) -> Tuple[List[Dict[str, Any]], Optional[List[Dict[str, Any]]]]:
+    """
+    Guarantee Groq OpenAI-compatible message roles/content are strictly valid:
+    - When `tools` is None OR messages contain Gemini-originated `gem_tc_` tool IDs,
+      flatten tool turns into plain `system`/`user`/`assistant` string messages and disable tools.
+    - When Groq native `tool_calls` are present, send `content: None` instead of `""`.
+    """
+    has_non_groq_tool_id = any(
+        str(m.get("tool_call_id") or "").startswith("gem_tc_")
+        or any(str(tc.get("id") or "").startswith("gem_tc_") for tc in (m.get("tool_calls") or []))
+        for m in messages
+    )
+    if not tools or has_non_groq_tool_id:
+        sys_msgs = [
+            {"role": "system", "content": str(m.get("content") or "")}
+            for m in messages
+            if str(m.get("role") or "").lower() == "system" and str(m.get("content") or "").strip()
+        ]
+        flat = _flatten_messages_for_synthesis(messages)
+        return sys_msgs + flat, None
+
+    cleaned: List[Dict[str, Any]] = []
+    for m in messages:
+        role = str(m.get("role") or "user").lower()
+        if role == "tool":
+            cleaned.append({
+                "role": "tool",
+                "tool_call_id": str(m.get("tool_call_id") or "tc_1"),
+                "name": str(m.get("name") or "tool"),
+                "content": str(m.get("content") or "{}"),
+            })
+        elif role == "assistant" and m.get("tool_calls"):
+            raw_content = str(m.get("content") or "").strip()
+            cleaned.append({
+                "role": "assistant",
+                "content": raw_content if raw_content else None,
+                "tool_calls": m["tool_calls"],
+            })
+        else:
+            mapped_role = role if role in ("system", "user", "assistant") else "user"
+            content = str(m.get("content") or "").strip()
+            if content:
+                cleaned.append({"role": mapped_role, "content": content})
+    return cleaned, tools
+
+
 def _call_groq_chat(
     *,
     messages: List[Dict[str, Any]],
@@ -116,14 +166,15 @@ def _call_groq_chat(
     """Single Groq OpenAI-compatible chat-completions call with tool-calling support."""
     client = _get_groq_client(timeout_s=timeout_s)
     safe_max_tokens = min(int(max_tokens or _MAX_OUTPUT_TOKENS_CAP), _MAX_OUTPUT_TOKENS_CAP)
+    safe_messages, safe_tools = _sanitize_groq_messages(messages, tools)
     payload: Dict[str, Any] = {
         "model": model,
-        "messages": messages,
+        "messages": safe_messages,
         "temperature": 0.15,
         "max_tokens": safe_max_tokens,
     }
-    if tools:
-        payload["tools"] = tools
+    if safe_tools:
+        payload["tools"] = safe_tools
         payload["tool_choice"] = "auto"
 
     headers = {
@@ -132,7 +183,8 @@ def _call_groq_chat(
     }
     resp = client.post(_GROQ_ENDPOINT, headers=headers, json=payload)
     if resp.status_code >= 400:
-        err = RuntimeError(f"Groq HTTP {resp.status_code}")
+        body_snippet = _scrub_secret(resp.text[:300], api_key)
+        err = RuntimeError(f"Groq HTTP {resp.status_code}: {body_snippet}" if body_snippet else f"Groq HTTP {resp.status_code}")
         setattr(err, "status_code", resp.status_code)
         raise err
 
@@ -349,7 +401,7 @@ def synthesize_reply_with_groq(
             "event": "ai_raw_json_guard_groq_failed",
             "error_type": exc.__class__.__name__,
             "reason": safe_reason,
-        }))
+        }, default=str))
         return None
 
 
@@ -403,7 +455,7 @@ def _call_gemini_agent_turn(
             "Respond with raw JSON only (NO markdown code fences, NO backticks):\n"
             "1. {\"tool_calls\":[{\"name\":\"<tool>\",\"arguments\":{...}}],\"content\":\"\"}\n"
             "2. {\"tool_calls\":[],\"content\":\"<final concise answer>\"}\n"
-            f"AVAILABLE_TOOLS:{json.dumps(compact_tools, ensure_ascii=False, separators=(',', ':'))}"
+            f"AVAILABLE_TOOLS:{json.dumps(compact_tools, ensure_ascii=False, separators=(',', ':'), default=str)}"
         )
         raw_out, model_used = gemini_caller(
             input_data=convo_text or "Hello",
@@ -525,7 +577,9 @@ def run_agent_llm_turn(
                 "reason": safe_reason,
                 "will_fallback": next_prov is not None,
             }
-            _PROVIDER_LOGGER.warning(json.dumps(log_payload))
+            _PROVIDER_LOGGER.warning(json.dumps(log_payload, default=str))
+            if next_prov is None:
+                _PROVIDER_LOGGER.error(_scrub_secret(traceback.format_exc(), cfg["groq_key"], cfg["gemini_key"]))
             if next_prov is not None:
                 continue
 

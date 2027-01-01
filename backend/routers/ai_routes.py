@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import threading
 import time
+import traceback
 from typing import Any, Dict, List, Literal, Optional, Tuple
 import uuid
 
@@ -572,7 +573,10 @@ def _call_gemini_with_fallback(
                     raise
                 err_low = str(inner_exc).lower()
                 has_thinking_cfg = "thinking_level" in gen_cfg or "thinking_budget" in gen_cfg
-                if has_thinking_cfg and any(k in err_low for k in ("thinking", "unknown", "unsupported", "invalid")):
+                if has_thinking_cfg and any(
+                    k in err_low
+                    for k in ("thinking", "unknown", "unsupported", "invalid", "extra", "unexpected", "not permitted", "schema")
+                ) or (has_thinking_cfg and isinstance(inner_exc, TypeError)):
                     retry_remaining = deadline - time.monotonic()
                     if retry_remaining <= 0.2:
                         raise
@@ -614,7 +618,7 @@ def _call_gemini_with_fallback(
                     "event": "gemini_timeout_abort_for_groq",
                     "model": model_name,
                     "reason": safe_msg,
-                }))
+                }, default=str))
                 break
             if idx + 1 < len(models_to_try) and (deadline - time.monotonic()) > 0.5:
                 print(f"[Gemini AI] Model '{model_name}' failed ({safe_msg}); retrying with '{models_to_try[idx + 1]}'.")
@@ -1071,7 +1075,7 @@ def format_financial_context_prompt(summary: Dict[str, Any]) -> str:
         compact["monthly_budget_cap"] = summary["overall_monthly_budget_limit"]
     if summary.get("recent_entries"):
         compact["recent_entries"] = summary["recent_entries"][:12]
-    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(compact, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
 def _normalize_category(raw_category: str, allowed_categories: List[str], note: str = "") -> str:
@@ -1277,8 +1281,18 @@ def _execute_copilot_pipeline(
         emit_status("Checking data...")
 
     want_entries = bool(_LIST_ENTRIES_REQUEST_RE.search(user_message))
-    summary = build_user_financial_summary(db, current_user, include_recent_entries=want_entries)
-    context_json = format_financial_context_prompt(summary)
+    summary: Dict[str, Any] = {}
+    context_json = "{}"
+    try:
+        summary = build_user_financial_summary(db, current_user, include_recent_entries=want_entries)
+        context_json = format_financial_context_prompt(summary)
+    except Exception:
+        _AI_LOGGER.error("build_user_financial_summary failed:\n%s", traceback.format_exc())
+        context_json = json.dumps({
+            "as_of": ref_date.strftime("%Y-%m-%d"),
+            "currency": getattr(current_user, "currency", "BDT") or "BDT",
+            "monthly_income_profile": float(getattr(current_user, "monthly_income", 0.0) or 0.0),
+        }, ensure_ascii=False, default=str)
     db_ms = int((time.perf_counter() - db_started) * 1000)
 
     system_instruction = (
@@ -1297,62 +1311,97 @@ def _execute_copilot_pipeline(
     model_used = get_gemini_config()[1]
     fallback_used = False
     final_reply = ""
+    loop_failed = False
 
-    for round_idx in range(3):
-        turn = run_agent_llm_turn(
-            messages=messages,
-            system_instruction=system_instruction,
-            tools=OPENAI_TOOL_SCHEMAS,
-            gemini_caller=_call_gemini_with_fallback,
-            max_tokens=700,
-            timeout_s=9.0,
-        )
-        total_llm_ms += int(turn.get("llm_ms") or 0)
-        provider_used = str(turn.get("provider") or provider_used)
-        model_used = str(turn.get("model_used") or model_used)
-        fallback_used = fallback_used or bool(turn.get("fallback_used"))
-        tcs = turn.get("tool_calls") or []
+    try:
+        for round_idx in range(3):
+            turn = run_agent_llm_turn(
+                messages=messages,
+                system_instruction=system_instruction,
+                tools=OPENAI_TOOL_SCHEMAS,
+                gemini_caller=_call_gemini_with_fallback,
+                max_tokens=700,
+                timeout_s=9.0,
+            )
+            total_llm_ms += int(turn.get("llm_ms") or 0)
+            provider_used = str(turn.get("provider") or provider_used)
+            model_used = str(turn.get("model_used") or model_used)
+            fallback_used = fallback_used or bool(turn.get("fallback_used"))
+            tcs = turn.get("tool_calls") or []
 
-        if not tcs:
-            final_reply = str(turn.get("content") or "").strip()
-            break
+            if not tcs:
+                final_reply = str(turn.get("content") or "").strip()
+                break
 
-        # Build assistant tool-call message compatible with OpenAI/Groq format & Gemini text envelope
-        messages.append({
-            "role": "assistant",
-            "content": turn.get("content") or "",
-            "tool_calls": [
-                {
-                    "id": tc["id"],
-                    "type": "function",
-                    "function": {"name": tc["name"], "arguments": json.dumps(tc["arguments"], ensure_ascii=False)},
-                }
-                for tc in tcs
-            ],
-        })
-
-        for tc in tcs:
-            t_name = tc["name"]
-            tool_names_called.append(t_name)
-            if t_name.startswith("propose_") and "Building plan..." not in status_steps:
-                status_steps.append("Building plan...")
-                if emit_status:
-                    emit_status("Building plan...")
-            t_result, maybe_action = execute_tool_call(t_name, tc.get("arguments") or {}, db, current_user, ref_date)
-            if maybe_action is not None:
-                if maybe_action.get("type") == "batch_entries":
-                    _flag_possible_duplicates(db, current_user.id, maybe_action.get("items") or [])
-                pending_actions.append(maybe_action)
+            # OpenAI/Groq spec: use None (not "") for assistant content when emitting tool_calls
+            raw_turn_content = str(turn.get("content") or "").strip()
             messages.append({
-                "role": "tool",
-                "tool_call_id": tc["id"],
-                "name": t_name,
-                "content": json.dumps(t_result, ensure_ascii=False, separators=(",", ":")),
+                "role": "assistant",
+                "content": raw_turn_content if raw_turn_content else None,
+                "tool_calls": [
+                    {
+                        "id": tc["id"],
+                        "type": "function",
+                        "function": {"name": tc["name"], "arguments": json.dumps(tc["arguments"], ensure_ascii=False, default=str)},
+                    }
+                    for tc in tcs
+                ],
             })
 
-        # Keep reply if a final turn returns empty text alongside actions
-        if round_idx == 2 and not final_reply:
-            final_reply = str(turn.get("content") or "").strip()
+            for tc in tcs:
+                t_name = tc["name"]
+                tool_names_called.append(t_name)
+                if t_name.startswith("propose_") and "Building plan..." not in status_steps:
+                    status_steps.append("Building plan...")
+                    if emit_status:
+                        emit_status("Building plan...")
+                try:
+                    t_result, maybe_action = execute_tool_call(t_name, tc.get("arguments") or {}, db, current_user, ref_date)
+                except Exception as tool_exc:
+                    _AI_LOGGER.error("Tool '%s' failed:\n%s", t_name, traceback.format_exc())
+                    t_result, maybe_action = {"status": "error", "reason": str(tool_exc)[:180]}, None
+                if maybe_action is not None:
+                    if maybe_action.get("type") == "batch_entries":
+                        _flag_possible_duplicates(db, current_user.id, maybe_action.get("items") or [])
+                    pending_actions.append(maybe_action)
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc["id"],
+                    "name": t_name,
+                    "content": json.dumps(t_result, ensure_ascii=False, separators=(",", ":"), default=str),
+                })
+
+            # Keep reply if a final turn returns empty text alongside actions
+            if round_idx == 2 and not final_reply:
+                final_reply = str(turn.get("content") or "").strip()
+    except Exception:
+        loop_failed = True
+        fallback_used = True
+        _AI_LOGGER.error("Agent tool-call loop failed; falling back to plain-text prompt:\n%s", traceback.format_exc())
+        # Plain-text fallback injecting compact financial summary directly (tools=None)
+        plain_system = (
+            f"{STRICT_FINANCE_SYSTEM_PROMPT}\n\n"
+            f"REFERENCE_DATE_BD: {ref_date.strftime('%Y-%m-%d')}\n"
+            f"FINANCIAL_SUMMARY_JSON:\n{context_json}\n\n"
+            "Answer directly in natural Bangla, Banglish, or English matching the user. Do NOT output JSON or tool_calls."
+        )
+        plain_msgs = _build_provider_messages(user_message, payload.history)
+        try:
+            plain_turn = run_agent_llm_turn(
+                messages=plain_msgs,
+                system_instruction=plain_system,
+                tools=None,
+                gemini_caller=_call_gemini_with_fallback,
+                max_tokens=700,
+                timeout_s=9.0,
+            )
+            final_reply = str(plain_turn.get("content") or "").strip()
+            provider_used = str(plain_turn.get("provider") or provider_used)
+            model_used = str(plain_turn.get("model_used") or model_used)
+            total_llm_ms += int(plain_turn.get("llm_ms") or 0)
+        except Exception:
+            _AI_LOGGER.error("Plain-text AI fallback also failed:\n%s", traceback.format_exc())
+            final_reply = ""
 
     # Hard output guardrail: NEVER leak raw {"tool_calls": ...} JSON or empty reply after tool calls
     needs_synth = looks_like_raw_tool_json(final_reply) or (not final_reply and not pending_actions)
@@ -1368,7 +1417,8 @@ def _execute_copilot_pipeline(
                 "recovered_by": "groq",
                 "model": synth.get("model_used"),
                 "had_raw_tool_json": looks_like_raw_tool_json(final_reply),
-            }))
+                "loop_failed": loop_failed,
+            }, default=str))
             final_reply = str(synth["content"]).strip()
             provider_used = str(synth.get("provider") or "groq")
             model_used = str(synth.get("model_used") or model_used)
@@ -1379,7 +1429,7 @@ def _execute_copilot_pipeline(
                 "event": "ai_raw_json_guard_stripped",
                 "recovered_by": "safe_fallback_text",
                 "tool_calls": tool_names_called,
-            }))
+            }, default=str))
             final_reply = ""
 
     if pending_actions:
@@ -1391,11 +1441,29 @@ def _execute_copilot_pipeline(
             final_reply = "I prepared a preview below. Review the details and tap **Confirm** to save."
     elif not final_reply:
         has_bn = bool(re.search(r"[\u0980-\u09FF]", user_message))
-        final_reply = (
-            "আপনার ফিন্যান্সিয়াল ডেটা চেক করেছি — বাজেট, বিল বা আজকের খরচ নিয়ে একটু নির্দিষ্ট করে আবার জিজ্ঞাসা করুন।"
-            if has_bn
-            else "I checked your financial data. Ask a follow-up about your budget, bills, or daily safe spend."
-        )
+        cm = summary.get("current_month") or {}
+        if summary:
+            inc = float(cm.get("total_income") or 0.0)
+            exp = float(cm.get("total_expenses") or 0.0)
+            net_all = float(summary.get("all_time_net_balance") or 0.0)
+            if has_bn:
+                final_reply = (
+                    f"এ মুহূর্তে AI সার্ভিস ব্যস্ত আছে, তবে আপনার হিসাব অনুযায়ী এই মাসে আয় ৳{inc:,.0f}, "
+                    f"খরচ ৳{exp:,.0f}, এবং মোট ব্যালেন্স ৳{net_all:,.0f}। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।"
+                )
+            else:
+                final_reply = (
+                    f"AI service is temporarily busy, but based on your ledger this month's income is ৳{inc:,.0f}, "
+                    f"expenses are ৳{exp:,.0f}, and net balance is ৳{net_all:,.0f}. Please retry in a few seconds."
+                )
+            provider_used = "instant"
+            model_used = "Fallback"
+        else:
+            final_reply = (
+                "আপনার ফিন্যান্সিয়াল ডেটা চেক করেছি — বাজেট, বিল বা আজকের খরচ নিয়ে একটু নির্দিষ্ট করে আবার জিজ্ঞাসা করুন।"
+                if has_bn
+                else "I checked your financial data. Ask a follow-up about your budget, bills, or daily safe spend."
+            )
 
     total_ms = int((time.perf_counter() - req_started) * 1000)
     _AI_LOGGER.info(json.dumps({
@@ -1408,7 +1476,7 @@ def _execute_copilot_pipeline(
         "llm_ms": total_llm_ms,
         "off_topic_blocked": False,
         "fallback_used": fallback_used,
-    }))
+    }, default=str))
 
     return AIChatResponse(
         reply=final_reply,
@@ -1436,13 +1504,35 @@ def gemini_ai_chat(
     keeps standard JSON response compatibility when `stream=false` (default).
     """
     if not payload.stream:
-        return _execute_copilot_pipeline(payload, current_user, db)
+        try:
+            return _execute_copilot_pipeline(payload, current_user, db)
+        except HTTPException:
+            raise
+        except Exception:
+            _AI_LOGGER.error("Unhandled Ask AI error (zero-500 guard):\n%s", traceback.format_exc())
+            has_bn = bool(re.search(r"[\u0980-\u09FF]", payload.message or ""))
+            return AIChatResponse(
+                reply=(
+                    "দুঃখিত, এই মুহূর্তে AI উত্তর তৈরি করতে সাময়িক সমস্যা হয়েছে। কয়েক সেকেন্ড পর আবার চেষ্টা করুন।"
+                    if has_bn
+                    else "Sorry, I hit a temporary snag preparing your reply. Please retry in a few seconds."
+                ),
+                model_used="Fallback",
+                latency_ms=0,
+                off_topic_blocked=False,
+                fallback_used=True,
+                fast_path=False,
+                provider="instant",
+                pending_actions=[],
+                tool_calls=[],
+                status_steps=["Fallback"],
+            )
 
     def _sse_gen():
         events: List[str] = []
 
         def _emit(step_label: str) -> None:
-            events.append(f"event: status\ndata: {json.dumps({'step': step_label}, ensure_ascii=False)}\n\n")
+            events.append(f"event: status\ndata: {json.dumps({'step': step_label}, ensure_ascii=False, default=str)}\n\n")
 
         _emit("Checking data...")
         yield events.pop(0)
@@ -1450,11 +1540,12 @@ def gemini_ai_chat(
             res = _execute_copilot_pipeline(payload, current_user, db, emit_status=_emit)
             for ev in events:
                 yield ev
-            yield f"event: result\ndata: {json.dumps(res.model_dump(), ensure_ascii=False)}\n\n"
+            yield f"event: result\ndata: {json.dumps(res.model_dump(), ensure_ascii=False, default=str)}\n\n"
         except HTTPException as exc:
-            yield f"event: error\ndata: {json.dumps({'status_code': exc.status_code, 'detail': exc.detail}, ensure_ascii=False)}\n\n"
+            yield f"event: error\ndata: {json.dumps({'status_code': exc.status_code, 'detail': exc.detail}, ensure_ascii=False, default=str)}\n\n"
         except Exception:
-            yield f"event: error\ndata: {json.dumps({'status_code': 503, 'detail': 'AI service unavailable. Please retry.'}, ensure_ascii=False)}\n\n"
+            _AI_LOGGER.error("Unhandled Ask AI SSE error:\n%s", traceback.format_exc())
+            yield f"event: error\ndata: {json.dumps({'status_code': 503, 'detail': 'AI service unavailable. Please retry.'}, ensure_ascii=False, default=str)}\n\n"
 
     return StreamingResponse(
         _sse_gen(),
