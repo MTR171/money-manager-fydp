@@ -8,10 +8,10 @@ Design guarantees:
 - Env-configurable (names only; zero hardcoded secrets or deprecated model IDs):
     AI_PROVIDER = "auto" | "groq" | "gemini"   (default "auto")
     GROQ_API_KEY = optional
-    GROQ_MODEL   = optional (required when selecting Groq)
+    GROQ_MODEL   = optional (defaults to "llama-3.3-70b-versatile")
     GEMINI_API_KEY / GEMINI_MODEL / GEMINI_FALLBACK_MODEL (existing)
-- Tight timeout (8–10s), clean fallback on timeout / 429 / 5xx / network error.
-- Logs compact timing metadata ONLY (never secrets or sensitive user payloads).
+- Hard 9s Gemini cutoff, 15s Groq timeout, guaranteed fallback on timeout / 429 / 5xx / network error.
+- Logs compact timing & scrubbed fallback reason metadata ONLY (never secrets or user payloads).
 """
 from __future__ import annotations
 
@@ -27,10 +27,24 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import httpx
 
 _GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
+_DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+_GEMINI_MAX_TIMEOUT_S = 9.0
+_GROQ_TIMEOUT_S = 15.0
+_MAX_OUTPUT_TOKENS_CAP = 700
 _PLACEHOLDER_KEYS = {"", "PASTE_MY_KEY_HERE", "YOUR_GROQ_API_KEY", "YOUR_GEMINI_API_KEY", "your-api-key-here"}
 _GROQ_CLIENT_CACHE: Dict[str, httpx.Client] = {}
 _GROQ_CLIENT_LOCK = threading.Lock()
 _PROVIDER_LOGGER = logging.getLogger("money_manager.ai_provider")
+
+
+def _scrub_secret(msg: Any, *secrets: str) -> str:
+    """Return a compact, single-line error reason with API keys redacted."""
+    text = str(msg or "")
+    for secret in secrets:
+        if secret and len(secret) >= 6:
+            text = text.replace(secret, "[REDACTED]")
+    text = " ".join(text.split())
+    return text[:240]
 
 
 def get_ai_provider_config() -> Dict[str, str]:
@@ -39,7 +53,7 @@ def get_ai_provider_config() -> Dict[str, str]:
     if provider not in ("auto", "groq", "gemini"):
         provider = "auto"
     groq_key = (os.getenv("GROQ_API_KEY") or "").strip()
-    groq_model = (os.getenv("GROQ_MODEL") or "").strip()
+    groq_model = (os.getenv("GROQ_MODEL") or _DEFAULT_GROQ_MODEL).strip() or _DEFAULT_GROQ_MODEL
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     gemini_model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     return {
@@ -51,7 +65,7 @@ def get_ai_provider_config() -> Dict[str, str]:
     }
 
 
-def _get_groq_client(timeout_s: float = 9.0) -> httpx.Client:
+def _get_groq_client(timeout_s: float = _GROQ_TIMEOUT_S) -> httpx.Client:
     """Return a cached singleton httpx.Client for Groq API calls."""
     bucket = f"groq:{int(timeout_s)}"
     with _GROQ_CLIENT_LOCK:
@@ -59,7 +73,7 @@ def _get_groq_client(timeout_s: float = 9.0) -> httpx.Client:
         if cached is not None and not cached.is_closed:
             return cached
         client = httpx.Client(
-            timeout=httpx.Timeout(timeout_s, connect=4.0),
+            timeout=httpx.Timeout(timeout_s, connect=5.0),
             limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
         )
         _GROQ_CLIENT_CACHE[bucket] = client
@@ -96,16 +110,17 @@ def _call_groq_chat(
     tools: Optional[List[Dict[str, Any]]],
     api_key: str,
     model: str,
-    timeout_s: float = 9.0,
-    max_tokens: int = 420,
+    timeout_s: float = _GROQ_TIMEOUT_S,
+    max_tokens: int = _MAX_OUTPUT_TOKENS_CAP,
 ) -> Dict[str, Any]:
     """Single Groq OpenAI-compatible chat-completions call with tool-calling support."""
     client = _get_groq_client(timeout_s=timeout_s)
+    safe_max_tokens = min(int(max_tokens or _MAX_OUTPUT_TOKENS_CAP), _MAX_OUTPUT_TOKENS_CAP)
     payload: Dict[str, Any] = {
         "model": model,
         "messages": messages,
         "temperature": 0.15,
-        "max_tokens": max_tokens,
+        "max_tokens": safe_max_tokens,
     }
     if tools:
         payload["tools"] = tools
@@ -251,15 +266,18 @@ def run_agent_llm_turn(
     system_instruction: str,
     tools: Optional[List[Dict[str, Any]]],
     gemini_caller: Callable[..., Tuple[str, str]],
-    max_tokens: int = 420,
-    timeout_s: float = 9.0,
+    max_tokens: int = _MAX_OUTPUT_TOKENS_CAP,
+    timeout_s: float = _GEMINI_MAX_TIMEOUT_S,
 ) -> Dict[str, Any]:
     """
     Execute one provider-agnostic agent turn with automatic fallback on
     timeout / 429 / transient 5xx / network errors.
+    Gemini is strictly capped at 9.0s; Groq receives a 15.0s budget.
     """
     cfg = get_ai_provider_config()
     order = _resolve_provider_order(cfg)
+    safe_max_tokens = min(int(max_tokens or _MAX_OUTPUT_TOKENS_CAP), _MAX_OUTPUT_TOKENS_CAP)
+    gemini_timeout_s = min(float(timeout_s or _GEMINI_MAX_TIMEOUT_S), _GEMINI_MAX_TIMEOUT_S)
     last_error: Optional[Exception] = None
     fallback_used = False
 
@@ -268,7 +286,7 @@ def run_agent_llm_turn(
         try:
             if prov == "groq":
                 if not cfg["groq_key"] or not cfg["groq_model"]:
-                    raise RuntimeError("Groq provider unavailable (missing GROQ_API_KEY or GROQ_MODEL)")
+                    raise RuntimeError("Groq provider unavailable (missing GROQ_API_KEY)")
                 groq_messages = [{"role": "system", "content": system_instruction}] + [
                     m for m in messages if m.get("role") != "system"
                 ]
@@ -277,8 +295,8 @@ def run_agent_llm_turn(
                     tools=tools,
                     api_key=cfg["groq_key"],
                     model=cfg["groq_model"],
-                    timeout_s=timeout_s,
-                    max_tokens=max_tokens,
+                    timeout_s=_GROQ_TIMEOUT_S,
+                    max_tokens=safe_max_tokens,
                 )
             else:
                 res = _call_gemini_agent_turn(
@@ -286,8 +304,8 @@ def run_agent_llm_turn(
                     system_instruction=system_instruction,
                     tools=tools,
                     gemini_caller=gemini_caller,
-                    max_tokens=max_tokens,
-                    timeout_s=min(timeout_s + 1.0, 10.0),
+                    max_tokens=safe_max_tokens,
+                    timeout_s=gemini_timeout_s,
                 )
 
             res["llm_ms"] = int((time.perf_counter() - t0) * 1000)
@@ -297,14 +315,20 @@ def run_agent_llm_turn(
             last_error = exc
             fallback_used = True
             code = getattr(exc, "status_code", None)
-            _PROVIDER_LOGGER.warning(json.dumps({
-                "event": "ai_provider_error",
-                "provider": prov,
+            raw_reason = getattr(exc, "detail", None) or str(exc) or exc.__class__.__name__
+            safe_reason = _scrub_secret(raw_reason, cfg["groq_key"], cfg["gemini_key"])
+            next_prov = order[idx + 1] if idx + 1 < len(order) else None
+            log_payload = {
+                "event": "ai_provider_fallback",
+                "failed_provider": prov,
+                "fallback_to": next_prov,
                 "status_code": code,
                 "error_type": exc.__class__.__name__,
-                "will_fallback": idx + 1 < len(order),
-            }))
-            if idx + 1 < len(order):
+                "reason": safe_reason,
+                "will_fallback": next_prov is not None,
+            }
+            _PROVIDER_LOGGER.warning(json.dumps(log_payload))
+            if next_prov is not None:
                 continue
 
     assert last_error is not None

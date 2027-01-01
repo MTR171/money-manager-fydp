@@ -504,7 +504,7 @@ export const adminAPI = {
 // ── 3-Layer Hybrid Agentic AI Copilot API ─────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = [], extra = {}) =>
-        apiClient.post('/api/ai/chat', { message, history, ...extra }, { timeout: 18000 }),
+        apiClient.post('/api/ai/chat', { message, history, ...extra }, { timeout: 45000 }),
     chatStream: async (message, history = [], { onStatus, signal } = {}) => {
         const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
         const baseUrl = apiClient.defaults.baseURL || '';

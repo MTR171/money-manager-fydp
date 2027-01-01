@@ -7,6 +7,7 @@ All endpoints require JWT authentication via `get_current_user` and strictly
 scope SQLAlchemy queries to `current_user.id`.
 """
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import base64
@@ -386,11 +387,11 @@ def create_gemini_client(api_key: Optional[str] = None) -> genai.Client:
         cached = _GEMINI_CLIENT_CACHE.get(key_fp)
         if cached is not None:
             return cached
-        # Keep attempts=1 so explicit fast timeout + fallback execute without hidden SDK backoff hangs
+        # Keep attempts=1 so explicit 9s timeout + fallback execute without hidden SDK backoff hangs
         client = genai.Client(
             api_key=resolved_key,
             http_options={
-                "timeout": 10_000,
+                "timeout": 9_000,
                 "retry_options": {"attempts": 1},
             },
         )
@@ -431,10 +432,16 @@ def _map_gemini_exception(exc: Exception) -> HTTPException:
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Gemini API key was rejected or lacks permission. Please verify GEMINI_API_KEY in backend/.env.",
         )
-    if "timeout" in lower or "timed out" in lower:
+    if (
+        isinstance(exc, (TimeoutError, FuturesTimeoutError, httpx.TimeoutException))
+        or "timeout" in lower
+        or "timed out" in lower
+        or "deadlineexceeded" in lower
+        or "deadline_exceeded" in lower
+    ):
         return HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Gemini AI took too long to respond. Please try again in a few seconds.",
+            detail="Gemini AI took too long to respond (timeout). Please try again in a few seconds.",
         )
     if isinstance(exc, genai_errors.APIError):
         return HTTPException(
@@ -447,17 +454,47 @@ def _map_gemini_exception(exc: Exception) -> HTTPException:
     )
 
 
-def _preferred_thinking_level(model_name: str) -> Optional[str]:
-    """Select fastest supported thinking level per Gemini model generation."""
+def _scrub_key(msg: Any, api_key: str) -> str:
+    text = str(msg or "")
+    if api_key and len(api_key) >= 6:
+        text = text.replace(api_key, "[REDACTED]")
+    return " ".join(text.split())[:220]
+
+
+def _is_timeout_error(exc: Exception) -> bool:
+    if isinstance(exc, (TimeoutError, FuturesTimeoutError, httpx.TimeoutException)):
+        return True
+    low = (str(exc) or "").lower()
+    return any(tok in low for tok in ("timeout", "timed out", "deadlineexceeded", "deadline_exceeded"))
+
+
+def _invoke_interaction_with_cutoff(client: Any, kwargs: Dict[str, Any], cutoff_s: float) -> Any:
+    """Run sync Gemini Interactions API call with a hard wall-clock cutoff (non-blocking shutdown)."""
+    ex = ThreadPoolExecutor(max_workers=1)
+    fut = ex.submit(client.interactions.create, **kwargs)
+    try:
+        return fut.result(timeout=cutoff_s)
+    except FuturesTimeoutError as exc:
+        fut.cancel()
+        raise TimeoutError(f"Gemini AI call exceeded {cutoff_s:.1f}s cutoff") from exc
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+
+def _preferred_thinking_config(model_name: str) -> Dict[str, Any]:
+    """Select fastest / zero-thinking config per Gemini model generation."""
     low = (model_name or "").strip().lower()
     if "flash-lite" in low:
-        return None
+        return {}
+    if low.startswith("gemini-2.5"):
+        # Disable thinking overhead completely for low-latency Ask AI responses
+        return {"thinking_budget": 0}
     if low.startswith("gemini-4"):
-        return "minimal"
+        return {"thinking_level": "minimal"}
     if low.startswith("gemini-3.6") or low.startswith("gemini-3.7") or low.startswith("gemini-3.8") or low.startswith("gemini-3-"):
         # gemini-3.8-flash rejects 'minimal'; 'low' keeps reasoning crisp & 2x faster than default
-        return "low"
-    return None
+        return {"thinking_level": "low"}
+    return {}
 
 
 def _build_candidate_models(primary_model: str, fallback_model: str) -> List[str]:
@@ -485,24 +522,30 @@ def _call_gemini_with_fallback(
     input_data: Any,
     system_instruction: Optional[str] = None,
     response_format: Optional[Dict[str, Any]] = None,
-    max_output_tokens: int = 320,
-    timeout_s: float = 10.0,
+    max_output_tokens: int = 700,
+    timeout_s: float = 9.0,
 ) -> Tuple[str, str]:
-    """Call GEMINI_MODEL via Interactions API and fall back cleanly to GEMINI_FALLBACK_MODEL / flash-lite."""
+    """Call GEMINI_MODEL via Interactions API with a hard 9.0s total deadline and Groq-ready fast exit."""
     api_key, primary_model, fallback_model = get_gemini_config()
     client = create_gemini_client(api_key)
 
+    safe_max_tokens = min(int(max_output_tokens or 700), 700)
+    total_budget_s = min(max(float(timeout_s or 9.0), 0.1), 9.0)
+    deadline = time.monotonic() + total_budget_s
+    has_groq_fallback = bool(get_ai_provider_config().get("groq_key"))
     models_to_try = _build_candidate_models(primary_model, fallback_model)
 
     last_error: Optional[Exception] = None
     for idx, model_name in enumerate(models_to_try):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.1:
+            last_error = last_error or TimeoutError(f"Gemini AI exceeded {total_budget_s:.1f}s cutoff")
+            break
         try:
-            gen_cfg: Dict[str, Any] = {"max_output_tokens": max_output_tokens}
-            t_level = _preferred_thinking_level(model_name)
-            if t_level:
-                gen_cfg["thinking_level"] = t_level
+            gen_cfg: Dict[str, Any] = {"max_output_tokens": safe_max_tokens}
+            gen_cfg.update(_preferred_thinking_config(model_name))
 
-            call_timeout = min(timeout_s, 9.0) if "flash-lite" in model_name.lower() else timeout_s
+            call_timeout = max(0.1, remaining)
             kwargs: Dict[str, Any] = {
                 "model": model_name,
                 "input": input_data,
@@ -517,21 +560,34 @@ def _call_gemini_with_fallback(
                 kwargs["response_format"] = response_format
 
             try:
-                interaction = client.interactions.create(**kwargs)
+                interaction = _invoke_interaction_with_cutoff(client, kwargs, call_timeout)
             except Exception as inner_exc:
-                # If a model rejects thinking_level, retry first with 'low', then without thinking_level
+                # Never retry on timeout; only strip rejected thinking config while budget remains
+                if _is_timeout_error(inner_exc):
+                    raise
                 err_low = str(inner_exc).lower()
-                if "thinking_level" in gen_cfg and "thinking" in err_low:
-                    if gen_cfg["thinking_level"] != "low":
+                has_thinking_cfg = "thinking_level" in gen_cfg or "thinking_budget" in gen_cfg
+                if has_thinking_cfg and any(k in err_low for k in ("thinking", "unknown", "unsupported", "invalid")):
+                    retry_remaining = deadline - time.monotonic()
+                    if retry_remaining <= 0.2:
+                        raise
+                    kwargs["timeout"] = retry_remaining
+                    if gen_cfg.get("thinking_level") and gen_cfg["thinking_level"] != "low":
                         try:
-                            kwargs["generation_config"] = {"max_output_tokens": max_output_tokens, "thinking_level": "low"}
-                            interaction = client.interactions.create(**kwargs)
-                        except Exception:
-                            kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
-                            interaction = client.interactions.create(**kwargs)
+                            kwargs["generation_config"] = {"max_output_tokens": safe_max_tokens, "thinking_level": "low"}
+                            interaction = _invoke_interaction_with_cutoff(client, kwargs, retry_remaining)
+                        except Exception as second_exc:
+                            if _is_timeout_error(second_exc):
+                                raise
+                            retry_remaining = deadline - time.monotonic()
+                            if retry_remaining <= 0.2:
+                                raise
+                            kwargs["timeout"] = retry_remaining
+                            kwargs["generation_config"] = {"max_output_tokens": safe_max_tokens}
+                            interaction = _invoke_interaction_with_cutoff(client, kwargs, retry_remaining)
                     else:
-                        kwargs["generation_config"] = {"max_output_tokens": max_output_tokens}
-                        interaction = client.interactions.create(**kwargs)
+                        kwargs["generation_config"] = {"max_output_tokens": safe_max_tokens}
+                        interaction = _invoke_interaction_with_cutoff(client, kwargs, retry_remaining)
                 else:
                     raise
 
@@ -546,10 +602,20 @@ def _call_gemini_with_fallback(
         except Exception as exc:
             last_error = exc
             _record_rate_limit_cooldown(model_name, exc)
-            if idx + 1 < len(models_to_try):
-                print(f"[Gemini AI] Model '{model_name}' failed ({exc}); retrying with '{models_to_try[idx + 1]}'.")
+            safe_msg = _scrub_key(exc, api_key)
+            # If Gemini timed out and Groq is available, exit immediately so Groq fires right at 9s
+            if _is_timeout_error(exc) and has_groq_fallback:
+                _AI_LOGGER.warning(json.dumps({
+                    "event": "gemini_timeout_abort_for_groq",
+                    "model": model_name,
+                    "reason": safe_msg,
+                }))
+                break
+            if idx + 1 < len(models_to_try) and (deadline - time.monotonic()) > 0.5:
+                print(f"[Gemini AI] Model '{model_name}' failed ({safe_msg}); retrying with '{models_to_try[idx + 1]}'.")
                 continue
-            print(f"[Gemini AI] Model '{model_name}' failed cleanly: {exc}")
+            print(f"[Gemini AI] Model '{model_name}' failed cleanly: {safe_msg}")
+            break
 
     assert last_error is not None
     raise _map_gemini_exception(last_error)
@@ -1038,9 +1104,9 @@ def _normalize_iso_date(raw_date: str, default_date: date) -> str:
 
 
 def _build_chat_input(message: str, history: Optional[List[AIChatHistoryItem]]) -> Any:
-    """Convert last 6 history turns + current user message into Interactions API steps or string."""
+    """Convert last 4 history turns + current user message into Interactions API steps or string."""
     cleaned_steps: List[Dict[str, Any]] = []
-    for item in (history or [])[-6:]:
+    for item in (history or [])[-4:]:
         content_text = (item.text if item.text is not None else item.content or "").strip()
         if not content_text:
             continue
@@ -1103,7 +1169,7 @@ def _parse_iso_dt(raw: Optional[str], fallback: date) -> datetime:
 
 def _build_provider_messages(user_message: str, history: Optional[List[AIChatHistoryItem]]) -> List[Dict[str, Any]]:
     msgs: List[Dict[str, Any]] = []
-    for item in (history or [])[-6:]:
+    for item in (history or [])[-4:]:
         content_text = (item.text if item.text is not None else item.content or "").strip()
         if not content_text:
             continue
@@ -1233,7 +1299,7 @@ def _execute_copilot_pipeline(
             system_instruction=system_instruction,
             tools=OPENAI_TOOL_SCHEMAS,
             gemini_caller=_call_gemini_with_fallback,
-            max_tokens=450,
+            max_tokens=700,
             timeout_s=9.0,
         )
         total_llm_ms += int(turn.get("llm_ms") or 0)
