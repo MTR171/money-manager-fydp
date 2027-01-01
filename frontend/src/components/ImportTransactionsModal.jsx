@@ -39,6 +39,12 @@ const CATEGORY_ALIASES = {
   'goal': 'Savings/Goal Contribution',
 };
 
+const BN_DIGITS = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
+
+function toAsciiDigits(val) {
+  return String(val ?? '').replace(/[০-৯]/g, d => BN_DIGITS[d] || d);
+}
+
 function parseCSVLine(line) {
   const result = [];
   let current = '';
@@ -46,7 +52,12 @@ function parseCSVLine(line) {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (ch === '"') {
-      inQuotes = !inQuotes;
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
     } else if (ch === ',' && !inQuotes) {
       result.push(current.trim());
       current = '';
@@ -56,6 +67,74 @@ function parseCSVLine(line) {
   }
   result.push(current.trim());
   return result;
+}
+
+function normalizeHeaderKey(header) {
+  const h = String(header || '').replace(/^\uFEFF/, '').trim().toLowerCase();
+  if (!h) return h;
+  if (h === 'date' || h.startsWith('date ') || h === 'transaction date' || h === 'tx date') return 'date';
+  if (h === 'category' || h === 'sector' || h.startsWith('category ')) return 'category';
+  if (h === 'type' || h === 'tx type' || h === 'transaction type' || h === 'flow') return 'type';
+  if (h === 'amount' || h.startsWith('amount ') || h.startsWith('amount(') || h === 'total' || h === 'value') return 'amount';
+  if (h === 'note' || h === 'notes' || h === 'description' || h === 'memo' || h === 'particulars' || h === 'details') return 'note';
+  return h;
+}
+
+function isValidYMD(y, m, d) {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  if (y < 1900 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const check = new Date(Date.UTC(y, m - 1, d));
+  return check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d;
+}
+
+function toNoonISO(y, m, d) {
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}T12:00:00.000Z`;
+}
+
+function parseFlexibleDate(rawDate) {
+  const s = toAsciiDigits(rawDate).trim();
+  if (!s) return null;
+
+  // 1. ISO YYYY-MM-DD (or YYYY/MM/DD, with optional time suffix)
+  const isoMatch = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+  if (isoMatch) {
+    const [, ys, ms, ds] = isoMatch;
+    const y = Number(ys), m = Number(ms), d = Number(ds);
+    return isValidYMD(y, m, d) ? toNoonISO(y, m, d) : null;
+  }
+
+  // 2. Day-first DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (BD standard; falls back to MM/DD/YYYY only if p2 > 12)
+  const dmyMatch = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T\s].*)?$/);
+  if (dmyMatch) {
+    const p1 = Number(dmyMatch[1]);
+    const p2 = Number(dmyMatch[2]);
+    const y = Number(dmyMatch[3]);
+    if (p2 > 12 && p1 >= 1 && p1 <= 12) {
+      return isValidYMD(y, p1, p2) ? toNoonISO(y, p1, p2) : null;
+    }
+    return isValidYMD(y, p2, p1) ? toNoonISO(y, p2, p1) : null;
+  }
+
+  // 3. Textual date fallback (e.g. "15 Dec 2026", "December 15, 2026")
+  const parsed = new Date(s);
+  if (!isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = parsed.getMonth() + 1;
+    const d = parsed.getDate();
+    return isValidYMD(y, m, d) ? toNoonISO(y, m, d) : null;
+  }
+  return null;
+}
+
+function parseCurrencyAmount(rawAmount) {
+  const cleaned = toAsciiDigits(rawAmount)
+    .replace(/bdt|taka|tk\.?|usd|eur|gbp|pkr/gi, '')
+    .replace(/[$৳€£₨,\s]+/g, '')
+    .replace(/[^0-9.-]/g, '')
+    .trim();
+  if (!cleaned || cleaned === '-' || cleaned === '.') return NaN;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : NaN;
 }
 
 function normalizeCategory(raw) {
@@ -70,17 +149,9 @@ function validateRow(raw, index) {
   const errors = [];
 
   const rawDate = (raw.date !== undefined && raw.date !== null) ? raw.date : ((raw.Date !== undefined && raw.Date !== null) ? raw.Date : '');
-  const parsedDate = rawDate ? new Date(rawDate) : new Date(NaN);
-  const validDate = !isNaN(parsedDate.getTime());
+  const dateISO = parseFlexibleDate(rawDate);
+  const validDate = Boolean(dateISO);
   if (!validDate) errors.push('Invalid date');
-
-  let dateISO = null;
-  if (validDate) {
-    const y = parsedDate.getFullYear();
-    const m = String(parsedDate.getMonth() + 1).padStart(2, '0');
-    const d = String(parsedDate.getDate()).padStart(2, '0');
-    dateISO = `${y}-${m}-${d}T12:00:00.000Z`;
-  }
 
   const rawCategory = (raw.category !== undefined && raw.category !== null) ? raw.category : ((raw.Category !== undefined && raw.Category !== null) ? raw.Category : '');
   const normalizedCat = normalizeCategory(rawCategory);
@@ -92,11 +163,21 @@ function validateRow(raw, index) {
   if (!validType) errors.push('Type must be income or expense');
 
   const rawAmount = (raw.amount !== undefined && raw.amount !== null) ? raw.amount : ((raw.Amount !== undefined && raw.Amount !== null) ? raw.Amount : '');
-  const numAmount = parseFloat(String(rawAmount).replace(/[^0-9.-]/g, ''));
-  const validAmount = !isNaN(numAmount) && numAmount > 0;
+  const parsedAmt = parseCurrencyAmount(rawAmount);
+  // Accept signed exports like "-৳450.00" safely when row type is explicitly valid
+  const numAmount = Number.isFinite(parsedAmt) ? (validType ? Math.abs(parsedAmt) : parsedAmt) : NaN;
+  const validAmount = Number.isFinite(numAmount) && numAmount > 0;
   if (!validAmount) errors.push('Amount must be > 0');
 
-  const rawNote = (raw.note !== undefined && raw.note !== null) ? raw.note : ((raw.Note !== undefined && raw.Note !== null) ? raw.Note : (raw.description || ''));
+  const rawNote =
+    (raw.note !== undefined && raw.note !== null) ? raw.note
+    : (raw.Note !== undefined && raw.Note !== null) ? raw.Note
+    : (raw.description !== undefined && raw.description !== null) ? raw.description
+    : (raw.Description !== undefined && raw.Description !== null) ? raw.Description
+    : (raw.notes !== undefined && raw.notes !== null) ? raw.notes
+    : (raw.memo !== undefined && raw.memo !== null) ? raw.memo
+    : (raw.particulars !== undefined && raw.particulars !== null) ? raw.particulars
+    : '';
   const note = String(rawNote).trim();
 
   return {
@@ -105,7 +186,7 @@ function validateRow(raw, index) {
     dateISO,
     category: normalizedCat || String(rawCategory || '—'),
     type: validType ? rawType : String(rawType || '—'),
-    amount: validAmount ? numAmount : rawAmount,
+    amount: validAmount ? Math.round(numAmount * 100) / 100 : rawAmount,
     note,
     isValid: errors.length === 0,
     errors,
@@ -118,6 +199,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   const [fileName, setFileName] = useState('');
   const [parseError, setParseError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [importSummary, setImportSummary] = useState(null);
 
   // SMS & Receipt OCR states
   const [smsText, setSmsText] = useState('');
@@ -174,7 +256,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const text = String((e.target && e.target.result) || '').trim();
+        const text = String((e.target && e.target.result) || '').replace(/^\uFEFF/, '').trim();
         if (!text) {
           setParseError('The selected file is empty.');
           return;
@@ -195,7 +277,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
             return;
           }
 
-          const firstCols = parseCSVLine(lines[0]).map(c => c.toLowerCase());
+          const firstCols = parseCSVLine(lines[0]).map(normalizeHeaderKey);
           const hasHeader =
             firstCols.includes('date') ||
             firstCols.includes('category') ||
@@ -286,6 +368,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
   const handleCommit = async () => {
     if (validRows.length === 0) return;
     setSubmitting(true);
+    setParseError('');
     try {
       const payloads = validRows.map(r => ({
         amount: Number(r.amount),
@@ -294,13 +377,23 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
         date: r.dateISO,
         note: r.note || null,
       }));
-      await onCommit(payloads);
+      const summary = await onCommit(payloads);
       setParsedRows([]);
       setFileName('');
       setSmsText('');
-      onClose();
-    } catch {
-      setParseError('Failed to import transactions. Please try again.');
+      if (summary && typeof summary.imported === 'number') {
+        setImportSummary({
+          imported: summary.imported,
+          skipped: Number(summary.skipped || 0),
+          total: Number(summary.total || payloads.length),
+          offline: Boolean(summary.offline),
+        });
+      } else {
+        onClose();
+      }
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setParseError(typeof detail === 'string' ? detail : 'Failed to import transactions. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -311,7 +404,14 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
     setFileName('');
     setSmsText('');
     setParseError('');
+    setImportSummary(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleClose = () => {
+    setImportSummary(null);
+    setParseError('');
+    onClose();
   };
 
   return createPortal(
@@ -342,7 +442,7 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
               <p className="text-xs text-gray-400 dark:text-emerald-300/65">CSV/JSON files, bKash/Nagad SMS, or Receipt Scan (OCR)</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg transition-colors">
+          <button onClick={handleClose} className="p-1.5 hover:bg-gray-100 dark:hover:bg-emerald-950/60 rounded-lg transition-colors">
             <AppIcon name="x" size={18} className="text-gray-500 dark:text-emerald-300" />
           </button>
         </div>
@@ -459,6 +559,22 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
             </div>
           )}
 
+          {importSummary && (
+            <div className="p-4 bg-emerald-50 dark:bg-[#10B981]/10 border border-emerald-200 dark:border-[#10B981]/35 rounded-xl space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-[#10B981]">
+                <AppIcon name="check-circle" size={17} />
+                <span>
+                  {importSummary.offline
+                    ? `${importSummary.imported} queued offline for sync`
+                    : `${importSummary.imported} imported, ${importSummary.skipped} duplicate${importSummary.skipped === 1 ? '' : 's'} skipped`}
+                </span>
+              </div>
+              <p className="text-xs text-emerald-700/80 dark:text-[#8EA39A]">
+                Append-only import completed ({importSummary.total} valid row{importSummary.total === 1 ? '' : 's'} processed). Your existing transactions were never deleted or overwritten.
+              </p>
+            </div>
+          )}
+
           {parseError && (
             <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 rounded-xl text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
               <AppIcon name="alert-triangle" size={15} className="flex-shrink-0" />
@@ -549,10 +665,10 @@ export default function ImportTransactionsModal({ isOpen, onClose, onCommit, cur
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="px-4 py-2 border border-gray-200 dark:border-slate-600 rounded-xl text-xs font-semibold text-gray-600 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
             >
-              Cancel
+              {importSummary ? 'Done' : 'Cancel'}
             </button>
             <button
               type="button"

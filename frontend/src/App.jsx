@@ -3577,26 +3577,34 @@ export default function App() {
                   newItems.forEach(item => updateCachedDashboard(item, 1));
                   fetchDashboard();
                   showNotification(`Offline – ${payloads.length} transaction(s) queued for sync`);
+                  return { imported: payloads.length, skipped: 0, total: payloads.length, offline: true };
                 };
                 if (isHardOffline()) {
-                  queueOfflineImport();
-                  return;
+                  return queueOfflineImport();
                 }
+                let imported = 0;
+                let skipped = 0;
                 try {
-                  await transactionsAPI.batchCreate(payloads);
+                  const res = await transactionsAPI.batchCreate(payloads);
+                  const created = Array.isArray(res?.data) ? res.data : [];
+                  imported = created.length;
+                  skipped = Math.max(0, payloads.length - imported);
                 } catch (err) {
                   if (!err || !err.response || err.isOfflineError) {
-                    queueOfflineImport();
-                    return;
+                    return queueOfflineImport();
                   }
-                  for (const item of payloads) {
-                    await transactionsAPI.create(item);
-                  }
+                  // Never fall back to un-deduplicated single-row creates on server errors
+                  throw err;
                 }
                 fetchTransactions(true);
                 fetchDashboard();
                 fetchRecommendations();
-                showNotification(`Imported ${payloads.length} transaction${payloads.length === 1 ? '' : 's'} successfully!`);
+                if (skipped > 0) {
+                  showNotification(`${imported} imported, ${skipped} duplicate${skipped === 1 ? '' : 's'} skipped.`);
+                } else {
+                  showNotification(`Imported ${imported} transaction${imported === 1 ? '' : 's'} successfully!`);
+                }
+                return { imported, skipped, total: payloads.length, offline: false };
               }}
               onClearAll={handleClearAllTransactions}
               onClassify={handleClassifyTransaction}

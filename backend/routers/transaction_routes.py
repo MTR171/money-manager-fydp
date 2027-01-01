@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
 from typing import List, Optional, Literal, Dict, Any
@@ -251,33 +251,45 @@ def _batch_tx_sig(
 ) -> tuple:
     """Canonical signature matching date, amount, type, category, and note for safe batch dedup."""
     day_str = dt.strftime("%Y-%m-%d") if dt else datetime.utcnow().strftime("%Y-%m-%d")
+    norm_note = " ".join(str(note or "").split()).lower()
+    norm_cat = " ".join(str(category or "Other").split()).lower()
     return (
         day_str,
         round(float(amount or 0.0), 2),
         str(tx_type or "").strip().lower(),
-        str(category or "Other").strip().lower(),
-        str(note or "").strip().lower(),
+        norm_cat,
+        norm_note,
     )
 
 
 @router.post('/batch', response_model=List[TransactionOut], status_code=201)
 def create_transactions_batch(
     items: List[TransactionCreate],
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if not items:
+        response.headers["X-Imported-Count"] = "0"
+        response.headers["X-Duplicates-Skipped"] = "0"
+        return []
+
     existing_sig_counts: Counter = Counter()
     existing_txs = db.query(Transaction).filter(Transaction.user_id == current_user.id).all()
     for et in existing_txs:
         existing_sig_counts[_batch_tx_sig(et.date, et.amount, et.type, et.category, et.note)] += 1
 
     created: List[Transaction] = []
+    skipped_count = 0
     for trans_in in items:
         note_val = trans_in.note if trans_in.note is not None else trans_in.description
+        if note_val is not None:
+            note_val = note_val.strip() or None
         tx_dt = trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow()
         sig = _batch_tx_sig(tx_dt, trans_in.amount, trans_in.type, trans_in.category, note_val)
         if existing_sig_counts[sig] > 0:
             existing_sig_counts[sig] -= 1
+            skipped_count += 1
             continue
 
         if trans_in.wallet_id:
@@ -295,7 +307,7 @@ def create_transactions_batch(
         new_trans = Transaction(
             user_id=current_user.id,
             wallet_id=trans_in.wallet_id,
-            amount=trans_in.amount,
+            amount=round(float(trans_in.amount), 2),
             type=trans_in.type,
             category=clean_cat,
             date=tx_dt,
@@ -309,6 +321,8 @@ def create_transactions_batch(
     db.commit()
     for t in created:
         db.refresh(t)
+    response.headers["X-Imported-Count"] = str(len(created))
+    response.headers["X-Duplicates-Skipped"] = str(skipped_count)
     return created
 
 
