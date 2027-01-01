@@ -192,13 +192,17 @@ def test_dec_2026_exact_metrics_empty_nov_and_wallet_null_safety(client, auth_he
     assert "Savings Ratio: 0.0015" in joined_drivers, f"Unexpected drivers: {drivers}"
     assert "No prior-month data" in joined_drivers, f"Missing prior-month note: {drivers}"
 
-    # Compact AI summary JSON check (well under bloated raw transaction dump)
+    # Compact multi-month AI summary JSON check (still far smaller than raw 158+ row dump)
     summary = ai_routes.build_user_financial_summary(db_session, user, target_month=12, target_year=2026)
     ctx_json = ai_routes.format_financial_context_prompt(summary)
-    assert len(ctx_json.encode("utf-8")) < 1200, f"Context too large: {len(ctx_json.encode('utf-8'))} bytes"
+    assert len(ctx_json.encode("utf-8")) < 4000, f"Context too large: {len(ctx_json.encode('utf-8'))} bytes"
     ctx_obj = json.loads(ctx_json)
     assert ctx_obj["month"]["savings_ratio"] == 0.0015
     assert ctx_obj["unassigned_wallet_tx_count"] == 5
+    assert ctx_obj["all_time"]["total_transaction_count"] == 5
+    assert len(ctx_obj["monthly_breakdown"]) >= 1
+    assert "2026-12" in ctx_obj["top_categories_by_month"]
+    assert "income" in ctx_obj["largest_entries"] and "expense" in ctx_obj["largest_entries"]
     top_map = {c["category"]: c["percentage"] for c in ctx_obj["top_5_categories"]}
     assert top_map["Utilities"] == 67.0
     assert top_map["Other"] == 16.5

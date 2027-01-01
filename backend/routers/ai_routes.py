@@ -98,8 +98,8 @@ SPEED & STYLE:
 - Match the user's language (Bangla, Banglish, or English). Use ৳ for currency.
 
 ACCURACY:
-- Use ONLY numbers from the provided pre-calculated financial summary JSON. Never invent transactions, balances, or percentages.
-- If a metric or wallet mapping is missing (e.g., wallet not tagged on older entries), state that briefly in one line.
+- Use ONLY exact pre-calculated SQL numbers from the provided FINANCIAL_SUMMARY_JSON (including all_time, monthly_breakdown, top_categories_by_month, and largest_entries) when answering historical, month-by-month, category, or all-time net-balance questions in English, Bangla, or Banglish. Never guess, estimate, invent, or hallucinate totals, transactions, balances, or percentages.
+- If a requested month is absent from monthly_breakdown or a wallet mapping is missing (e.g., wallet not tagged on older entries), state that briefly in one line.
 - For major investing, tax, or legal choices outside app tracking, add a brief one-line reminder to double-check with a qualified advisor."""
 
 _FINANCE_TERMS_RE = re.compile(
@@ -584,6 +584,116 @@ def _get_user_categories(db: Session, user_id: int) -> List[str]:
     return names
 
 
+def _hist_dec(val: Any) -> Decimal:
+    try:
+        return Decimal(str(val or 0))
+    except (InvalidOperation, ValueError, TypeError):
+        return Decimal("0")
+
+
+def _hist_q2(val: Decimal) -> float:
+    return float(val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _build_historical_context(transactions: List[Transaction], max_months: int = 6) -> Dict[str, Any]:
+    """
+    Build exact, compact multi-month historical aggregates strictly from the
+    authenticated user's Transaction rows using Decimal arithmetic:
+      - all_time: total_income, total_expense, net_balance, total_transaction_count
+      - monthly_breakdown: last `max_months` active YYYY-MM months (newest first)
+      - top_categories_by_month: top 5 expense/income categories per active month
+      - largest_entries: top 5 largest income & top 5 largest expense entries
+    """
+    all_inc = Decimal("0")
+    all_exp = Decimal("0")
+    month_totals: Dict[str, Dict[str, Any]] = {}
+    month_cats: Dict[str, Dict[str, Dict[str, Decimal]]] = {}
+    inc_entries: List[Tuple[Decimal, Transaction]] = []
+    exp_entries: List[Tuple[Decimal, Transaction]] = []
+
+    for tx in transactions:
+        amt = _hist_dec(tx.amount)
+        tx_type = str(tx.type or "").strip().lower()
+        cat = str(tx.category or "Other").strip() or "Other"
+        ym = tx.date.strftime("%Y-%m") if tx.date else None
+
+        if tx_type == "income":
+            all_inc += amt
+            inc_entries.append((amt, tx))
+        elif tx_type == "expense":
+            all_exp += amt
+            exp_entries.append((amt, tx))
+
+        if ym:
+            bucket = month_totals.setdefault(
+                ym, {"income": Decimal("0"), "expense": Decimal("0"), "tx_count": 0}
+            )
+            cat_bucket = month_cats.setdefault(ym, {"income": {}, "expense": {}})
+            bucket["tx_count"] += 1
+            if tx_type == "income":
+                bucket["income"] += amt
+                cat_bucket["income"][cat] = cat_bucket["income"].get(cat, Decimal("0")) + amt
+            elif tx_type == "expense":
+                bucket["expense"] += amt
+                cat_bucket["expense"][cat] = cat_bucket["expense"].get(cat, Decimal("0")) + amt
+
+    active_months = sorted(month_totals.keys(), reverse=True)[:max_months]
+
+    monthly_breakdown = [
+        {
+            "month": ym,
+            "income": _hist_q2(month_totals[ym]["income"]),
+            "expense": _hist_q2(month_totals[ym]["expense"]),
+            "net": _hist_q2(month_totals[ym]["income"] - month_totals[ym]["expense"]),
+            "tx_count": int(month_totals[ym]["tx_count"]),
+        }
+        for ym in active_months
+    ]
+
+    top_categories_by_month: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+    for ym in active_months:
+        cb = month_cats[ym]
+        entry: Dict[str, List[Dict[str, Any]]] = {}
+        top_exp = sorted(cb["expense"].items(), key=lambda kv: kv[1], reverse=True)[:5]
+        top_inc = sorted(cb["income"].items(), key=lambda kv: kv[1], reverse=True)[:5]
+        if top_exp:
+            entry["expense"] = [{"category": c, "amount": _hist_q2(v)} for c, v in top_exp]
+        if top_inc:
+            entry["income"] = [{"category": c, "amount": _hist_q2(v)} for c, v in top_inc]
+        if entry:
+            top_categories_by_month[ym] = entry
+
+    def _serialize_largest(rows: List[Tuple[Decimal, Transaction]]) -> List[Dict[str, Any]]:
+        top = sorted(rows, key=lambda pair: pair[0], reverse=True)[:5]
+        out: List[Dict[str, Any]] = []
+        for amt_dec, tx in top:
+            item: Dict[str, Any] = {
+                "date": tx.date.strftime("%Y-%m-%d") if tx.date else "",
+                "category": str(tx.category or "Other").strip() or "Other",
+                "amount": _hist_q2(amt_dec),
+            }
+            note = " ".join(str(tx.note or "").split())[:50]
+            if note:
+                item["note"] = note
+            out.append(item)
+        return out
+
+    return {
+        "all_time": {
+            "total_income": _hist_q2(all_inc),
+            "total_expense": _hist_q2(all_exp),
+            "net_balance": _hist_q2(all_inc - all_exp),
+            "total_transaction_count": len(transactions),
+        },
+        "monthly_breakdown": monthly_breakdown,
+        "top_categories_by_month": top_categories_by_month,
+        "largest_entries": {
+            "income": _serialize_largest(inc_entries),
+            "expense": _serialize_largest(exp_entries),
+        },
+    }
+
+
 def build_user_financial_summary(
     db: Session,
     user: User,
@@ -763,6 +873,7 @@ def build_user_financial_summary(
 
     # Adaptive Student Budget & Earmarked Forecast (non-destructive read-time classification)
     all_txs_adaptive = db.query(Transaction).filter(Transaction.user_id == user.id).all()
+    historical_ctx = _build_historical_context(all_txs_adaptive, max_months=6)
     manual_events = db.query(ExpectedPeriodicEvent).filter(
         ExpectedPeriodicEvent.user_id == user.id,
         ExpectedPeriodicEvent.is_active == True,
@@ -817,7 +928,11 @@ def build_user_financial_summary(
             "savings_ratio": round(savings_ratio, 4),
             "savings_rate_pct": round(savings_rate, 2),
         },
-        "all_time_net_balance": round(all_time_net_balance, 2),
+        "all_time_net_balance": historical_ctx["all_time"]["net_balance"],
+        "all_time": historical_ctx["all_time"],
+        "monthly_breakdown": historical_ctx["monthly_breakdown"],
+        "top_categories_by_month": historical_ctx["top_categories_by_month"],
+        "largest_entries": historical_ctx["largest_entries"],
         "overall_monthly_budget_limit": round(float(overall_budget.monthly_limit), 2) if overall_budget and overall_budget.monthly_limit else None,
         "top_categories": category_breakdown[:5],
         "category_breakdown": category_breakdown,
@@ -858,6 +973,10 @@ def format_financial_context_prompt(summary: Dict[str, Any]) -> str:
         "period": summary["month_label"],
         "month": summary["current_month"],
         "all_time_net": summary["all_time_net_balance"],
+        "all_time": summary.get("all_time", {}),
+        "monthly_breakdown": summary.get("monthly_breakdown", []),
+        "top_categories_by_month": summary.get("top_categories_by_month", {}),
+        "largest_entries": summary.get("largest_entries", {}),
         "core_income_base": summary.get("core_income_base", 0.0),
         "top_5_categories": summary.get("top_categories", summary.get("category_breakdown", [])[:5]),
         "rule_50_30_20": summary.get("budget_50_30_20", {}),
