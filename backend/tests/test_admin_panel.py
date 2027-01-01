@@ -113,6 +113,7 @@ class AdminPanelTests(unittest.TestCase):
 
         self.app = FastAPI()
         self.app.include_router(admin_routes.router)
+        self.app.include_router(admin_routes.announcement_router)
         self.app.include_router(auth_routes.router)
 
         def _override_get_db():
@@ -388,6 +389,97 @@ class AdminPanelTests(unittest.TestCase):
         with patch.dict(os.environ, {"SUPER_ADMIN_EMAIL": ' "OWNER@example.com" '}, clear=False):
             self.active_user = self.super_admin
             self.assertTrue(self.client.get("/api/auth/me").json()["is_super_admin"])
+
+    def test_two_tier_rbac_flags_announcements_suspend_stats_and_audit_logs(self):
+        from auth import create_access_token, get_current_user as real_get_current_user
+
+        # Promote regular_user to Regular Admin
+        self.active_user = self.super_admin
+        self.assertEqual(self.client.post(f"/api/admin/users/{self.regular_user.id}/promote").status_code, 200)
+
+        # Switch to Regular Admin
+        self.active_user = self.regular_user
+
+        # Regular Admin CAN read stats & post announcement
+        st = self.client.get("/api/admin/stats")
+        self.assertEqual(st.status_code, 200)
+        self.assertEqual(st.json()["db_status"], "healthy")
+        self.assertIn("ai_usage", st.json())
+        self.assertIn("gemini", st.json()["ai_usage"])
+        self.assertIn("groq", st.json()["ai_usage"])
+
+        ann = self.client.post("/api/admin/announcement", json={"message": "Maintenance at 11 PM", "level": "warning"})
+        self.assertEqual(ann.status_code, 200)
+        live = self.client.get("/api/announcement/active").json()
+        self.assertTrue(live["active"])
+        self.assertEqual(live["announcement"]["message"], "Maintenance at 11 PM")
+        self.assertEqual(live["announcement"]["level"], "warning")
+
+        # Regular Admin CANNOT clear announcement, suspend, promote, delete, view flags queue, or audit logs (403)
+        self.assertEqual(self.client.delete("/api/admin/announcement").status_code, 403)
+        self.assertEqual(self.client.patch(f"/api/admin/users/{self.other_user.id}/suspend", json={"suspended": True}).status_code, 403)
+        self.assertEqual(self.client.post(f"/api/admin/users/{self.other_user.id}/promote").status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/admin/users/{self.other_user.id}").status_code, 403)
+        self.assertEqual(self.client.get("/api/admin/flags").status_code, 403)
+        self.assertEqual(self.client.get("/api/admin/audit-logs").status_code, 403)
+
+        # Regular Admin CANNOT flag Super Admin (400), CAN flag a regular user (201)
+        self.assertEqual(
+            self.client.post("/api/admin/flags", json={"target_user_id": self.super_admin.id, "reason": "invalid test"}).status_code,
+            400,
+        )
+        fl_res = self.client.post("/api/admin/flags", json={"target_user_id": self.other_user.id, "reason": "Repeated spam"})
+        self.assertEqual(fl_res.status_code, 201)
+        flag_id = fl_res.json()["id"]
+
+        # Super Admin reviews queue & suspends via flag action
+        self.active_user = self.super_admin
+        self.assertEqual(self.client.patch(f"/api/admin/users/{self.super_admin.id}/suspend", json={"suspended": True}).status_code, 400)
+        q = self.client.get("/api/admin/flags?status=open")
+        self.assertEqual(q.status_code, 200)
+        self.assertEqual(len(q.json()), 1)
+
+        act = self.client.patch(f"/api/admin/flags/{flag_id}", json={"action": "suspend"})
+        self.assertEqual(act.status_code, 200)
+        self.assertTrue(act.json()["target_is_suspended"])
+        self.assertEqual(act.json()["status"], "resolved")
+
+        # Suspended user is blocked at login (403 "Account suspended")
+        with patch("routers.auth_routes.verify_password", return_value=True):
+            login_blocked = self.client.post(
+                "/api/auth/login",
+                json={"email": self.other_user.email, "password": "StrongP@ss1"},
+            )
+        self.assertEqual(login_blocked.status_code, 403)
+        self.assertIn("suspended", login_blocked.json()["detail"].lower())
+
+        # Suspended user is also blocked by real get_current_user dependency (403 "Account suspended")
+        from fastapi import HTTPException
+        tok = create_access_token({"sub": self.other_user.email, "uid": self.other_user.id})
+        s = self.SessionLocal()
+        try:
+            with self.assertRaises(HTTPException) as ctx:
+                real_get_current_user(token=tok, db=s)
+            self.assertEqual(ctx.exception.status_code, 403)
+            self.assertIn("suspended", ctx.exception.detail.lower())
+        finally:
+            s.close()
+
+        # Super Admin unsuspends user & clears announcement
+        uns = self.client.patch(f"/api/admin/users/{self.other_user.id}/suspend", json={"suspended": False})
+        self.assertEqual(uns.status_code, 200)
+        self.assertFalse(uns.json()["is_suspended"])
+
+        clr = self.client.delete("/api/admin/announcement")
+        self.assertEqual(clr.status_code, 200)
+        self.assertFalse(self.client.get("/api/announcement/active").json()["active"])
+
+        # Audit logs record all sensitive actions chronologically
+        logs = self.client.get("/api/admin/audit-logs")
+        self.assertEqual(logs.status_code, 200)
+        actions = {row["action"] for row in logs.json()}
+        for expected in ("promote_admin", "post_announcement", "flag_user", "flag_suspend_user", "unsuspend_user", "clear_announcement"):
+            self.assertIn(expected, actions)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ import ExpenseCharts from './components/ExpenseCharts';
 import TransactionModal from './components/TransactionModal';
 import ImportTransactionsModal from './components/ImportTransactionsModal';
 import InstallBanner from './components/InstallBanner';
+import GlobalAnnouncementBanner from './components/GlobalAnnouncementBanner';
 import OfflineBar from './components/OfflineBar';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import BottomNav from './components/BottomNav';
@@ -3001,6 +3002,7 @@ export default function App() {
               : 'flex-1 overflow-auto pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] md:pb-20'
           }
         >
+          <GlobalAnnouncementBanner />
           <motion.div
             key={activeView}
             initial={{ opacity: 0, y: 10 }}

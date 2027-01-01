@@ -73,6 +73,7 @@ def _serialize_user_out(user: User) -> UserOut:
         "role": role,
         "is_admin": is_admin,
         "is_super_admin": is_super_admin,
+        "is_suspended": bool(getattr(user, "is_suspended", False)),
     })
 
 
@@ -386,6 +387,9 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
 
     if not user.is_active:
         raise HTTPException(status_code=400, detail="Account is inactive. Please contact support.")
+
+    if bool(getattr(user, "is_suspended", False)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account suspended")
 
     if not user.is_verified:
         return JSONResponse(

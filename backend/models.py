@@ -18,6 +18,7 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     is_admin = Column(Boolean, default=False, nullable=False)
+    is_suspended = Column(Boolean, default=False, nullable=True)
     role = Column(String(32), default='user', nullable=True)
     verification_token = Column(String, nullable=True, index=True)
     otp_code = Column(String, nullable=True)
@@ -236,3 +237,38 @@ class OtpCode(Base):
     expires_at = Column(DateTime, nullable=False)
     used = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class Announcement(Base):
+    """Global dashboard announcement banner managed by Admin / Super Admin."""
+    __tablename__ = 'announcements'
+    id = Column(Integer, primary_key=True, index=True)
+    message = Column(String, nullable=False)
+    level = Column(String(20), default='info', nullable=False)  # info | warning
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_by_email = Column(String, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class UserFlag(Base):
+    """Regular Admin report queue for Super Admin review (metadata only)."""
+    __tablename__ = 'user_flags'
+    id = Column(Integer, primary_key=True, index=True)
+    target_user_id = Column(Integer, ForeignKey('users.id'), index=True, nullable=False)
+    reported_by_email = Column(String, nullable=False)
+    reason = Column(String, nullable=False)
+    status = Column(String(20), default='open', nullable=False)  # open | resolved | dismissed
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    resolved_at = Column(DateTime, nullable=True)
+
+
+class AdminAuditLog(Base):
+    """Chronological immutable audit log of sensitive Admin / Super Admin actions."""
+    __tablename__ = 'admin_audit_logs'
+    id = Column(Integer, primary_key=True, index=True)
+    actor_email = Column(String, nullable=False, index=True)
+    actor_role = Column(String(32), nullable=False)
+    action = Column(String(64), nullable=False, index=True)
+    target = Column(String, nullable=True)
+    details = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True, nullable=False)

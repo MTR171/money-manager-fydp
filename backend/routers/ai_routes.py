@@ -72,6 +72,7 @@ from services.ai_fast_path import try_fast_path_chat
 from services.ai_provider import (
     get_ai_provider_config,
     looks_like_raw_tool_json,
+    record_ai_usage,
     run_agent_llm_turn,
     synthesize_reply_with_groq,
 )
@@ -1466,6 +1467,8 @@ def _execute_copilot_pipeline(
             )
 
     total_ms = int((time.perf_counter() - req_started) * 1000)
+    if provider_used in ("gemini", "groq"):
+        record_ai_usage(provider_used, db=db)
     _AI_LOGGER.info(json.dumps({
         "event": "ai_copilot",
         "provider": provider_used,

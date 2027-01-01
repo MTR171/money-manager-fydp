@@ -35,7 +35,58 @@ _MAX_OUTPUT_TOKENS_CAP = 700
 _PLACEHOLDER_KEYS = {"", "PASTE_MY_KEY_HERE", "YOUR_GROQ_API_KEY", "YOUR_GEMINI_API_KEY", "your-api-key-here"}
 _GROQ_CLIENT_CACHE: Dict[str, httpx.Client] = {}
 _GROQ_CLIENT_LOCK = threading.Lock()
+_USAGE_LOCK = threading.Lock()
+_AI_USAGE_MEM: Dict[str, int] = {"gemini": 0, "groq": 0}
 _PROVIDER_LOGGER = logging.getLogger("money_manager.ai_provider")
+
+
+def record_ai_usage(provider: str, db: Any = None) -> None:
+    """Best-effort lightweight Gemini vs Groq usage counter (mem + optional SystemMeta persistence)."""
+    key = (provider or "").strip().lower()
+    if key not in ("gemini", "groq"):
+        return
+    with _USAGE_LOCK:
+        _AI_USAGE_MEM[key] = _AI_USAGE_MEM.get(key, 0) + 1
+    if db is not None:
+        meta_key = f"ai_usage_{key}"
+        try:
+            from models import SystemMeta
+            row = db.query(SystemMeta).filter(SystemMeta.key == meta_key).first()
+            if row:
+                try:
+                    cur = int(row.value or 0)
+                except (ValueError, TypeError):
+                    cur = 0
+                row.value = str(cur + 1)
+            else:
+                db.add(SystemMeta(key=meta_key, value="1"))
+            db.commit()
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                pass
+
+
+def get_ai_usage_counts(db: Any = None) -> Dict[str, int]:
+    """Return cumulative Gemini vs Groq invocation counts without exposing user payloads."""
+    with _USAGE_LOCK:
+        counts = {"gemini": int(_AI_USAGE_MEM.get("gemini", 0)), "groq": int(_AI_USAGE_MEM.get("groq", 0))}
+    if db is not None:
+        try:
+            from models import SystemMeta
+            rows = db.query(SystemMeta).filter(SystemMeta.key.in_(["ai_usage_gemini", "ai_usage_groq"])).all()
+            for r in rows:
+                prov = "gemini" if r.key == "ai_usage_gemini" else "groq"
+                try:
+                    db_val = int(r.value or 0)
+                except (ValueError, TypeError):
+                    db_val = 0
+                counts[prov] = max(counts[prov], db_val)
+        except Exception:
+            pass
+    counts["total"] = counts["gemini"] + counts["groq"]
+    return counts
 
 
 def _scrub_secret(msg: Any, *secrets: str) -> str:
@@ -560,6 +611,7 @@ def run_agent_llm_turn(
 
             res["llm_ms"] = int((time.perf_counter() - t0) * 1000)
             res["fallback_used"] = fallback_used or idx > 0
+            record_ai_usage(prov)
             return res
         except Exception as exc:
             last_error = exc
