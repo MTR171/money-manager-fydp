@@ -1096,7 +1096,7 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   ));
   const [mobilePageSize, setMobilePageSize] = useState(8);
-  const [desktopPageSize, setDesktopPageSize] = useState(15);
+  const [desktopPageSize, setDesktopPageSize] = useState(20);
   const [currentPage, setCurrentPage] = useState(1);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -1167,16 +1167,17 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
   }, [currentPage, totalPages]);
 
   const handleExportCSV = () => {
+    const escapeCsv = (val) => {
+      const s = String(val ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
     const headers = ['Date', 'Category', 'Type', 'Amount', 'Note'];
-    const rows = filtered.map(t => [
-      new Date(t.date).toLocaleDateString(),
-      t.category,
-      t.type,
-      t.amount,
-      (t.note || '').replace(/,/g, ' '),
-    ]);
+    const rows = filtered.map(t => {
+      const isoDate = t.date ? String(t.date).slice(0, 10) : '';
+      return [isoDate, t.category || 'Other', t.type, Number(t.amount || 0).toFixed(2), t.note || ''].map(escapeCsv);
+    });
     const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
@@ -1546,8 +1547,8 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
               className="h-7 px-1.5 rounded-lg border border-gray-200 dark:border-[#1F2D27] bg-gray-50 dark:bg-[#0B0F0E] text-[11px] font-semibold text-gray-700 dark:text-[#DCE7E2] focus:outline-none focus:ring-1 focus:ring-[#10B981]"
             >
               {isMobileViewport
-                ? [8, 12, 15].map(n => <option key={n} value={n}>{n}/pg</option>)
-                : [15, 20].map(n => <option key={n} value={n}>{n}/pg</option>)}
+                ? [8, 12, 15, 20].map(n => <option key={n} value={n}>{n}/pg</option>)
+                : [15, 20, 50].map(n => <option key={n} value={n}>{n}/pg</option>)}
             </select>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -2572,6 +2573,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    clearUserHttpCaches();
     localStorage.removeItem('access_token');
     localStorage.removeItem('user');
     setUser(null);
@@ -2607,6 +2609,7 @@ export default function App() {
     }
     try {
       await transactionsAPI.delete(id);
+      clearUserHttpCaches();
       scheduleVaultSnapshot({ forceBackup: true, markTransactionsAuthoritative: true });
       fetchDashboard();
       fetchRecommendations();
@@ -3593,6 +3596,7 @@ export default function App() {
                   const created = Array.isArray(res?.data) ? res.data : [];
                   imported = created.length;
                   skipped = Math.max(0, payloads.length - imported);
+                  clearUserHttpCaches();
                 } catch (err) {
                   if (!err || !err.response || err.isOfflineError) {
                     return queueOfflineImport();

@@ -159,24 +159,28 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
     }
   };
 
+  const getCalendarDayDiff = (dueDate) => {
+    const due = new Date(dueDate);
+    if (Number.isNaN(due.getTime())) return 0;
+    const now = new Date();
+    const dueMid = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    const nowMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((dueMid - nowMid) / (1000 * 60 * 60 * 24));
+  };
+
   const getDaysInfo = (dueDate) => {
-    const diff = new Date(dueDate) - new Date();
-    const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
-    
-    if (days < 0) return { text: 'Overdue', color: 'bg-red-100 text-red-700 border-red-200' };
-    if (days === 0) return { text: 'Due Today', color: 'bg-red-100 text-red-700 border-red-200' };
-    if (days <= 3) return { text: `In ${days} days`, color: 'bg-amber-100 text-amber-700 border-amber-200' };
-    return { text: `In ${days} days`, color: 'bg-green-100 text-green-700 border-green-200' };
+    const days = getCalendarDayDiff(dueDate);
+    if (days < 0) return { text: 'Overdue', color: 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60' };
+    if (days === 0) return { text: 'Due Today', color: 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 border-red-200 dark:border-red-800/60' };
+    if (days <= 3) return { text: `In ${days} days`, color: 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60' };
+    return { text: `In ${days} days`, color: 'bg-green-100 dark:bg-green-950/60 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800/60' };
   };
 
   const upcomingBills = bills.filter(b => !b.is_paid);
   const paidBills = bills.filter(b => b.is_paid);
 
-  const totalUpcoming = upcomingBills.reduce((acc, b) => acc + Number(b.amount), 0);
-  const overdueCount = upcomingBills.filter(b => {
-    const diff = new Date(b.due_date) - new Date();
-    return Math.ceil(diff / (1000 * 60 * 60 * 24)) < 0;
-  }).length;
+  const totalUpcoming = upcomingBills.reduce((acc, b) => acc + Number(b.amount || 0), 0);
+  const overdueCount = upcomingBills.filter(b => getCalendarDayDiff(b.due_date) < 0).length;
 
   const renderBillRow = (bill) => {
     const daysInfo = getDaysInfo(bill.due_date);
@@ -234,7 +238,7 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
   };
 
   return (
-    <div className="p-2 sm:p-4 min-h-screen">
+    <div className="p-2 sm:p-4 min-h-screen overflow-x-hidden">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-emerald-50">Bills & Subscriptions</h1>
         <button
@@ -323,35 +327,35 @@ export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {
             <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100 mb-4">Add New Bill</h2>
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-1">Title</label>
-                <input required type="text" className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none" value={form.title} onChange={e => setForm({...form, title: e.target.value})} />
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Title</label>
+                <input required type="text" className="w-full p-2.5 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-[16px] sm:text-sm" value={form.title} onChange={e => setForm({...form, title: e.target.value})} />
               </div>
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4">
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium mb-1">Amount</label>
-                  <input required type="number" step="0.01" className="w-full min-w-0 h-[42px] px-3 py-2 border rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Amount</label>
+                  <input required type="number" step="0.01" min="0.01" className="w-full min-w-0 h-[42px] px-3 py-2 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-[16px] sm:text-sm" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} />
                 </div>
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium mb-1">Due Date</label>
-                  <input required type="date" className="w-full min-w-0 max-w-full h-[42px] px-3 py-2 border rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none appearance-none" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Due Date</label>
+                  <input required type="date" className="w-full min-w-0 max-w-full h-[42px] px-3 py-2 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none appearance-none text-[16px] sm:text-sm" value={form.due_date} onChange={e => setForm({...form, due_date: e.target.value})} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium mb-1">Category</label>
-                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Category</label>
+                  <select className="w-full p-2.5 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-[16px] sm:text-sm" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
                     {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-1">Frequency</label>
-                  <select className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white" value={form.recurring_frequency} onChange={e => setForm({...form, recurring_frequency: e.target.value})}>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Frequency</label>
+                  <select className="w-full p-2.5 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-[16px] sm:text-sm" value={form.recurring_frequency} onChange={e => setForm({...form, recurring_frequency: e.target.value})}>
                     {FREQUENCIES.map(f => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}
                   </select>
                 </div>
               </div>
               <div className="flex gap-2 justify-end mt-6">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg">Cancel</button>
                 <button type="submit" className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold">Add Bill</button>
               </div>
             </form>

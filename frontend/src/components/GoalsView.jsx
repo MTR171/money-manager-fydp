@@ -214,12 +214,16 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
   };
 
   const calculateProgress = (current, target) => {
-    if (!target) return 0;
-    return Math.min(Math.round((current / target) * 100), 100);
+    const c = Number(current);
+    const t = Number(target);
+    if (!Number.isFinite(c) || !Number.isFinite(t) || t <= 0) return 0;
+    return Math.min(Math.max(Math.round((c / t) * 100), 0), 100);
   };
 
   const getProgressBarColor = (progress, deadline, current, target) => {
-    if (current >= target) return 'bg-green-500';
+    const c = Number(current);
+    const t = Number(target);
+    if (Number.isFinite(t) && t > 0 && Number.isFinite(c) && c >= t) return 'bg-green-500';
     if (deadline && new Date(deadline) < new Date()) return 'bg-red-500';
     if (progress >= 75) return 'bg-amber-500';
     return 'bg-green-500';
@@ -364,8 +368,8 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
             </div>
             <form onSubmit={handleCreate} className="space-y-4">
               <div><label className={labelCls}>Title</label><input required type="text" className={inputCls} value={createForm.title} onChange={e => setCreateForm({...createForm, title: e.target.value})} /></div>
-              <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" className={inputCls} value={createForm.target_amount} onChange={e => setCreateForm({...createForm, target_amount: e.target.value})} /></div>
-              <div><label className={labelCls}>Starting Amount <span className="text-gray-400">(Optional)</span></label><input type="number" step="0.01" className={inputCls} value={createForm.current_amount} onChange={e => setCreateForm({...createForm, current_amount: e.target.value})} /></div>
+              <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" min="0.01" className={inputCls} value={createForm.target_amount} onChange={e => setCreateForm({...createForm, target_amount: e.target.value})} /></div>
+              <div><label className={labelCls}>Starting Amount <span className="text-gray-400">(Optional)</span></label><input type="number" step="0.01" min="0" className={inputCls} value={createForm.current_amount} onChange={e => setCreateForm({...createForm, current_amount: e.target.value})} /></div>
               <div><label className={labelCls}>Deadline <span className="text-gray-400">(Optional)</span></label><input type="date" className={inputCls} value={createForm.deadline} onChange={e => setCreateForm({...createForm, deadline: e.target.value})} /></div>
               <div><label className={labelCls}>Icon Theme Tag</label><input required type="text" className={inputCls} value={createForm.icon} onChange={e => setCreateForm({...createForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">
@@ -390,7 +394,7 @@ export default function GoalsView({ currency = 'BDT', onGoalDeposit, onSync }) {
             </div>
             <form onSubmit={handleEdit} className="space-y-4">
               <div><label className={labelCls}>Title</label><input required type="text" className={inputCls} value={editForm.title} onChange={e => setEditForm({...editForm, title: e.target.value})} /></div>
-              <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" className={inputCls} value={editForm.target_amount} onChange={e => setEditForm({...editForm, target_amount: e.target.value})} /></div>
+              <div><label className={labelCls}>Target Amount</label><input required type="number" step="0.01" min="0.01" className={inputCls} value={editForm.target_amount} onChange={e => setEditForm({...editForm, target_amount: e.target.value})} /></div>
               <div><label className={labelCls}>Deadline <span className="text-gray-400">(Optional)</span></label><input type="date" className={inputCls} value={editForm.deadline} onChange={e => setEditForm({...editForm, deadline: e.target.value})} /></div>
               <div><label className={labelCls}>Icon Theme Tag</label><input required type="text" className={inputCls} value={editForm.icon} onChange={e => setEditForm({...editForm, icon: e.target.value})} /></div>
               <div className="flex gap-3 pt-2">

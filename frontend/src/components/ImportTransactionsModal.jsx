@@ -104,16 +104,17 @@ function parseFlexibleDate(rawDate) {
     return isValidYMD(y, m, d) ? toNoonISO(y, m, d) : null;
   }
 
-  // 2. Day-first DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (BD standard; falls back to MM/DD/YYYY only if p2 > 12)
-  const dmyMatch = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T\s].*)?$/);
-  if (dmyMatch) {
-    const p1 = Number(dmyMatch[1]);
-    const p2 = Number(dmyMatch[2]);
-    const y = Number(dmyMatch[3]);
-    if (p2 > 12 && p1 >= 1 && p1 <= 12) {
-      return isValidYMD(y, p1, p2) ? toNoonISO(y, p1, p2) : null;
+  // 2. Strict MM/DD/YYYY (month-first) so MM/DD never swaps with DD/MM.
+  // Falls back to DD/MM/YYYY ONLY when the first token is unambiguously > 12 (e.g. 15/12/2026).
+  const slashMatch = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:[T\s].*)?$/);
+  if (slashMatch) {
+    const p1 = Number(slashMatch[1]);
+    const p2 = Number(slashMatch[2]);
+    const y = Number(slashMatch[3]);
+    if (p1 > 12 && p2 >= 1 && p2 <= 12) {
+      return isValidYMD(y, p2, p1) ? toNoonISO(y, p2, p1) : null;
     }
-    return isValidYMD(y, p2, p1) ? toNoonISO(y, p2, p1) : null;
+    return isValidYMD(y, p1, p2) ? toNoonISO(y, p1, p2) : null;
   }
 
   // 3. Textual date fallback (e.g. "15 Dec 2026", "December 15, 2026")

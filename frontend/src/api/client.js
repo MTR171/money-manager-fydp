@@ -368,6 +368,7 @@ apiClient.interceptors.response.use(
                 urlStr.includes('/api/auth/quick-verify');
 
             if (!isAuthUrl) {
+                clearUserHttpCaches();
                 localStorage.removeItem('access_token');
                 localStorage.removeItem('user');
                 window.location.href = '/';

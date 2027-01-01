@@ -220,7 +220,7 @@ export default function ReportsView({ currency = 'BDT' }) {
   };
 
   return (
-    <div className="p-2 sm:p-4 min-h-screen space-y-6">
+    <div className="p-2 sm:p-4 min-h-screen space-y-6 overflow-x-hidden">
       {/* Header + Action Buttons */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">{t('reports')} & Analytics</h1>
@@ -366,9 +366,20 @@ export default function ReportsView({ currency = 'BDT' }) {
             <div className="w-full h-full flex items-center justify-center text-slate-400">{t('no_data')}</div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trendData} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} tickFormatter={(val) => `${val}`} />
+              <BarChart data={trendData} margin={{ top: 10, right: 8, left: 0, bottom: 20 }}>
+                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} dy={10} />
+                <YAxis
+                  width={44}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: '#64748b', fontSize: 11 }}
+                  tickFormatter={(val) => {
+                    const n = Number(val || 0);
+                    if (Math.abs(n) >= 100000) return `${(n / 1000).toFixed(0)}k`;
+                    if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+                    return `${n}`;
+                  }}
+                />
                 <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(16, 185, 129, 0.08)' }} />
                 <Legend iconType="circle" wrapperStyle={{ paddingTop: '20px' }} />
                 <Bar dataKey="income" name={t('income')} fill="#10b981" radius={[4, 4, 0, 0]} barSize={32} />
@@ -411,7 +422,7 @@ export default function ReportsView({ currency = 'BDT' }) {
           <div className="h-64 w-full flex items-center justify-center text-slate-400">No expenses this month</div>
         ) : (
           <div className="flex flex-col md:flex-row items-center justify-center gap-8 md:gap-16">
-            <div className="relative w-64 h-64">
+            <div className="relative w-56 h-56 sm:w-64 sm:h-64 max-w-full shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -437,19 +448,19 @@ export default function ReportsView({ currency = 'BDT' }) {
               </div>
             </div>
 
-            <div className="flex-1 w-full max-w-md">
+            <div className="flex-1 w-full max-w-md min-w-0">
               <div className="space-y-3">
                 {normalizedCatData.map((entry, index) => {
                   const percent = totalNormalized > 0 ? Math.round((entry.value / totalNormalized) * 100) : 0;
                   return (
-                    <div key={index} className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-3 h-3 rounded-full" style={{ backgroundColor: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }}></div>
-                        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{entry.name}</span>
+                    <div key={index} className="flex items-center justify-between gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }}></div>
+                        <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{entry.name}</span>
                       </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-sm text-slate-900 dark:text-slate-100 font-semibold">{fmt(entry.value, currency)}</span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400 w-8 text-right">{percent}%</span>
+                      <div className="flex items-center gap-3 shrink-0 mm-tabular">
+                        <span className="text-sm text-slate-900 dark:text-slate-100 font-semibold whitespace-nowrap">{fmt(entry.value, currency)}</span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400 w-9 text-right whitespace-nowrap">{percent}%</span>
                       </div>
                     </div>
                   );
