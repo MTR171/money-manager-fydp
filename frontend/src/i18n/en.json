@@ -141,5 +141,20 @@
   "lp_bento_3_desc": "Routes non-urgent reminders to Info, keeps critical alerts clear, and protects data across offline sessions.",
   "lp_auth_badge": "Ready to Start",
   "lp_auth_title": "Sign In or Create Your Account",
-  "lp_auth_sub": "Your budgets, loans, alerts & history sync automatically across sessions."
+  "lp_auth_sub": "Your budgets, loans, alerts & history sync automatically across sessions.",
+  "admin_panel": "Admin Panel",
+  "admin_panel_subtitle": "Private operations overview & metadata-only user directory.",
+  "admin_total_users": "Total Users",
+  "admin_total_tx": "Total Transactions",
+  "admin_ai_provider": "Active AI Provider",
+  "admin_db_health": "DB Health",
+  "admin_invite_title": "Invite as Admin",
+  "admin_send_invite": "Send Invite",
+  "admin_copy_link": "Copy Invite Link",
+  "admin_copied": "Copied!",
+  "admin_revoke": "Revoke Admin",
+  "admin_accept_title": "Accept Admin Access",
+  "admin_accept_sub": "You opened a single-use Money Manager AI Admin Panel invitation. Confirm to activate admin access for your signed-in account.",
+  "admin_accept_btn": "Accept Admin Access",
+  "admin_sign_in_prompt": "Please sign in with the invited email address to accept your Admin Panel invitation."
 }

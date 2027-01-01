@@ -16,6 +16,7 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
+    is_admin = Column(Boolean, default=False, nullable=False)
     verification_token = Column(String, nullable=True, index=True)
     otp_code = Column(String, nullable=True)
     otp_expiry = Column(DateTime, nullable=True)
@@ -208,3 +209,15 @@ class AdaptiveBudgetDismissal(Base):
     month = Column(Integer, nullable=False)
     year = Column(Integer, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class AdminInvite(Base):
+    """One-time, 24h SHA-256-hashed invite tokens for granting Admin access."""
+    __tablename__ = 'admin_invites'
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, nullable=False, index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    invited_by = Column(String, nullable=False)
+    status = Column(String, default='pending', nullable=False)  # pending | accepted | revoked | expired
+    expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

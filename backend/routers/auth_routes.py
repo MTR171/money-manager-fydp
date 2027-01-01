@@ -26,6 +26,15 @@ PRIMARY_DEMO_EMAIL = "rifat2305101290@diu.edu.bd"
 PRIMARY_DEMO_HASH = "$2b$12$09frS.Kl17YzQbtVVkv.zOiG0iAtgCAMqYQuBJsuYq7uwixSxQTcy"
 
 
+def _serialize_user_out(user: User) -> UserOut:
+    """Build UserOut with derived admin/super-admin flags without importing admin_routes."""
+    super_admin_email = (os.getenv("SUPER_ADMIN_EMAIL") or "").strip().lower()
+    is_super_admin = bool(super_admin_email and (user.email or "").strip().lower() == super_admin_email)
+    is_admin = bool(is_super_admin or getattr(user, "is_admin", False))
+    base = UserOut.model_validate(user)
+    return base.model_copy(update={"is_admin": is_admin, "is_super_admin": is_super_admin})
+
+
 # ── Register ──────────────────────────────────────────────────────────────────
 @router.post('/register', response_model=RegisterResponse, status_code=201)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
@@ -82,7 +91,7 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
                 is_verified=True,
                 verification_link=verify_link,
                 access_token=token,
-                user=UserOut.model_validate(new_user),
+                user=_serialize_user_out(new_user),
             )
 
         return RegisterResponse(
@@ -101,7 +110,7 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             is_verified=True,
             verification_link=None,
             access_token=token,
-            user=UserOut.model_validate(new_user),
+            user=_serialize_user_out(new_user),
         )
 
 
@@ -225,14 +234,14 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserOut.model_validate(user),
+        user=_serialize_user_out(user),
     )
 
 
 # ── Get current user ──────────────────────────────────────────────────────────
 @router.get('/me', response_model=UserOut)
 def get_me(current_user: User = Depends(get_current_user)):
-    return current_user
+    return _serialize_user_out(current_user)
 
 
 # ── Update profile ────────────────────────────────────────────────────────────
@@ -258,7 +267,7 @@ def update_me(
         current_user.currency = updates.currency
     db.commit()
     db.refresh(current_user)
-    return current_user
+    return _serialize_user_out(current_user)
 
 
 # ── Forgot / Reset Password ───────────────────────────────────────────────────

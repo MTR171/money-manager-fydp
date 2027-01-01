@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from database import engine, Base, DATABASE_URL, SessionLocal, get_persistence_mode, is_production_runtime
 from models import User, Transaction, SystemMeta
-from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes, ai_routes, insights_routes
+from routers import auth_routes, transaction_routes, analytics_routes, goals_routes, budgets_routes, bills_routes, wallets_routes, loans_routes, categories_routes, sync_routes, ai_routes, insights_routes, admin_routes
 
 # ── Create tables if they don't exist (non-destructive) ───────────────────────
 Base.metadata.create_all(bind=engine)
@@ -115,6 +115,7 @@ def ensure_database_schema():
 
     # Cross-dialect migrations (each isolated so one never aborts others on Postgres)
     _safe_add_col("users", "is_verified", "BOOLEAN DEFAULT FALSE")
+    _safe_add_col("users", "is_admin", "BOOLEAN DEFAULT FALSE")
     _safe_add_col("users", "verification_token", "VARCHAR")
     _safe_add_col("users", "otp_code", "VARCHAR")
     _safe_add_col("users", "otp_expiry", "TIMESTAMP")
@@ -307,6 +308,7 @@ app.include_router(categories_routes.router)
 app.include_router(sync_routes.router)
 app.include_router(ai_routes.router)
 app.include_router(insights_routes.router)
+app.include_router(admin_routes.router)
 
 
 # ── Root & Health ─────────────────────────────────────────────────────────────

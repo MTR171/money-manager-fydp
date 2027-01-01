@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { LogOut } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import AppIcon from './AppIcon';
 import {
   DashboardIcon,
@@ -49,10 +49,13 @@ const MORE_ITEMS = [
   { key: 'settings',     i18nKey: 'settings',     icon: 'settings',    color: 'text-teal-500 dark:text-emerald-400' },
 ];
 
-export default function BottomNav({ activeView, onNavigate, onLogout }) {
+export default function BottomNav({ activeView, onNavigate, onLogout, isAdmin = false }) {
   const { t } = useI18n();
   const [moreOpen, setMoreOpen] = useState(false);
-  const isMoreActive = activeView === 'insights' || MORE_ITEMS.some((m) => m.key === activeView);
+  const isMoreActive =
+    activeView === 'insights' ||
+    (isAdmin && activeView === 'admin-panel') ||
+    MORE_ITEMS.some((m) => m.key === activeView);
 
   return (
     <>
@@ -146,6 +149,26 @@ export default function BottomNav({ activeView, onNavigate, onLogout }) {
                 })}
               </div>
             </div>
+
+            {isAdmin === true && (
+              <div className="px-4 pt-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => { onNavigate('admin-panel'); setMoreOpen(false); }}
+                  className={`w-full min-h-[44px] flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-sm font-semibold transition-all ${
+                    activeView === 'admin-panel'
+                      ? 'bg-[#10B981]/[0.14] border-[#10B981]/45 text-[#10B981]'
+                      : 'bg-[#121A17] border-[#1F2D27] text-[#DCE7E2] hover:border-[#10B981]/35'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <ShieldCheck size={18} strokeWidth={1.75} className="text-[#10B981] shrink-0" />
+                    <span className="truncate">{t('admin_panel') || 'Admin Panel'}</span>
+                  </span>
+                  <AppIcon name="chevron-right" size={16} className="text-[#10B981] shrink-0" />
+                </button>
+              </div>
+            )}
 
             {onLogout && (
               <div className="px-4 pt-3 mt-1 border-t border-slate-200 dark:border-[#18221E] flex-shrink-0">

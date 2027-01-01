@@ -2,10 +2,10 @@ import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight, SlidersHorizontal, ShieldCheck } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
-  authAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
+  authAPI, adminAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
   checkBackendHealth, updateCachedTransactions, updateCachedDashboard, clearUserHttpCaches, readCachedResponse, getCurrentUserEmail
 } from './api/client';
 import DashboardCards from './components/DashboardCards';
@@ -32,6 +32,7 @@ const InsightsView = lazy(() => import('./components/InsightsView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 const WalletsView  = lazy(() => import('./components/WalletsView'));
 const LoansView    = lazy(() => import('./components/LoansView'));
+const AdminPanelView = lazy(() => import('./components/AdminPanelView'));
 const AIChat       = lazy(() => import('./components/AIChat'));
 const AIAssistantView = lazy(() =>
   import('./components/AIChat').then((mod) => ({ default: mod.AIAssistantView }))
@@ -1780,6 +1781,21 @@ export default function App() {
     );
   });
   const [activeView, setActiveView] = useState('dashboard');
+  const [pendingAdminInvite, setPendingAdminInvite] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = (params.get('admin_invite') || '').trim();
+      if (fromUrl) {
+        sessionStorage.setItem('mm_pending_admin_invite', fromUrl);
+        return fromUrl;
+      }
+      return (sessionStorage.getItem('mm_pending_admin_invite') || '').trim();
+    } catch {
+      return '';
+    }
+  });
+  const [acceptingAdminInvite, setAcceptingAdminInvite] = useState(false);
+  const [adminInviteError, setAdminInviteError] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showTransactionModal, setShowTransactionModal] = useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -2242,6 +2258,70 @@ export default function App() {
     return () => { cancelled = true; };
   }, [user?.email]);
 
+  // Keep user role flags (is_admin / is_super_admin) authoritative from /api/auth/me
+  useEffect(() => {
+    if (!user?.email) return undefined;
+    const token = localStorage.getItem('access_token');
+    if (!token || isEffectivelyOffline()) return undefined;
+    let cancelled = false;
+    authAPI.getMe()
+      .then((res) => {
+        if (cancelled || !res?.data?.email) return;
+        setUser((prev) => {
+          if (!prev) return res.data;
+          const merged = { ...prev, ...res.data };
+          try { localStorage.setItem('user', JSON.stringify(merged)); } catch {}
+          return merged;
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.email]);
+
+  // Guard hidden Admin Panel route client-side (server also enforces 403)
+  useEffect(() => {
+    if (activeView === 'admin-panel' && user && user.is_admin !== true) {
+      setActiveView('dashboard');
+    }
+  }, [activeView, user]);
+
+  const clearPendingAdminInvite = useCallback(() => {
+    try { sessionStorage.removeItem('mm_pending_admin_invite'); } catch {}
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('admin_invite')) {
+        url.searchParams.delete('admin_invite');
+        const nextSearch = url.searchParams.toString();
+        window.history.replaceState({}, document.title, url.pathname + (nextSearch ? `?${nextSearch}` : '') + url.hash);
+      }
+    } catch {}
+    setPendingAdminInvite('');
+    setAdminInviteError('');
+  }, []);
+
+  const handleAcceptAdminInvite = useCallback(async () => {
+    if (!pendingAdminInvite) return;
+    setAcceptingAdminInvite(true);
+    setAdminInviteError('');
+    try {
+      await adminAPI.acceptInvite(pendingAdminInvite);
+      const meRes = await authAPI.getMe();
+      if (meRes?.data?.email) {
+        setUser(meRes.data);
+        try { localStorage.setItem('user', JSON.stringify(meRes.data)); } catch {}
+      }
+      clearPendingAdminInvite();
+      setActiveView('admin-panel');
+      setNotification({ message: 'Admin access activated! Welcome to the Admin Panel.', type: 'success' });
+      setTimeout(() => setNotification(null), 4000);
+    } catch (err) {
+      const detail = err?.response?.data?.detail;
+      setAdminInviteError(typeof detail === 'string' ? detail : 'Could not accept this admin invite.');
+    } finally {
+      setAcceptingAdminInvite(false);
+    }
+  }, [pendingAdminInvite, clearPendingAdminInvite]);
+
   useEffect(() => {
     const handleConnectivity = async () => {
       const onlineNow = !isEffectivelyOffline();
@@ -2455,6 +2535,21 @@ export default function App() {
   if (!user) {
     return (
       <MotionConfig reducedMotion="user">
+        {pendingAdminInvite && (
+          <div className="bg-[#121A17] border-b border-[#10B981]/35 px-4 py-2.5 text-[#DCE7E2] text-xs sm:text-sm flex flex-wrap items-center justify-center gap-3 relative z-50">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <ShieldCheck size={16} strokeWidth={1.75} className="text-[#10B981] shrink-0" />
+              <span>{t('admin_sign_in_prompt') || 'Please sign in with the invited email address to accept your Admin Panel invitation.'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={clearPendingAdminInvite}
+              className="px-2.5 py-1 rounded-lg border border-[#1F2D27] text-[#8EA39A] hover:text-[#DCE7E2] text-xs font-semibold"
+            >
+              {t('dismiss') || 'Dismiss'}
+            </button>
+          </div>
+        )}
         <InteractiveShowcaseLanding>
           <AuthPage embedded onLogin={handleLogin} />
         </InteractiveShowcaseLanding>
@@ -3395,6 +3490,12 @@ export default function App() {
             </Suspense>
           )}
 
+          {activeView === 'admin-panel' && user?.is_admin === true && (
+            <Suspense fallback={<ViewFallback />}>
+              <AdminPanelView user={user} />
+            </Suspense>
+          )}
+
           {activeView === 'settings' && (
             <Suspense fallback={<ViewFallback />}>
               <SettingsView
@@ -3445,11 +3546,66 @@ export default function App() {
       {/* PWA — install prompt banner (slides up from bottom) */}
       <InstallBanner />
       {/* Mobile Bottom Navigation */}
-      <BottomNav activeView={activeView} onNavigate={setActiveView} onLogout={handleLogout} />
+      <BottomNav activeView={activeView} onNavigate={setActiveView} onLogout={handleLogout} isAdmin={user?.is_admin === true} />
+      {/* Accept Admin Invite Portal Confirmation (authenticated users arriving with ?admin_invite=<token>) */}
+      {pendingAdminInvite && createPortal(
+        <div className="fixed inset-0 z-[85] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl border border-[#1F2D27] bg-[#121A17] p-5 sm:p-6 space-y-4 shadow-2xl text-[#DCE7E2]"
+          >
+            <div className="flex items-start gap-3">
+              <span className="w-10 h-10 rounded-xl border border-[#10B981]/35 bg-[#10B981]/15 text-[#10B981] flex items-center justify-center shrink-0">
+                <ShieldCheck size={20} strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight">
+                  {t('admin_accept_title') || 'Accept Admin Access'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#8EA39A] mt-1">
+                  {t('admin_accept_sub') || 'You opened a single-use Money Manager AI Admin Panel invitation. Confirm to activate admin access for your signed-in account.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#18221E] bg-[#0B0F0E] px-3.5 py-2.5 text-xs">
+              <span className="text-[#8EA39A]">Signed in as: </span>
+              <span className="font-semibold text-[#DCE7E2]">{user.email}</span>
+            </div>
+
+            {adminInviteError && (
+              <div className="rounded-xl border border-[#F43F5E]/35 bg-[#F43F5E]/10 px-3.5 py-2.5 text-xs text-[#F43F5E]">
+                {adminInviteError}
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5">
+              <button
+                type="button"
+                disabled={acceptingAdminInvite}
+                onClick={clearPendingAdminInvite}
+                className="flex-1 min-h-[44px] rounded-xl border border-[#1F2D27] bg-[#18221E] text-sm font-semibold text-[#DCE7E2] disabled:opacity-50"
+              >
+                {t('dismiss') || 'Dismiss'}
+              </button>
+              <button
+                type="button"
+                disabled={acceptingAdminInvite}
+                onClick={handleAcceptAdminInvite}
+                className="flex-1 min-h-[44px] rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] text-sm font-bold transition-colors disabled:opacity-60"
+              >
+                {acceptingAdminInvite ? 'Activating…' : (t('admin_accept_btn') || 'Accept Admin Access')}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
       {/* Side-by-side floating action pair (Ask AI pill + Quick-Add circle on mobile; Ask AI pill only on md+) */}
       {(() => {
         const showAiPill = activeView !== 'ai-assistant';
-        const hideFab = fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen || aiChatOpen || Boolean(undoToast);
+        const hideFab = activeView === 'admin-panel' || fabHiddenByScroll || hasOpenOverlay || showTransactionModal || showProfileModal || sidebarOpen || aiChatOpen || Boolean(undoToast);
         const showTip = showAiPill && !aiTipDismissed && !hideFab;
         const aiAriaLabel = lang === 'bn' ? 'AI জিজ্ঞাসা করুন' : 'Ask AI Assistant';
         const addAriaLabel = t('add_transaction_label') || 'Add Transaction';

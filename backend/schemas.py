@@ -70,6 +70,8 @@ class UserOut(BaseModel):
     target_savings_goal: float
     currency: str
     is_verified: bool = False
+    is_admin: bool = False
+    is_super_admin: bool = False
     created_at: datetime
     
     model_config = ConfigDict(from_attributes=True)

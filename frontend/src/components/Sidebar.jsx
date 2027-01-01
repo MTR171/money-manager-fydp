@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { ShieldCheck } from 'lucide-react';
 import AppIcon from './AppIcon';
 import {
   DashboardIcon,
@@ -192,6 +193,44 @@ export default function Sidebar({
               </div>
             </div>
           )}
+
+          {/* Hidden Admin Panel Link (strictly rendered only when user.is_admin === true) */}
+          {user?.is_admin === true && (() => {
+            const active = activeView === 'admin-panel';
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('admin-panel');
+                  setSidebarOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 group relative outline-none focus:outline-none ${
+                  active
+                    ? 'text-emerald-800 dark:text-emerald-200 font-semibold'
+                    : 'text-[#4e6057] dark:text-emerald-100/70 hover:bg-[#efe8d8]/75 dark:hover:bg-emerald-950/45 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-bg"
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500/18 via-teal-400/10 to-white/70 dark:from-emerald-500/24 dark:via-cyan-500/12 dark:to-emerald-950/20 border border-emerald-500/40 dark:border-emerald-400/45"
+                  />
+                )}
+                <NavIconTile
+                  active={active}
+                  className={`relative z-10 !h-8 !w-8 !rounded-lg shrink-0 ${
+                    active
+                      ? '!bg-[#10B981]/12 !border-[#10B981]/40 text-emerald-700 dark:text-[#10B981]'
+                      : 'bg-[#f4eee0]/80 border-[#e0d4be] dark:bg-[#121A17] dark:border-[#1F2D27] text-emerald-600 dark:text-[#10B981]'
+                  }`}
+                >
+                  <ShieldCheck size={18} strokeWidth={1.75} />
+                </NavIconTile>
+                <span className="relative z-10 truncate">{t('admin_panel') || 'Admin Panel'}</span>
+              </button>
+            );
+          })()}
 
           {/* Settings Nav Item */}
           {(() => {

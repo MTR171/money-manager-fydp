@@ -489,6 +489,16 @@ export const insightsAPI = {
     explain: (payload) => apiClient.post('/api/insights/explain', payload, { timeout: 15000 }),
 };
 
+// ── Hidden Admin Panel & Invite API (403 enforced server-side) ───────────────
+export const adminAPI = {
+    overview: () => apiClient.get('/api/admin/overview'),
+    users: () => apiClient.get('/api/admin/users'),
+    listInvites: () => apiClient.get('/api/admin/invites'),
+    createInvite: (email) => apiClient.post('/api/admin/invites', { email }),
+    acceptInvite: (token) => apiClient.post('/api/admin/invites/accept', { token }),
+    revokeAdmin: (userId) => apiClient.post(`/api/admin/users/${userId}/revoke`),
+};
+
 // ── 3-Layer Hybrid Agentic AI Copilot API ─────────────────────────────────────
 export const aiAPI = {
     chat: (message, history = [], extra = {}) =>
