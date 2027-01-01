@@ -493,8 +493,8 @@ function AIChatWorkspace({
     if (!isSpeechSupported) {
       showVoiceNotice(
         isBn
-          ? 'এই ব্রাউজারে ভয়েস ইনপুট সমর্থিত নয়। Chrome বা Safari ব্যবহার করুন।'
-          : 'Voice input is not supported in this browser. Try Chrome or Safari.'
+          ? 'ভয়েস ইনপুট Safari বা ডেস্কটপ Chrome-এ সবচেয়ে ভালো কাজ করে; কীবোর্ডের মাইক চেপে বলুন'
+          : 'Voice input works best in Safari/Chrome desktop; tap your keyboard mic to dictate'
       );
       return;
     }
@@ -1000,12 +1000,17 @@ function AIChatWorkspace({
 
   return (
     <div className="flex flex-col h-full min-h-0 min-w-0 w-full overflow-x-hidden">
-      {/* Header */}
+      {/* Header (drag handle integrated cleanly inside rounded sheet top on mobile drawer) */}
       <div
         className={`bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white flex-shrink-0 ${
-          !isPage ? 'pt-[env(safe-area-inset-top)] sm:pt-0' : ''
+          !isPage ? 'rounded-t-2xl md:rounded-t-none' : ''
         }`}
       >
+        {!isPage && (
+          <div className="md:hidden pt-2 pb-0.5 w-full flex items-center justify-center">
+            <div className="h-1 w-10 rounded-full bg-white/35" />
+          </div>
+        )}
         <div className="px-4 py-3 flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div className="p-1.5 rounded-xl bg-white/15 ring-1 ring-white/25 flex-shrink-0">
@@ -1078,9 +1083,9 @@ function AIChatWorkspace({
         </span>
       </div>
 
-      {/* Message Stream */}
+      {/* Message Stream (hidden scrollbar on mobile, sleek thin scrollbar on desktop) */}
       <div
-        className={`flex-1 overflow-y-auto overflow-x-hidden min-w-0 p-3.5 space-y-3 bg-slate-50/75 dark:bg-[#08130e]/85 ${
+        className={`flex-1 overflow-y-auto overflow-x-hidden min-w-0 p-3.5 space-y-3 bg-slate-50/75 dark:bg-[#08130e]/85 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden md:[scrollbar-width:thin] md:[&::-webkit-scrollbar]:block md:[&::-webkit-scrollbar]:w-1.5 md:[&::-webkit-scrollbar-thumb]:rounded-full md:[&::-webkit-scrollbar-thumb]:bg-emerald-500/25 ${
           isPage ? 'min-h-[300px]' : 'min-h-0'
         }`}
       >
@@ -1196,7 +1201,7 @@ function AIChatWorkspace({
       </div>
 
       {/* Starter / Smart Quick Add Chips */}
-      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex gap-1.5 overflow-x-auto bg-white dark:bg-[#102119] flex-shrink-0 w-full min-w-0 max-w-full">
+      <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex gap-1.5 overflow-x-auto bg-white dark:bg-[#102119] flex-shrink-0 w-full min-w-0 max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {composeMode === 'quick_add'
           ? QUICK_ADD_EXAMPLES.map((sample) => (
               <button
@@ -1230,7 +1235,7 @@ function AIChatWorkspace({
       {/* Input Composer / Voice Entry Bar */}
       <div
         className={`border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#102119] flex-shrink-0 ${
-          !isPage ? 'pb-[env(safe-area-inset-bottom)] sm:pb-0' : ''
+          !isPage ? 'pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-0' : ''
         }`}
       >
         {composeMode === 'quick_add' ? (
@@ -1288,7 +1293,7 @@ function AIChatWorkspace({
             placeholder={
               isListening
                 ? (isBn ? 'বলুন…' : 'Speak now…')
-                : 'Ask anything in বাংলা, Banglish or English...'
+                : 'Ask in বাংলা or English...'
             }
             className={`flex-1 min-w-0 px-3 py-2 text-[16px] sm:text-sm rounded-xl border bg-slate-50 dark:bg-[#0B0F0E] text-slate-800 dark:text-[#DCE7E2] focus:outline-none focus:ring-2 transition-colors ${
               isListening
@@ -1320,12 +1325,12 @@ function AIChatWorkspace({
             aria-pressed={isListening}
             title={
               !isSpeechSupported
-                ? (isBn ? 'এই ব্রাউজারে ভয়েস ইনপুট সমর্থিত নয়' : 'Voice input not supported in this browser')
+                ? (isBn ? 'ভয়েস ইনপুট নির্দেশনা দেখুন' : 'Voice input info')
                 : isListening
                 ? (isBn ? 'রেকর্ডিং বন্ধ করুন' : 'Stop recording')
                 : (isBn ? 'ভয়েস ইনপুট (বাংলা)' : 'Voice input (English)')
             }
-            className={`relative p-2 rounded-xl border transition-all flex-shrink-0 disabled:opacity-40 ${
+            className={`relative p-2 rounded-xl border transition-all shrink-0 flex-shrink-0 disabled:opacity-40 ${
               isListening
                 ? 'bg-[#F43F5E]/15 border-[#F43F5E]/60 text-[#F43F5E] shadow-[0_0_12px_rgba(244,63,94,0.3)]'
                 : 'bg-slate-100 dark:bg-[#121A17] border-slate-200 dark:border-[#1F2D27] text-emerald-600 dark:text-[#10B981] hover:bg-emerald-50 dark:hover:bg-[#18221E] hover:border-[#10B981]/50'
@@ -1455,11 +1460,8 @@ export default function AIChat({
             role="dialog"
             aria-modal="true"
             aria-label="AI Finance Assistant"
-            className="fixed bottom-0 left-0 right-0 z-[80] w-full max-w-full h-[88dvh] max-h-[92dvh] rounded-t-3xl md:inset-auto md:bottom-6 md:right-6 md:w-[410px] md:max-w-[calc(100vw-2rem)] md:h-[580px] md:max-h-[calc(100dvh-5rem)] md:rounded-2xl flex flex-col bg-[#121A17] shadow-2xl border-t md:border border-[#1F2D27] overflow-hidden overflow-x-hidden"
+            className="fixed bottom-0 left-0 right-0 z-[80] w-full max-w-full h-[88dvh] max-h-[92dvh] rounded-t-2xl md:inset-auto md:bottom-6 md:right-6 md:w-[410px] md:max-w-[calc(100vw-2rem)] md:h-[580px] md:max-h-[calc(100dvh-5rem)] md:rounded-2xl flex flex-col bg-[#121A17] shadow-2xl border-t md:border border-[#1F2D27] overflow-hidden overflow-x-hidden"
           >
-            <div className="md:hidden h-5 w-full flex items-center justify-center bg-[#0B0F0E] flex-shrink-0">
-              <div className="h-1 w-10 rounded-full bg-[#1F2D27]" />
-            </div>
             <AIChatWorkspace
               mode="drawer"
               currency={currency}
