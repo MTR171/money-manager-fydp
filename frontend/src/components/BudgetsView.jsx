@@ -199,10 +199,43 @@ const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
     setIsModalOpen(true);
   };
 
+  const handleDeleteBudget = async (catName = selectedCat) => {
+    if (!catName) return;
+    setSaving(true);
+    setModalError('');
+    try {
+      await budgetsAPI.deleteByCategory(catName, month, year);
+      setIsModalOpen(false);
+      await fetchStatus();
+      scheduleVaultSnapshot();
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        setIsModalOpen(false);
+        await fetchStatus();
+      } else {
+        setModalError(err?.response?.data?.detail || 'Failed to delete budget. Please try again.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSetLimit = async e => {
     e.preventDefault();
-    const val = Number(limitInput);
-    if (!val || val <= 0) { setModalError('Please enter a valid amount greater than 0.'); return; }
+    const trimmed = String(limitInput ?? '').trim();
+    const val = Number(trimmed);
+    if (trimmed === '' || Number.isNaN(val) || val < 0) {
+      setModalError('Please enter a valid amount (0 to remove budget).');
+      return;
+    }
+    if (val === 0) {
+      if (budgets[selectedCat]?.limit > 0) {
+        await handleDeleteBudget(selectedCat);
+      } else {
+        setIsModalOpen(false);
+      }
+      return;
+    }
     setSaving(true);
     const payload = {
       category: selectedCat,
@@ -875,11 +908,11 @@ const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
                   Monthly Limit ({currency})
                 </label>
                 <input
-                  required autoFocus type="number" step="1" min="1"
+                  required autoFocus type="number" step="1" min="0"
                   className="w-full p-3 border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none text-sm"
                   value={limitInput}
                   onChange={e => { setLimitInput(e.target.value); setModalError(''); }}
-                  placeholder="e.g. 5000"
+                  placeholder="e.g. 5000 (0 to remove)"
                 />
               </div>
 
@@ -901,6 +934,17 @@ const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
               </label>
 
               <div className="flex gap-2">
+                {budgets[selectedCat]?.limit > 0 && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleDeleteBudget(selectedCat)}
+                    className="px-3 py-2.5 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
+                    title="Delete budget"
+                  >
+                    Delete
+                  </button>
+                )}
                 <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 py-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl text-sm font-medium transition-colors">
                   Cancel
                 </button>

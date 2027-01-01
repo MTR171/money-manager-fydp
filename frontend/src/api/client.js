@@ -464,6 +464,7 @@ export const budgetsAPI = {
     set: (data) => apiClient.post('/api/budgets/', data),
     rollover: (month, year) => apiClient.post('/api/budgets/rollover', null, { params: { month, year } }),
     delete: (id) => apiClient.delete(`/api/budgets/${id}`),
+    deleteByCategory: (category, month, year) => apiClient.delete('/api/budgets/by-category', { params: { category, month, year } }),
     getAdaptivePlan: (month, year) => apiClient.get('/api/budgets/adaptive-plan', { params: { month, year } }),
     applyAdaptivePlan: (payload) => apiClient.post('/api/budgets/adaptive-plan/apply', payload),
     dismissAdaptivePlan: (payload) => apiClient.post('/api/budgets/adaptive-plan/dismiss', payload),

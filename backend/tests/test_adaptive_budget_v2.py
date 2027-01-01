@@ -199,5 +199,157 @@ class TestAdaptiveBudgetEngineV2(unittest.TestCase):
         self.assertEqual(m_warnings[0]["tag"], "Separate / Earmarked")
 
 
+class TestCanonicalBudgetUpsertAndDelete(unittest.TestCase):
+    def setUp(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+
+        from auth import get_current_user
+        from database import Base, get_db
+        from models import CategoryBudget, User
+        from routers import budgets_routes
+
+        self.CategoryBudget = CategoryBudget
+        self.engine = create_engine(
+            "sqlite:///:memory:",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(bind=self.engine)
+        self.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=self.engine)
+        self.db = self.SessionLocal()
+
+        self.user = User(
+            id=1,
+            email="budget@diu.edu.bd",
+            hashed_password="x",
+            full_name="Budget Tester",
+            monthly_income=15000.0,
+            currency="BDT",
+            is_active=True,
+            is_verified=True,
+        )
+        self.db.add(self.user)
+        self.db.commit()
+
+        app = FastAPI()
+        app.include_router(budgets_routes.router)
+
+        def _override_db():
+            db = self.SessionLocal()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        app.dependency_overrides[get_db] = _override_db
+        app.dependency_overrides[get_current_user] = lambda: self.user
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.db.close()
+        self.engine.dispose()
+
+    def test_upsert_replaces_legacy_alias_rows_instead_of_summing(self):
+        CB = self.CategoryBudget
+        # Seed legacy alias rows + canonical row in same month + another month control row
+        self.db.add_all([
+            CB(user_id=1, category="Meals/Canteen", monthly_limit=2500.0, month=1, year=2027),
+            CB(user_id=1, category="Food/Dining", monthly_limit=1800.0, month=1, year=2027),
+            CB(user_id=1, category="Hangout", monthly_limit=900.0, month=1, year=2027),
+            CB(user_id=1, category="Meals/Canteen", monthly_limit=4000.0, month=2, year=2027),
+        ])
+        self.db.commit()
+
+        # GET /status never sums duplicate/alias rows (prefers exact canonical row)
+        st_before = self.client.get("/api/budgets/status?month=1&year=2027").json()
+        food_before = next(i for i in st_before if i["category"] == "Food/Dining")
+        self.assertEqual(food_before["monthly_limit"], 1800.0)
+        self.assertEqual(food_before["effective_limit"], 1800.0)
+
+        # POST Food/Dining replaces both rows with a single canonical row = 3000 (NOT 4300 or 7300)
+        r_post = self.client.post("/api/budgets/", json={
+            "category": "Food/Dining",
+            "monthly_limit": 3000.0,
+            "month": 1,
+            "year": 2027,
+        })
+        self.assertEqual(r_post.status_code, 200)
+        self.assertEqual(r_post.json()["category"], "Food/Dining")
+        self.assertEqual(r_post.json()["monthly_limit"], 3000.0)
+
+        jan_food_rows = [
+            r for r in self.db.query(CB).filter_by(user_id=1, month=1, year=2027).all()
+            if r.category in ("Meals/Canteen", "Food/Dining")
+        ]
+        self.assertEqual(len(jan_food_rows), 1)
+        self.assertEqual(jan_food_rows[0].category, "Food/Dining")
+        self.assertEqual(jan_food_rows[0].monthly_limit, 3000.0)
+
+        # PUT Entertainment replaces legacy Hangout row cleanly
+        r_put = self.client.put("/api/budgets/", json={
+            "category": "Entertainment",
+            "monthly_limit": 1200.0,
+            "month": 1,
+            "year": 2027,
+        })
+        self.assertEqual(r_put.status_code, 200)
+        jan_ent_rows = [
+            r for r in self.db.query(CB).filter_by(user_id=1, month=1, year=2027).all()
+            if r.category in ("Hangout", "Entertainment")
+        ]
+        self.assertEqual(len(jan_ent_rows), 1)
+        self.assertEqual(jan_ent_rows[0].category, "Entertainment")
+        self.assertEqual(jan_ent_rows[0].monthly_limit, 1200.0)
+
+        # PATCH alias Meals/Canteen normalizes and replaces Food/Dining cleanly
+        r_patch = self.client.patch("/api/budgets/", json={
+            "category": "Meals/Canteen",
+            "monthly_limit": 3200.0,
+            "month": 1,
+            "year": 2027,
+        })
+        self.assertEqual(r_patch.status_code, 200)
+        self.assertEqual(r_patch.json()["category"], "Food/Dining")
+        self.assertEqual(r_patch.json()["monthly_limit"], 3200.0)
+
+        st_after = self.client.get("/api/budgets/status?month=1&year=2027").json()
+        food_after = next(i for i in st_after if i["category"] == "Food/Dining")
+        ent_after = next(i for i in st_after if i["category"] == "Entertainment")
+        self.assertEqual(food_after["effective_limit"], 3200.0)
+        self.assertEqual(ent_after["effective_limit"], 1200.0)
+
+        # Other month's row stays completely untouched
+        feb_rows = self.db.query(CB).filter_by(user_id=1, month=2, year=2027).all()
+        self.assertEqual(len(feb_rows), 1)
+        self.assertEqual(feb_rows[0].monthly_limit, 4000.0)
+
+        # DELETE /{id} removes all matching canonical & alias rows in that month/year
+        self.db.add(CB(user_id=1, category="Lunch", monthly_limit=500.0, month=1, year=2027))
+        self.db.commit()
+        canon_id = r_patch.json()["id"]
+        r_del = self.client.delete(f"/api/budgets/{canon_id}")
+        self.assertEqual(r_del.status_code, 204)
+        self.db.expire_all()
+        remaining_jan_food = [
+            r for r in self.db.query(CB).filter_by(user_id=1, month=1, year=2027).all()
+            if r.category in ("Meals/Canteen", "Food/Dining", "Lunch")
+        ]
+        self.assertEqual(len(remaining_jan_food), 0)
+
+        # DELETE /by-category removes alias rows cleanly
+        r_del_cat = self.client.delete("/api/budgets/by-category", params={"category": "Hangout", "month": 1, "year": 2027})
+        self.assertEqual(r_del_cat.status_code, 204)
+        self.db.expire_all()
+        remaining_jan_ent = [
+            r for r in self.db.query(CB).filter_by(user_id=1, month=1, year=2027).all()
+            if r.category in ("Hangout", "Entertainment")
+        ]
+        self.assertEqual(len(remaining_jan_ent), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
