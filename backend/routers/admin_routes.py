@@ -25,25 +25,74 @@ from starlette.concurrency import run_in_threadpool
 from auth import get_current_user
 from database import DATABASE_URL, get_db
 from email_service import send_admin_invite_email
-from models import AdminInvite, Transaction, User
+from models import (
+    AdaptiveBudgetDismissal,
+    AdminInvite,
+    BatchIdempotencyKey,
+    Bill,
+    Budget,
+    CategoryBudget,
+    CustomCategory,
+    ExpectedPeriodicEvent,
+    Goal,
+    LoanEntry,
+    OtpCode,
+    Transaction,
+    User,
+    Wallet,
+    WalletTransfer,
+)
 from services.ai_provider import get_ai_provider_config
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
 
+DEFAULT_SUPER_ADMIN_EMAILS = frozenset({"mtrifat634452251@gmail.com"})
+
+
+def get_super_admin_emails() -> set:
+    raw = os.getenv("SUPER_ADMIN_EMAIL") or ""
+    emails = {
+        part.strip().strip('"').strip("'").lower()
+        for part in raw.split(",")
+        if part.strip().strip('"').strip("'")
+    }
+    return emails | set(DEFAULT_SUPER_ADMIN_EMAILS)
+
 
 def get_super_admin_email() -> str:
-    return (os.getenv("SUPER_ADMIN_EMAIL") or "").strip().lower()
+    """Return primary configured SUPER_ADMIN_EMAIL (fallback to default owner)."""
+    raw = os.getenv("SUPER_ADMIN_EMAIL") or ""
+    for part in raw.split(","):
+        cleaned = part.strip().strip('"').strip("'").lower()
+        if cleaned:
+            return cleaned
+    return next(iter(DEFAULT_SUPER_ADMIN_EMAILS))
 
 
 def is_user_super_admin(user: User) -> bool:
-    sa = get_super_admin_email()
-    return bool(sa and user and (user.email or "").strip().lower() == sa)
+    if not user:
+        return False
+    email_norm = (user.email or "").strip().lower()
+    db_role = (getattr(user, "role", None) or "").strip().lower()
+    return bool(
+        (email_norm and email_norm in get_super_admin_emails())
+        or db_role == "super_admin"
+    )
 
 
 def is_user_admin(user: User) -> bool:
     if not user:
         return False
-    return bool(is_user_super_admin(user) or getattr(user, "is_admin", False))
+    db_role = (getattr(user, "role", None) or "").strip().lower()
+    return bool(is_user_super_admin(user) or getattr(user, "is_admin", False) or db_role == "admin")
+
+
+def get_user_role(user: User) -> str:
+    if is_user_super_admin(user):
+        return "super_admin"
+    if is_user_admin(user):
+        return "admin"
+    return "user"
 
 
 def _hash_token(raw_token: str) -> str:
@@ -145,6 +194,7 @@ def list_admin_users(
             "full_name": u.full_name or "",
             "email": u.email,
             "created_at": u.created_at.isoformat() if u.created_at else None,
+            "role": get_user_role(u),
             "is_admin": is_user_admin(u),
             "is_super_admin": is_user_super_admin(u),
             "transaction_count": int(tx_counts.get(u.id, 0)),
@@ -260,6 +310,7 @@ def accept_admin_invite(
         raise HTTPException(status_code=404, detail="User not found.")
 
     user_row.is_admin = True
+    user_row.role = "super_admin" if is_user_super_admin(user_row) else "admin"
     invite.status = "accepted"
     db.commit()
     db.refresh(user_row)
@@ -267,8 +318,34 @@ def accept_admin_invite(
     return {
         "status": "accepted",
         "email": user_row.email,
+        "role": get_user_role(user_row),
         "is_admin": True,
         "is_super_admin": is_user_super_admin(user_row),
+    }
+
+
+@router.post("/users/{user_id}/promote")
+def promote_user_to_admin(
+    user_id: int,
+    super_admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if not is_user_super_admin(target):
+        target.is_admin = True
+        target.role = "admin"
+        db.commit()
+        db.refresh(target)
+
+    return {
+        "id": target.id,
+        "email": target.email,
+        "role": get_user_role(target),
+        "is_admin": is_user_admin(target),
+        "is_super_admin": is_user_super_admin(target),
     }
 
 
@@ -282,13 +359,14 @@ def revoke_admin_access(
     if not target:
         raise HTTPException(status_code=404, detail="User not found.")
 
-    if is_user_super_admin(target):
+    if target.id == super_admin.id or is_user_super_admin(target):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Super Admin cannot be revoked.",
         )
 
     target.is_admin = False
+    target.role = "user"
     db.query(AdminInvite).filter(
         func.lower(AdminInvite.email) == (target.email or "").strip().lower(),
         AdminInvite.status == "pending",
@@ -299,6 +377,53 @@ def revoke_admin_access(
     return {
         "id": target.id,
         "email": target.email,
+        "role": "user",
         "is_admin": False,
         "is_super_admin": False,
+    }
+
+
+@router.delete("/users/{user_id}")
+def delete_user_account(
+    user_id: int,
+    super_admin: User = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    if target.id == super_admin.id or is_user_super_admin(target):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Super Admin account cannot be deleted.",
+        )
+
+    target_email = (target.email or "").strip().lower()
+    for model_cls in (
+        WalletTransfer,
+        Transaction,
+        CategoryBudget,
+        Budget,
+        Goal,
+        Bill,
+        LoanEntry,
+        Wallet,
+        CustomCategory,
+        BatchIdempotencyKey,
+        ExpectedPeriodicEvent,
+        AdaptiveBudgetDismissal,
+    ):
+        db.query(model_cls).filter(model_cls.user_id == target.id).delete(synchronize_session=False)
+
+    if target_email:
+        db.query(OtpCode).filter(func.lower(OtpCode.email) == target_email).delete(synchronize_session=False)
+        db.query(AdminInvite).filter(func.lower(AdminInvite.email) == target_email).delete(synchronize_session=False)
+
+    db.delete(target)
+    db.commit()
+    return {
+        "deleted": True,
+        "id": user_id,
+        "email": target_email,
     }

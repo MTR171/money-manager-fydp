@@ -499,7 +499,9 @@ export const adminAPI = {
     listInvites: () => apiClient.get('/api/admin/invites'),
     createInvite: (email) => apiClient.post('/api/admin/invites', { email }),
     acceptInvite: (token) => apiClient.post('/api/admin/invites/accept', { token }),
+    promoteAdmin: (userId) => apiClient.post(`/api/admin/users/${userId}/promote`),
     revokeAdmin: (userId) => apiClient.post(`/api/admin/users/${userId}/revoke`),
+    deleteUser: (userId) => apiClient.delete(`/api/admin/users/${userId}`),
 };
 
 // ── 3-Layer Hybrid Agentic AI Copilot API ─────────────────────────────────────

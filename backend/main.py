@@ -122,6 +122,7 @@ def ensure_database_schema():
         print(f"[Database] Index migration notice (users.phone): {exc}")
     _safe_add_col("users", "is_verified", "BOOLEAN DEFAULT TRUE")
     _safe_add_col("users", "is_admin", "BOOLEAN DEFAULT FALSE")
+    _safe_add_col("users", "role", "VARCHAR(32) DEFAULT 'user'")
     _safe_add_col("users", "verification_token", "VARCHAR")
     _safe_add_col("users", "otp_code", "VARCHAR")
     _safe_add_col("users", "otp_expiry", "TIMESTAMP")

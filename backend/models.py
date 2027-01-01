@@ -18,6 +18,7 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     is_admin = Column(Boolean, default=False, nullable=False)
+    role = Column(String(32), default='user', nullable=True)
     verification_token = Column(String, nullable=True, index=True)
     otp_code = Column(String, nullable=True)
     otp_expiry = Column(DateTime, nullable=True)

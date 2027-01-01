@@ -45,13 +45,35 @@ OTP_MAX_ATTEMPTS = 5
 OTP_RESEND_COOLDOWN_SECONDS = 60
 
 
+DEFAULT_SUPER_ADMIN_EMAILS = frozenset({"mtrifat634452251@gmail.com"})
+
+
+def _parse_super_admin_emails() -> set:
+    raw = os.getenv("SUPER_ADMIN_EMAIL") or ""
+    emails = {
+        part.strip().strip('"').strip("'").lower()
+        for part in raw.split(",")
+        if part.strip().strip('"').strip("'")
+    }
+    return emails | set(DEFAULT_SUPER_ADMIN_EMAILS)
+
+
 def _serialize_user_out(user: User) -> UserOut:
-    """Build UserOut with derived admin/super-admin flags without importing admin_routes."""
-    super_admin_email = (os.getenv("SUPER_ADMIN_EMAIL") or "").strip().lower()
-    is_super_admin = bool(super_admin_email and (user.email or "").strip().lower() == super_admin_email)
-    is_admin = bool(is_super_admin or getattr(user, "is_admin", False))
+    """Build UserOut with derived role / admin / super-admin flags without importing admin_routes."""
+    email_norm = (user.email or "").strip().lower()
+    db_role = (getattr(user, "role", None) or "").strip().lower()
+    is_super_admin = bool(
+        (email_norm and email_norm in _parse_super_admin_emails())
+        or db_role == "super_admin"
+    )
+    is_admin = bool(is_super_admin or getattr(user, "is_admin", False) or db_role == "admin")
+    role = "super_admin" if is_super_admin else ("admin" if is_admin else "user")
     base = UserOut.model_validate(user)
-    return base.model_copy(update={"is_admin": is_admin, "is_super_admin": is_super_admin})
+    return base.model_copy(update={
+        "role": role,
+        "is_admin": is_admin,
+        "is_super_admin": is_super_admin,
+    })
 
 
 def _hash_otp(code: str) -> str:

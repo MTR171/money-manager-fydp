@@ -167,6 +167,7 @@ class UserOut(BaseModel):
     is_verified: bool = False
     is_admin: bool = False
     is_super_admin: bool = False
+    role: str = "user"
     created_at: datetime
     
     model_config = ConfigDict(from_attributes=True)

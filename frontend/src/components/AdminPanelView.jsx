@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   XCircle,
   Lock,
+  Trash2,
 } from 'lucide-react';
 import { adminAPI } from '../api/client';
 import { useI18n } from '../i18n/I18nContext';
@@ -44,8 +45,27 @@ function StatusPill({ status }) {
   );
 }
 
-function RoleBadge({ isSuperAdmin, isAdmin }) {
-  if (isSuperAdmin) {
+function isSuperAdminRecord(u) {
+  if (!u) return false;
+  return Boolean(
+    u.is_super_admin === true ||
+    u.super_admin === true ||
+    String(u.role || '').trim().toLowerCase() === 'super_admin'
+  );
+}
+
+function isAdminRecord(u) {
+  if (!u) return false;
+  return Boolean(
+    isSuperAdminRecord(u) ||
+    u.is_admin === true ||
+    String(u.role || '').trim().toLowerCase() === 'admin'
+  );
+}
+
+function RoleBadge({ isSuperAdmin, isAdmin, role }) {
+  const normRole = String(role || '').trim().toLowerCase();
+  if (isSuperAdmin || normRole === 'super_admin') {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981] text-[11px] font-semibold whitespace-nowrap">
         <ShieldCheck size={12} strokeWidth={1.75} />
@@ -53,7 +73,7 @@ function RoleBadge({ isSuperAdmin, isAdmin }) {
       </span>
     );
   }
-  if (isAdmin) {
+  if (isAdmin || normRole === 'admin') {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#14B8A6]/35 bg-[#14B8A6]/12 text-[#14B8A6] text-[11px] font-semibold whitespace-nowrap">
         <ShieldCheck size={12} strokeWidth={1.75} />
@@ -70,7 +90,8 @@ function RoleBadge({ isSuperAdmin, isAdmin }) {
 
 export default function AdminPanelView({ user }) {
   const { t } = useI18n();
-  const isSuperAdmin = Boolean(user?.is_super_admin);
+  const [directorySuperAdmin, setDirectorySuperAdmin] = useState(false);
+  const isSuperAdmin = Boolean(isSuperAdminRecord(user) || directorySuperAdmin);
 
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
@@ -87,6 +108,9 @@ export default function AdminPanelView({ user }) {
 
   const [revokeTarget, setRevokeTarget] = useState(null);
   const [revoking, setRevoking] = useState(false);
+  const [promotingId, setPromotingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [actionNotice, setActionNotice] = useState('');
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
@@ -94,13 +118,21 @@ export default function AdminPanelView({ user }) {
     else setLoading(true);
     setError('');
     try {
-      const reqs = [adminAPI.overview(), adminAPI.users()];
-      if (isSuperAdmin) reqs.push(adminAPI.listInvites());
-      const [ovRes, usersRes, invitesRes] = await Promise.all(reqs);
+      const [ovRes, usersRes] = await Promise.all([adminAPI.overview(), adminAPI.users()]);
+      const rows = Array.isArray(usersRes.data) ? usersRes.data : [];
       setOverview(ovRes.data);
-      setUsers(Array.isArray(usersRes.data) ? usersRes.data : []);
-      if (isSuperAdmin && invitesRes) {
-        setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
+      setUsers(rows);
+
+      const myEmail = String(user?.email || '').trim().toLowerCase();
+      const selfRow = myEmail ? rows.find((r) => String(r.email || '').trim().toLowerCase() === myEmail) : null;
+      const effectiveSuperAdmin = Boolean(isSuperAdminRecord(user) || isSuperAdminRecord(selfRow));
+      setDirectorySuperAdmin(isSuperAdminRecord(selfRow));
+
+      if (effectiveSuperAdmin) {
+        const invitesRes = await adminAPI.listInvites().catch(() => null);
+        if (invitesRes) {
+          setInvites(Array.isArray(invitesRes.data) ? invitesRes.data : []);
+        }
       }
     } catch (err) {
       const msg = err?.response?.data?.detail || 'Failed to load admin overview.';
@@ -109,25 +141,28 @@ export default function AdminPanelView({ user }) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isSuperAdmin]);
+  }, [user]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   useEffect(() => {
-    if (!revokeTarget) return undefined;
+    if (!revokeTarget && !deleteTarget) return undefined;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e) => {
-      if (e.key === 'Escape' && !revoking) setRevokeTarget(null);
+      if (e.key === 'Escape') {
+        if (!revoking && revokeTarget) setRevokeTarget(null);
+        if (!deleting && deleteTarget) setDeleteTarget(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey);
     };
-  }, [revokeTarget, revoking]);
+  }, [revokeTarget, revoking, deleteTarget, deleting]);
 
   const sendInvite = async (targetEmail) => {
     const clean = (targetEmail || '').trim().toLowerCase();
@@ -171,6 +206,22 @@ export default function AdminPanelView({ user }) {
     }
   };
 
+  const handlePromote = async (targetUser) => {
+    setPromotingId(targetUser.id);
+    setActionNotice('');
+    setError('');
+    try {
+      await adminAPI.promoteAdmin(targetUser.id);
+      setActionNotice(`Promoted ${targetUser.email} to Admin.`);
+      await loadData({ silent: true });
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'Could not promote user.';
+      setError(typeof msg === 'string' ? msg : 'Could not promote user.');
+    } finally {
+      setPromotingId(null);
+    }
+  };
+
   const confirmRevoke = async () => {
     if (!revokeTarget) return;
     setRevoking(true);
@@ -186,6 +237,24 @@ export default function AdminPanelView({ user }) {
       setRevokeTarget(null);
     } finally {
       setRevoking(false);
+    }
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setActionNotice('');
+    try {
+      await adminAPI.deleteUser(deleteTarget.id);
+      setActionNotice(`Deleted account ${deleteTarget.email}.`);
+      setDeleteTarget(null);
+      await loadData({ silent: true });
+    } catch (err) {
+      const msg = err?.response?.data?.detail || 'Could not delete user account.';
+      setError(typeof msg === 'string' ? msg : 'Could not delete user account.');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -439,31 +508,44 @@ export default function AdminPanelView({ user }) {
                       {u.transaction_count.toLocaleString()}
                     </td>
                     <td className="py-3 px-4">
-                      <RoleBadge isSuperAdmin={u.is_super_admin} isAdmin={u.is_admin} />
+                      <RoleBadge isSuperAdmin={isSuperAdminRecord(u)} isAdmin={isAdminRecord(u)} role={u.role} />
                     </td>
                     {isSuperAdmin && (
                       <td className="py-3 px-4 text-right whitespace-nowrap">
-                        {u.is_super_admin ? (
+                        {isSuperAdminRecord(u) ? (
                           <span className="text-[11px] text-[#8EA39A]">Protected</span>
-                        ) : u.is_admin ? (
-                          <button
-                            type="button"
-                            onClick={() => setRevokeTarget(u)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 hover:bg-[#F43F5E]/20 text-[#F43F5E] text-xs font-semibold transition-colors"
-                          >
-                            <UserMinus size={13} strokeWidth={1.75} />
-                            {t('admin_revoke') || 'Revoke Admin'}
-                          </button>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={inviting}
-                            onClick={() => sendInvite(u.email)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#10B981]/35 bg-[#10B981]/12 hover:bg-[#10B981]/22 text-[#10B981] text-xs font-semibold transition-colors disabled:opacity-50"
-                          >
-                            <UserPlus size={13} strokeWidth={1.75} />
-                            {t('admin_invite_title') || 'Invite as Admin'}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {isAdminRecord(u) ? (
+                              <button
+                                type="button"
+                                onClick={() => setRevokeTarget(u)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#F97316]/35 bg-[#F97316]/10 hover:bg-[#F97316]/20 text-[#F97316] text-xs font-semibold transition-colors"
+                              >
+                                <UserMinus size={13} strokeWidth={1.75} />
+                                {t('admin_revoke') || 'Demote'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={promotingId === u.id}
+                                onClick={() => handlePromote(u)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#10B981]/35 bg-[#10B981]/12 hover:bg-[#10B981]/22 text-[#10B981] text-xs font-semibold transition-colors disabled:opacity-50"
+                              >
+                                <UserPlus size={13} strokeWidth={1.75} />
+                                {promotingId === u.id ? 'Promoting…' : 'Make Admin'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(u)}
+                              className="inline-flex items-center justify-center p-1.5 rounded-lg border border-[#F43F5E]/30 bg-[#F43F5E]/10 hover:bg-[#F43F5E]/20 text-[#F43F5E] transition-colors"
+                              title="Delete user"
+                              aria-label={`Delete ${u.email}`}
+                            >
+                              <Trash2 size={13} strokeWidth={1.75} />
+                            </button>
+                          </div>
                         )}
                       </td>
                     )}
@@ -490,7 +572,7 @@ export default function AdminPanelView({ user }) {
                     </div>
                     <div className="text-xs text-[#8EA39A] truncate">{u.email}</div>
                   </div>
-                  <RoleBadge isSuperAdmin={u.is_super_admin} isAdmin={u.is_admin} />
+                  <RoleBadge isSuperAdmin={isSuperAdminRecord(u)} isAdmin={isAdminRecord(u)} role={u.role} />
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-[#8EA39A]">
@@ -500,28 +582,37 @@ export default function AdminPanelView({ user }) {
                   </span>
                 </div>
 
-                {isSuperAdmin && !u.is_super_admin && (
-                  <div className="pt-1">
-                    {u.is_admin ? (
+                {isSuperAdmin && !isSuperAdminRecord(u) && (
+                  <div className="pt-1 flex gap-2">
+                    {isAdminRecord(u) ? (
                       <button
                         type="button"
                         onClick={() => setRevokeTarget(u)}
-                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F43F5E]/30 bg-[#F43F5E]/10 text-[#F43F5E] text-xs font-semibold"
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F97316]/35 bg-[#F97316]/10 text-[#F97316] text-xs font-semibold"
                       >
                         <UserMinus size={14} strokeWidth={1.75} />
-                        {t('admin_revoke') || 'Revoke Admin'}
+                        {t('admin_revoke') || 'Demote'}
                       </button>
                     ) : (
                       <button
                         type="button"
-                        disabled={inviting}
-                        onClick={() => sendInvite(u.email)}
-                        className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#10B981]/35 bg-[#10B981]/12 text-[#10B981] text-xs font-semibold disabled:opacity-50"
+                        disabled={promotingId === u.id}
+                        onClick={() => handlePromote(u)}
+                        className="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#10B981]/35 bg-[#10B981]/12 text-[#10B981] text-xs font-semibold disabled:opacity-50"
                       >
                         <UserPlus size={14} strokeWidth={1.75} />
-                        {t('admin_invite_title') || 'Invite as Admin'}
+                        {promotingId === u.id ? 'Promoting…' : 'Make Admin'}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(u)}
+                      className="min-h-[40px] px-3.5 inline-flex items-center justify-center rounded-xl border border-[#F43F5E]/30 bg-[#F43F5E]/10 text-[#F43F5E]"
+                      title="Delete user"
+                      aria-label={`Delete ${u.email}`}
+                    >
+                      <Trash2 size={14} strokeWidth={1.75} />
+                    </button>
                   </div>
                 )}
               </div>
@@ -586,6 +677,46 @@ export default function AdminPanelView({ user }) {
                 className="flex-1 min-h-[42px] rounded-xl bg-[#F43F5E] hover:bg-[#fb7185] text-white text-sm font-bold disabled:opacity-50"
               >
                 {revoking ? 'Revoking…' : 'Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+      {/* Delete User Confirmation Portal */}
+      {deleteTarget && createPortal(
+        <div
+          className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !deleting && setDeleteTarget(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-[#1F2D27] bg-[#121A17] p-5 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-base font-bold text-[#DCE7E2]">Delete User Account?</h3>
+              <p className="text-sm text-[#8EA39A]">
+                Permanently remove <span className="text-[#DCE7E2] font-medium">{deleteTarget.email}</span> and all of their associated records. This cannot be undone.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="flex-1 min-h-[42px] rounded-xl border border-[#1F2D27] bg-[#18221E] text-sm font-semibold text-[#DCE7E2] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDeleteUser}
+                className="flex-1 min-h-[42px] rounded-xl bg-[#F43F5E] hover:bg-[#fb7185] text-white text-sm font-bold disabled:opacity-50"
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
               </button>
             </div>
           </div>

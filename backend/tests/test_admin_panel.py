@@ -317,6 +317,78 @@ class AdminPanelTests(unittest.TestCase):
         mock_server.login.assert_called_once_with("sender@gmail.com", "dummy-app-password")
         mock_server.send_message.assert_called_once()
 
+    def test_mtrifat_and_db_role_super_admin_promote_demote_delete_and_self_guard(self):
+        # 1. mtrifat634452251@gmail.com is recognized as super_admin even when SUPER_ADMIN_EMAIL env var is empty
+        owner = User(
+            email="mtrifat634452251@gmail.com",
+            hashed_password="x",
+            full_name="Rifat Owner",
+            is_active=True,
+            is_verified=True,
+            is_admin=True,
+            role="admin",
+        )
+        # 2. User promoted via DB role="super_admin" is also recognized
+        db_sa = User(
+            email="dbsa@example.com",
+            hashed_password="x",
+            full_name="DB Super",
+            is_active=True,
+            is_verified=True,
+            is_admin=False,
+            role="super_admin",
+        )
+        self.db.add_all([owner, db_sa])
+        self.db.commit()
+        self.db.refresh(owner)
+        self.db.refresh(db_sa)
+
+        with patch.dict(os.environ, {"SUPER_ADMIN_EMAIL": ""}, clear=False):
+            self.active_user = owner
+            me = self.client.get("/api/auth/me")
+            self.assertEqual(me.status_code, 200)
+            self.assertEqual(me.json()["role"], "super_admin")
+            self.assertTrue(me.json()["is_super_admin"])
+            self.assertTrue(me.json()["is_admin"])
+
+            # Users list exposes role + is_super_admin for both owner & db_sa
+            ulist = self.client.get("/api/admin/users").json()
+            by_email = {u["email"]: u for u in ulist}
+            self.assertEqual(by_email["mtrifat634452251@gmail.com"]["role"], "super_admin")
+            self.assertTrue(by_email["mtrifat634452251@gmail.com"]["is_super_admin"])
+            self.assertEqual(by_email["dbsa@example.com"]["role"], "super_admin")
+            self.assertTrue(by_email["dbsa@example.com"]["is_super_admin"])
+
+            # Self-revoke and self-delete are blocked with 400
+            self.assertEqual(self.client.post(f"/api/admin/users/{owner.id}/revoke").status_code, 400)
+            self.assertEqual(self.client.delete(f"/api/admin/users/{owner.id}").status_code, 400)
+            self.assertEqual(self.client.delete(f"/api/admin/users/{db_sa.id}").status_code, 400)
+
+            # Promote -> Admin -> Revoke -> User -> Delete user cleanly (with child tx removed)
+            prom = self.client.post(f"/api/admin/users/{self.regular_user.id}/promote")
+            self.assertEqual(prom.status_code, 200)
+            self.assertEqual(prom.json()["role"], "admin")
+            self.assertTrue(prom.json()["is_admin"])
+
+            rev = self.client.post(f"/api/admin/users/{self.regular_user.id}/revoke")
+            self.assertEqual(rev.status_code, 200)
+            self.assertEqual(rev.json()["role"], "user")
+            self.assertFalse(rev.json()["is_admin"])
+
+            d_res = self.client.delete(f"/api/admin/users/{self.regular_user.id}")
+            self.assertEqual(d_res.status_code, 200)
+            self.assertTrue(d_res.json()["deleted"])
+            self.assertIsNone(self.db.query(User).filter(User.id == self.regular_user.id).first())
+            self.assertEqual(
+                self.db.query(Transaction).filter(Transaction.user_id == self.regular_user.id).count(),
+                0,
+            )
+
+        # Quoted SUPER_ADMIN_EMAIL env var is trimmed cleanly
+        with patch.dict(os.environ, {"SUPER_ADMIN_EMAIL": ' "OWNER@example.com" '}, clear=False):
+            self.active_user = self.super_admin
+            self.assertTrue(self.client.get("/api/auth/me").json()["is_super_admin"])
+
 
 if __name__ == "__main__":
     unittest.main()
