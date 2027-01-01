@@ -19,6 +19,7 @@ from ml.adaptive_budget import (
     is_large_unusual_inflow,
     suggest_categories,
 )
+from ml.category_normalizer import normalize_category
 from schemas import (
     TransactionCreate,
     TransactionCreateResponse,
@@ -142,22 +143,28 @@ def get_category_breakdown(
 
     rows = db.query(
         Transaction.category,
-        func.coalesce(func.sum(Transaction.amount), 0.0).label("total"),
+        Transaction.note,
+        Transaction.amount,
     ).filter(
         Transaction.user_id == current_user.id,
         Transaction.type == 'expense',
         Transaction.date >= start_dt,
         Transaction.date < end_dt,
-    ).group_by(Transaction.category).all()
+    ).all()
 
-    total_expense = sum(float(r.total or 0.0) for r in rows)
+    totals: Dict[str, float] = {}
+    for r in rows:
+        canon = normalize_category(r.category, r.note)
+        totals[canon] = totals.get(canon, 0.0) + float(r.amount or 0.0)
+
+    total_expense = sum(totals.values())
     return [
         CategoryBreakdown(
-            category=r.category,
-            amount=float(r.total or 0.0),
-            percentage=(float(r.total or 0.0) / total_expense * 100) if total_expense > 0 else 0
+            category=cat,
+            amount=round(amt, 2),
+            percentage=(amt / total_expense * 100) if total_expense > 0 else 0
         )
-        for r in rows
+        for cat, amt in sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
     ]
 
 
@@ -170,8 +177,8 @@ def create_transaction(
     current_user: User = Depends(get_current_user)
 ):
     note_val = trans_in.note if trans_in.note is not None else trans_in.description
-    clean_category = (trans_in.category or "").strip()
-    if not clean_category:
+    raw_category = (trans_in.category or "").strip()
+    if not raw_category:
         suggested = suggest_categories(note_val, trans_in.amount, trans_in.type)
         raise HTTPException(
             status_code=422,
@@ -180,6 +187,7 @@ def create_transaction(
                 "suggested_categories": suggested,
             },
         )
+    clean_category = normalize_category(raw_category, note_val)
 
     tx_dt = trans_in.date.replace(tzinfo=None) if trans_in.date else datetime.utcnow()
     cls = classify_transaction(
@@ -252,7 +260,7 @@ def _batch_tx_sig(
     """Canonical signature matching date, amount, type, category, and note for safe batch dedup."""
     day_str = dt.strftime("%Y-%m-%d") if dt else datetime.utcnow().strftime("%Y-%m-%d")
     norm_note = " ".join(str(note or "").split()).lower()
-    norm_cat = " ".join(str(category or "Other").split()).lower()
+    norm_cat = normalize_category(category, note).strip().lower()
     return (
         day_str,
         round(float(amount or 0.0), 2),
@@ -294,7 +302,7 @@ def create_transactions_batch(
 
         if trans_in.wallet_id:
             _apply_wallet_delta(db, current_user.id, trans_in.wallet_id, trans_in.type, trans_in.amount, sign=1)
-        clean_cat = (trans_in.category or "Other").strip() or "Other"
+        clean_cat = normalize_category(trans_in.category or "Other", note_val)
         cls = classify_transaction(
             tx_type=trans_in.type,
             amount=trans_in.amount,
@@ -436,7 +444,7 @@ def batch_create_entries(
                     delta = amt if item.entry_kind == "income" else -amt
                     w.balance = round((w.balance or 0.0) + delta, 2)
                     touched_wallet_ids.add(w.id)
-                clean_cat = (item.category or "Other").strip() or "Other"
+                clean_cat = normalize_category(item.category or "Other", clean_note)
                 cls = classify_transaction(
                     tx_type=item.entry_kind,
                     amount=amt,
@@ -742,14 +750,16 @@ def update_transaction(
         trans.amount = trans_in.amount
     if trans_in.type is not None:
         trans.type = trans_in.type
-    if trans_in.category is not None:
-        trans.category = trans_in.category
     if trans_in.date is not None:
         trans.date = trans_in.date.replace(tzinfo=None)
     if trans_in.note is not None:
         trans.note = trans_in.note
     elif trans_in.description is not None:
         trans.note = trans_in.description
+    if trans_in.category is not None:
+        trans.category = normalize_category(trans_in.category, trans.note)
+    elif trans_in.note is not None or trans_in.description is not None:
+        trans.category = normalize_category(trans.category, trans.note)
     if trans_in.wallet_id is not None:
         trans.wallet_id = trans_in.wallet_id if trans_in.wallet_id > 0 else None
 

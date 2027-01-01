@@ -45,12 +45,14 @@ function unlockBodyScroll() {
 
 const DEFAULT_CATEGORIES = [
   'Food/Dining',
+  'Tea/Snacks',
   'Housing/Rent',
   'Transport',
   'Entertainment',
   'Utilities',
   'Healthcare',
   'Shopping',
+  'Education',
   'Other',
 ];
 

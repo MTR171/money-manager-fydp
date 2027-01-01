@@ -15,6 +15,7 @@ from schemas import (
 )
 from auth import get_current_user
 from ml.adaptive_budget import compute_adaptive_budget_plan
+from ml.category_normalizer import normalize_category
 from models import (
     AdaptiveBudgetDismissal,
     CategoryBudget,
@@ -28,13 +29,15 @@ router = APIRouter(prefix='/api/budgets', tags=['Budgets'])
 
 CATEGORIES = [
     'Food/Dining',
+    'Tea/Snacks',
     'Housing/Rent',
     'Transport',
     'Entertainment',
     'Utilities',
     'Healthcare',
     'Shopping',
-    'Other'
+    'Education',
+    'Other',
 ]
 
 
@@ -57,14 +60,37 @@ def _sql_spent_by_category(db: Session, user_id: int, month: int, year: int) -> 
     start_dt, end_dt = _month_bounds(year, month)
     rows = db.query(
         Transaction.category,
-        func.coalesce(func.sum(Transaction.amount), 0.0).label("spent")
+        Transaction.note,
+        Transaction.amount,
     ).filter(
         Transaction.user_id == user_id,
         Transaction.type == 'expense',
         Transaction.date >= start_dt,
         Transaction.date < end_dt
-    ).group_by(Transaction.category).all()
-    return {r.category: float(r.spent or 0.0) for r in rows}
+    ).all()
+    totals: dict = {}
+    for r in rows:
+        canon = normalize_category(r.category, r.note)
+        totals[canon] = totals.get(canon, 0.0) + float(r.amount or 0.0)
+    return totals
+
+
+def _merge_canonical_budgets(budgets: List[CategoryBudget]) -> dict:
+    """Merge legacy alias CategoryBudget rows into canonical category keys without duplicates."""
+    merged: dict = {}
+    for b in budgets:
+        canon = normalize_category(b.category)
+        if canon not in merged:
+            merged[canon] = {
+                "monthly_limit": float(b.monthly_limit or 0.0),
+                "rollover_enabled": bool(getattr(b, "rollover_enabled", False)),
+                "rollover_amount": float(getattr(b, "rollover_amount", 0.0) or 0.0),
+            }
+        else:
+            merged[canon]["monthly_limit"] += float(b.monthly_limit or 0.0)
+            merged[canon]["rollover_enabled"] = merged[canon]["rollover_enabled"] or bool(getattr(b, "rollover_enabled", False))
+            merged[canon]["rollover_amount"] += float(getattr(b, "rollover_amount", 0.0) or 0.0)
+    return merged
 
 
 @router.get('/status', response_model=List[BudgetStatusItem])
@@ -84,13 +110,13 @@ def get_budget_status(
         CategoryBudget.month == month,
         CategoryBudget.year == year
     ).all()
-    budget_obj_map = {b.category: b for b in budgets}
+    budget_obj_map = _merge_canonical_budgets(budgets)
 
-    # SQL-aggregated current month spend
+    # Canonical-aggregated current month spend (merges aliases & Education note overrides)
     spent_map = _sql_spent_by_category(db, current_user.id, month, year)
 
     # Load previous month budgets + spend only if any rollover is enabled
-    has_rollover = any(getattr(b, "rollover_enabled", False) for b in budgets)
+    has_rollover = any(info["rollover_enabled"] for info in budget_obj_map.values())
     prev_budget_map = {}
     prev_spent_map = {}
     if has_rollover:
@@ -100,26 +126,29 @@ def get_budget_status(
             CategoryBudget.month == pm,
             CategoryBudget.year == py
         ).all()
-        prev_budget_map = {b.category: b.monthly_limit for b in prev_budgets}
+        prev_merged = _merge_canonical_budgets(prev_budgets)
+        prev_budget_map = {k: v["monthly_limit"] for k, v in prev_merged.items()}
         prev_spent_map = _sql_spent_by_category(db, current_user.id, pm, py)
 
-    # Merge built-in categories + user custom categories + budgeted/spent categories
+    # Merge built-in canonical categories + normalized custom/budgeted/spent categories (no orphan aliases)
     custom_cats = db.query(CustomCategory).filter(CustomCategory.user_id == current_user.id).all()
     all_categories = list(CATEGORIES)
     for cc in custom_cats:
-        if cc.name and cc.name not in all_categories:
-            all_categories.append(cc.name)
+        canon = normalize_category(cc.name)
+        if canon and canon not in all_categories:
+            all_categories.append(canon)
     for cat in list(budget_obj_map.keys()) + list(spent_map.keys()):
-        if cat and cat not in all_categories:
-            all_categories.append(cat)
+        canon = normalize_category(cat)
+        if canon and canon not in all_categories:
+            all_categories.append(canon)
 
     result = []
     for cat in all_categories:
         b = budget_obj_map.get(cat)
-        limit = b.monthly_limit if b else 0.0
-        rollover_enabled = bool(getattr(b, "rollover_enabled", False)) if b else False
+        limit = round(b["monthly_limit"], 2) if b else 0.0
+        rollover_enabled = bool(b["rollover_enabled"]) if b else False
 
-        rollover_amount = float(getattr(b, "rollover_amount", 0.0) or 0.0) if b else 0.0
+        rollover_amount = round(b["rollover_amount"], 2) if b else 0.0
         if rollover_enabled and rollover_amount == 0.0 and cat in prev_budget_map:
             unused_prev = max(prev_budget_map[cat] - prev_spent_map.get(cat, 0.0), 0.0)
             rollover_amount = round(unused_prev, 2)
@@ -170,18 +199,19 @@ def rollover_previous_month_budgets(
     created_count = 0
 
     for pb in prev_budgets:
+        canon_cat = normalize_category(pb.category)
         existing = db.query(CategoryBudget).filter(
             CategoryBudget.user_id == current_user.id,
-            CategoryBudget.category == pb.category,
+            CategoryBudget.category == canon_cat,
             CategoryBudget.month == month,
             CategoryBudget.year == year
         ).first()
-        unused = max(pb.monthly_limit - prev_spent_map.get(pb.category, 0.0), 0.0)
+        unused = max(pb.monthly_limit - prev_spent_map.get(canon_cat, 0.0), 0.0)
         carry = round(unused, 2) if getattr(pb, "rollover_enabled", False) else 0.0
         if not existing:
             db.add(CategoryBudget(
                 user_id=current_user.id,
-                category=pb.category,
+                category=canon_cat,
                 monthly_limit=pb.monthly_limit,
                 month=month,
                 year=year,
@@ -207,9 +237,10 @@ def upsert_budget(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    canon_cat = normalize_category(budget_in.category)
     budget = db.query(CategoryBudget).filter(
         CategoryBudget.user_id == current_user.id,
-        CategoryBudget.category == budget_in.category,
+        CategoryBudget.category == canon_cat,
         CategoryBudget.month == budget_in.month,
         CategoryBudget.year == budget_in.year
     ).first()
@@ -217,15 +248,15 @@ def upsert_budget(
     rollover_amt = 0.0
     if budget_in.rollover_enabled:
         pm, py = _prev_month(budget_in.month, budget_in.year)
-        prev_b = db.query(CategoryBudget).filter(
+        prev_rows = db.query(CategoryBudget).filter(
             CategoryBudget.user_id == current_user.id,
-            CategoryBudget.category == budget_in.category,
             CategoryBudget.month == pm,
             CategoryBudget.year == py
-        ).first()
-        if prev_b:
-            prev_spent = _sql_spent_by_category(db, current_user.id, pm, py).get(budget_in.category, 0.0)
-            rollover_amt = round(max(prev_b.monthly_limit - prev_spent, 0.0), 2)
+        ).all()
+        prev_merged = _merge_canonical_budgets(prev_rows)
+        if canon_cat in prev_merged:
+            prev_spent = _sql_spent_by_category(db, current_user.id, pm, py).get(canon_cat, 0.0)
+            rollover_amt = round(max(prev_merged[canon_cat]["monthly_limit"] - prev_spent, 0.0), 2)
 
     if budget:
         budget.monthly_limit = budget_in.monthly_limit
@@ -234,7 +265,7 @@ def upsert_budget(
     else:
         budget = CategoryBudget(
             user_id=current_user.id,
-            category=budget_in.category,
+            category=canon_cat,
             monthly_limit=budget_in.monthly_limit,
             month=budget_in.month,
             year=budget_in.year,
@@ -332,18 +363,32 @@ def apply_adaptive_budget_plan(
         manual_events=manual_events,
     )
 
-    selected_set = set(payload.selected_categories) if payload.selected_categories else None
-    applied_count = 0
-    skipped_locked: List[str] = []
+    selected_set = (
+        {normalize_category(c) for c in payload.selected_categories}
+        if payload.selected_categories
+        else None
+    )
+    # Build canonical lookup for existing user budgets
+    existing_canon_map = {}
+    for b in existing_rows:
+        existing_canon_map.setdefault(normalize_category(b.category), b)
 
+    # Merge any duplicate canonical draft sectors before applying
+    merged_draft: dict = {}
     for item in plan["adaptive_draft"]:
-        cat = item["category"]
+        canon = normalize_category(item["category"])
         rec = float(item["recommended_amount"] or 0.0)
         if rec <= 0:
             continue
+        merged_draft[canon] = round(merged_draft.get(canon, 0.0) + rec, 2)
+
+    applied_count = 0
+    skipped_locked: List[str] = []
+
+    for cat, rec in merged_draft.items():
         if selected_set is not None and cat not in selected_set:
             continue
-        existing = existing_map.get(cat)
+        existing = existing_canon_map.get(cat)
         if existing and not payload.overwrite_existing:
             skipped_locked.append(cat)
             continue
@@ -421,7 +466,7 @@ def create_expected_event(
         user_id=current_user.id,
         title=payload.title.strip(),
         keyword=(payload.keyword or "").strip() or None,
-        category=(payload.category or "Semester/Exam Fees").strip(),
+        category=normalize_category(payload.category or "Education"),
         expected_amount_min=float(payload.expected_amount_min),
         expected_amount_max=max(float(payload.expected_amount_max), float(payload.expected_amount_min)),
         due_months=",".join(str(m) for m in valid_months),

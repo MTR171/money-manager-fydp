@@ -911,7 +911,7 @@ const ProfileModal = ({ isOpen, onClose, user, onUpdate }) => {
 };
 
 // --- Edit Transaction Modal ---
-const DEFAULT_CAT_NAMES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
+const DEFAULT_CAT_NAMES = ['Food/Dining', 'Tea/Snacks', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Education', 'Other'];
 
 const getMergedCategories = () => {
   const cached = readCachedResponse({ url: '/api/categories' });
@@ -1206,23 +1206,27 @@ const TransactionHistory = ({ transactions, loading, onDelete, onEdit, onClassif
 
   const CATEGORY_COLORS = {
     'Food/Dining':               { bg: 'bg-amber-50 dark:bg-amber-950/50',     text: 'text-amber-700 dark:text-amber-300',     border: 'border-amber-200 dark:border-amber-800/60'     },
+    'Tea/Snacks':                { bg: 'bg-yellow-50 dark:bg-yellow-950/50',   text: 'text-yellow-700 dark:text-yellow-300',   border: 'border-yellow-200 dark:border-yellow-800/60'   },
     'Housing/Rent':              { bg: 'bg-sky-50 dark:bg-sky-950/50',         text: 'text-sky-700 dark:text-sky-300',         border: 'border-sky-200 dark:border-sky-800/60'         },
     'Transport':                 { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800/60' },
     'Entertainment':             { bg: 'bg-violet-50 dark:bg-violet-950/50',   text: 'text-violet-700 dark:text-violet-300',   border: 'border-violet-200 dark:border-violet-800/60'   },
     'Utilities':                 { bg: 'bg-cyan-50 dark:bg-cyan-950/50',       text: 'text-cyan-700 dark:text-cyan-300',       border: 'border-cyan-200 dark:border-cyan-800/60'       },
     'Healthcare':                { bg: 'bg-red-50 dark:bg-red-950/50',         text: 'text-red-700 dark:text-red-300',         border: 'border-red-200 dark:border-red-800/60'         },
     'Shopping':                  { bg: 'bg-orange-50 dark:bg-orange-950/50',   text: 'text-orange-700 dark:text-orange-300',   border: 'border-orange-200 dark:border-orange-800/60'   },
+    'Education':                 { bg: 'bg-teal-50 dark:bg-teal-950/50',       text: 'text-teal-700 dark:text-teal-300',       border: 'border-teal-200 dark:border-teal-800/60'       },
     'Other':                     { bg: 'bg-lime-50 dark:bg-lime-950/50',       text: 'text-lime-700 dark:text-lime-300',       border: 'border-lime-200 dark:border-lime-800/60'       },
     'Savings/Goal Contribution': { bg: 'bg-emerald-50 dark:bg-emerald-950/50', text: 'text-emerald-700 dark:text-emerald-300', border: 'border-amber-300/70 dark:border-amber-700/50'   },
   };
 
   const CATEGORY_ICONS = {
     'Food/Dining':               'flame',
+    'Tea/Snacks':                'flame',
     'Housing/Rent':              'bank',
     'Transport':                 'arrow-right-left',
     'Entertainment':             'sparkles',
     'Utilities':                 'zap',
     'Healthcare':                'shield-check',
+    'Education':                 'file-text',
     'Shopping':                  'tag',
     'Savings/Goal Contribution': 'piggy-bank',
   };

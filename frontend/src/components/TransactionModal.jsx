@@ -13,26 +13,27 @@ import {
 } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { readVaultSync, patchLocalVault } from '../services/vaultService';
+import { normalizeCategory } from '../utils/categories';
 
 const EXPENSE_INLINE_CHIPS = [
-  'Meals/Canteen',
+  'Food/Dining',
   'Tea/Snacks',
   'Transport',
-  'Mess/Rent',
-  'Net/Recharge',
-  'Academic',
-  'Hangout',
+  'Housing/Rent',
+  'Utilities',
+  'Education',
+  'Entertainment',
   'Shopping',
 ];
 
 const EXPENSE_MORE_CHIPS = [
   'Groceries',
-  'Utilities',
   'Healthcare',
   'Personal Care',
   'Gaming/Subs',
   'Trips/Gifts',
   'Semester/Exam Fees',
+  'Academic',
   'Savings',
 ];
 
@@ -54,12 +55,12 @@ const localSuggestSectors = (note = '', amount = 0, type = 'expense') => {
       ? ['Edu Fee (Separate)', 'Home Allowance', 'Gift/Salami']
       : ['Home Allowance', 'Tuition/Part-time', 'Cashback/Refund'];
   }
-  if (/(tea|cha|চা|snack|নাস্তা|coffee)/.test(text)) return ['Tea/Snacks', 'Meals/Canteen', 'Hangout'];
-  if (/(rickshaw|রিকশা|bus|pathao|cng|uber|fare)/.test(text)) return ['Transport', 'Meals/Canteen', 'Hangout'];
-  if (/(semester|exam|retake|reg|fee)/.test(text)) return ['Semester/Exam Fees', 'Academic', 'Utilities'];
+  if (/(tea|cha|চা|snack|নাস্তা|coffee)/.test(text)) return ['Tea/Snacks', 'Food/Dining', 'Entertainment'];
+  if (/(rickshaw|রিকশা|bus|pathao|cng|uber|fare)/.test(text)) return ['Transport', 'Food/Dining', 'Entertainment'];
+  if (/(semester|exam|retake|reg|fee|tuition|education|books|photocopy)/.test(text)) return ['Education', 'Semester/Exam Fees', 'Utilities'];
   return Number(amount) > 0 && Number(amount) <= 80
-    ? ['Tea/Snacks', 'Transport', 'Meals/Canteen']
-    : ['Meals/Canteen', 'Transport', 'Hangout'];
+    ? ['Tea/Snacks', 'Transport', 'Food/Dining']
+    : ['Food/Dining', 'Transport', 'Entertainment'];
 };
 
 const TransactionModal = ({ isOpen, onClose, onSuccess, currency = 'BDT' }) => {

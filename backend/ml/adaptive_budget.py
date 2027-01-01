@@ -17,27 +17,29 @@ from datetime import date, datetime
 from statistics import median
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-# ── Sector Taxonomies (v2.0 Spec) ─────────────────────────────────────────────
+from ml.category_normalizer import is_periodic_education_note, normalize_category
+
+# ── Sector Taxonomies (v2.0 Spec, Canonical Names + Education Sector) ────────
 
 EXPENSE_INLINE_CHIPS: List[str] = [
-    "Meals/Canteen",
+    "Food/Dining",
     "Tea/Snacks",
     "Transport",
-    "Mess/Rent",
-    "Net/Recharge",
-    "Academic",
-    "Hangout",
+    "Housing/Rent",
+    "Utilities",
+    "Education",
+    "Entertainment",
     "Shopping",
 ]
 
 EXPENSE_MORE_CHIPS: List[str] = [
     "Groceries",
-    "Utilities",
     "Healthcare",
     "Personal Care",
     "Gaming/Subs",
     "Trips/Gifts",
     "Semester/Exam Fees",
+    "Academic",
     "Savings",
 ]
 
@@ -78,27 +80,28 @@ ALL_VALID_BUCKETS = {
     "income_irregular",
 }
 
-# Maps canonical v2.0 + legacy categories to core 50/30/20 buckets
+# Maps canonical categories + legacy aliases to core 50/30/20 buckets
 CATEGORY_DEFAULT_BUCKET: Dict[str, str] = {
     # Needs
+    "Food/Dining": "needs",
     "Meals/Canteen": "needs",
-    "Mess/Rent": "needs",
     "Housing/Rent": "needs",
+    "Mess/Rent": "needs",
     "Transport": "needs",
+    "Utilities": "needs",
     "Net/Recharge": "needs",
+    "Education": "needs",
     "Academic": "needs",
     "Groceries": "needs",
-    "Utilities": "needs",
     "Healthcare": "needs",
     # Wants
     "Tea/Snacks": "wants",
+    "Entertainment": "wants",
     "Hangout": "wants",
     "Shopping": "wants",
     "Personal Care": "wants",
     "Gaming/Subs": "wants",
     "Trips/Gifts": "wants",
-    "Food/Dining": "wants",
-    "Entertainment": "wants",
     # Savings
     "Savings": "savings",
     "Savings/Goal Contribution": "savings",
@@ -116,35 +119,40 @@ CATEGORY_DEFAULT_BUCKET: Dict[str, str] = {
 
 # Student starter template shares (excluding buffer & savings reserve)
 # Total = 0.72 of core_income_base -> leaves 0.08 buffer + 0.20 savings target
+# Periodic Education/Semester fees stay excluded in Expected Periodic Events.
 STARTER_TEMPLATE_SHARES: Dict[str, float] = {
-    "Mess/Rent": 0.26,
-    "Meals/Canteen": 0.16,
+    "Housing/Rent": 0.26,
+    "Food/Dining": 0.16,
     "Transport": 0.08,
-    "Net/Recharge": 0.04,
-    "Academic": 0.03,
+    "Utilities": 0.04,
+    "Education": 0.03,
     "Tea/Snacks": 0.05,
-    "Hangout": 0.05,
+    "Entertainment": 0.05,
     "Shopping": 0.05,
 }
 
-# Map legacy spending categories cleanly when projecting core budgets
+# Canonical sector mapping now delegates to shared category_normalizer
 _CANONICAL_SECTOR_MAP: Dict[str, str] = {
-    "Housing/Rent": "Mess/Rent",
-    "Food/Dining": "Meals/Canteen",
-    "Entertainment": "Hangout",
-    "Utilities": "Net/Recharge",
+    "Meals/Canteen": "Food/Dining",
+    "Mess/Rent": "Housing/Rent",
+    "Hangout": "Entertainment",
+    "Net/Recharge": "Utilities",
+    "Academic": "Education",
+    "Semester/Exam Fees": "Education",
 }
 
 NEEDS_CORE_SECTORS = {
+    "Housing/Rent",
+    "Food/Dining",
+    "Transport",
+    "Utilities",
+    "Education",
+    "Groceries",
+    "Healthcare",
     "Mess/Rent",
     "Meals/Canteen",
-    "Transport",
     "Net/Recharge",
     "Academic",
-    "Groceries",
-    "Utilities",
-    "Healthcare",
-    "Housing/Rent",
 }
 
 # ── Keyword Rules (English + Banglish + Bangla) ───────────────────────────────
@@ -283,6 +291,15 @@ def classify_transaction(
 
     # 1. Explicit sector category checks first
     if cat_lower in ("semester/exam fees", "edu fee (separate)"):
+        return {
+            "flow_class": "earmarked_pass_through",
+            "budget_bucket": "pass_through",
+            "review_status": existing_review_status or "ok",
+        }
+
+    # Large Education expenses (>= 5,000) or periodic fee keywords stay earmarked
+    # so semester/registration/tuition fees never distort regular monthly budgets.
+    if cat_lower == "education" and (amt >= 5000.0 or is_periodic_education_note(note_str)):
         return {
             "flow_class": "earmarked_pass_through",
             "budget_bucket": "pass_through",
@@ -437,9 +454,8 @@ def is_large_unusual_inflow(
     return (amt >= threshold), threshold
 
 
-def _canonical_sector(category: Optional[str]) -> str:
-    cat = (category or "Other").strip() or "Other"
-    return _CANONICAL_SECTOR_MAP.get(cat, cat)
+def _canonical_sector(category: Optional[str], note: Optional[str] = "") -> str:
+    return normalize_category(category, note)
 
 
 def _month_key(d: date) -> Tuple[int, int]:
@@ -489,7 +505,7 @@ def _classify_rows(transactions: Iterable[Any]) -> List[Dict[str, Any]]:
             "type": tx_type,
             "amount": amt,
             "category": cat,
-            "sector": _canonical_sector(cat),
+            "sector": _canonical_sector(cat, note),
             "note": (note or "").strip(),
             "flow_class": cls["flow_class"],
             "budget_bucket": cls["budget_bucket"],
@@ -658,7 +674,12 @@ def compute_adaptive_budget_plan(
     t_year = target_year or (today.year + (1 if today.month == 12 else 0))
     t_month = target_month or (1 if today.month == 12 else today.month + 1)
     target_mk = (t_year, t_month)
-    locked_map = {str(k): _safe_float(v) for k, v in (existing_user_budgets or {}).items() if _safe_float(v) > 0}
+    locked_map: Dict[str, float] = {}
+    for k, v in (existing_user_budgets or {}).items():
+        val = _safe_float(v)
+        if val > 0:
+            canon_k = normalize_category(str(k))
+            locked_map[canon_k] = round(locked_map.get(canon_k, 0.0) + val, 2)
 
     rows = _classify_rows(transactions)
 
@@ -719,10 +740,13 @@ def compute_adaptive_budget_plan(
     template_ref_income = core_income_base if core_income_base > 0 else 15000.0
     template_map = {sec: round(template_ref_income * share, 2) for sec, share in STARTER_TEMPLATE_SHARES.items()}
 
-    # Choose learning stage & compute raw draft estimates per sector
-    active_sectors = set(template_map.keys())
+    # Choose learning stage & compute raw draft estimates per canonical sector
+    active_sectors = set()
+    for s in template_map.keys():
+        active_sectors.add(normalize_category(s))
     for mk in clean_months[-3:]:
-        active_sectors.update(hist_core_expense_by_sector[mk].keys())
+        for s in hist_core_expense_by_sector[mk].keys():
+            active_sectors.add(normalize_category(s))
     active_sectors.discard("Semester/Exam Fees")
 
     raw_estimates: Dict[str, float] = {}
@@ -755,6 +779,13 @@ def compute_adaptive_budget_plan(
             weighted = sum(w * v for w, v in zip(weights, smoothed))
             if weighted >= 1.0:
                 raw_estimates[sec] = round(weighted, 2)
+
+    # Merge any duplicate canonical sector names (defensive invariant)
+    merged_raw: Dict[str, float] = {}
+    for sec, val in raw_estimates.items():
+        canon = normalize_category(sec)
+        merged_raw[canon] = round(merged_raw.get(canon, 0.0) + val, 2)
+    raw_estimates = merged_raw
 
     # Buffer (8% inside 5-10% spec) + achievable savings rebalancing
     buffer_pct = 0.08

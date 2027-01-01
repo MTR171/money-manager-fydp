@@ -11,7 +11,7 @@ const fmt = (amount, currency = 'BDT') => {
   return `${sym}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
-const CATEGORY_COLORS = ['#f59e0b', '#06b6d4', '#10b981', '#8b5cf6', '#3b82f6', '#f43f5e', '#f97316', '#84cc16'];
+const CATEGORY_COLORS = ['#f59e0b', '#eab308', '#06b6d4', '#10b981', '#8b5cf6', '#3b82f6', '#f43f5e', '#f97316', '#14b8a6', '#84cc16'];
 
 const MONTHS = [
   { val: 1, label: 'January' }, { val: 2, label: 'February' }, { val: 3, label: 'March' },

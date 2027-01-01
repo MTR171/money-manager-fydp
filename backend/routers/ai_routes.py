@@ -48,6 +48,7 @@ from ml.adaptive_budget import (
     compute_adaptive_budget_plan,
     suggest_categories,
 )
+from ml.category_normalizer import normalize_category as canonical_normalize_category
 from models import (
     BatchIdempotencyKey,
     Bill,
@@ -1000,9 +1001,9 @@ def format_financial_context_prompt(summary: Dict[str, Any]) -> str:
     return json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
 
 
-def _normalize_category(raw_category: str, allowed_categories: List[str]) -> str:
-    """Map Gemini's returned category to an exact category name from the user's app list."""
-    candidate = (raw_category or "").strip()
+def _normalize_category(raw_category: str, allowed_categories: List[str], note: str = "") -> str:
+    """Map AI/parsed category through canonical alias mapping + Education note override."""
+    candidate = canonical_normalize_category(raw_category, note)
     if not candidate:
         return "Other"
 
@@ -1019,7 +1020,7 @@ def _normalize_category(raw_category: str, allowed_categories: List[str]) -> str
         if keyword in lower and mapped in allowed_categories:
             return mapped
 
-    return "Other" if "Other" in allowed_categories else allowed_categories[0]
+    return candidate if candidate not in ("", "Other") else ("Other" if "Other" in allowed_categories else allowed_categories[0])
 
 
 def _normalize_iso_date(raw_date: str, default_date: date) -> str:

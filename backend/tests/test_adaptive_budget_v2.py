@@ -33,7 +33,8 @@ class TestAdaptiveBudgetEngineV2(unittest.TestCase):
         self.assertEqual(len(EXPENSE_INLINE_CHIPS), 8)
         self.assertEqual(len(EXPENSE_MORE_CHIPS), 8)
         self.assertEqual(len(INCOME_CHIPS), 6)
-        self.assertIn("Meals/Canteen", EXPENSE_INLINE_CHIPS)
+        self.assertIn("Food/Dining", EXPENSE_INLINE_CHIPS)
+        self.assertIn("Education", EXPENSE_INLINE_CHIPS)
         self.assertIn("Semester/Exam Fees", EXPENSE_MORE_CHIPS)
         self.assertIn("Edu Fee (Separate)", INCOME_CHIPS)
 
@@ -138,7 +139,10 @@ class TestAdaptiveBudgetEngineV2(unittest.TestCase):
         )
         self.assertEqual(plan2["learning_stage"], "blended_60_40")
         self.assertEqual(plan2["core_income_base"], 15000.0)  # NOT inflated by 35,500 edu fee!
-        mess_item = next(i for i in plan2["adaptive_draft"] if i["category"] == "Mess/Rent")
+        draft_cats = [i["category"] for i in plan2["adaptive_draft"]]
+        self.assertNotIn("Mess/Rent", draft_cats)
+        self.assertNotIn("Meals/Canteen", draft_cats)
+        mess_item = next(i for i in plan2["adaptive_draft"] if i["category"] == "Housing/Rent")
         self.assertTrue(mess_item["user_locked"])
 
         # Stage 4+ clean months -> weighted_3m + outlier smoothing + wants trim before needs
@@ -158,8 +162,8 @@ class TestAdaptiveBudgetEngineV2(unittest.TestCase):
         )
         self.assertEqual(plan4["learning_stage"], "weighted_3m")
         self.assertTrue(plan4["rebalanced"])
-        hangout_item = next(i for i in plan4["adaptive_draft"] if i["category"] == "Hangout")
-        mess_item4 = next(i for i in plan4["adaptive_draft"] if i["category"] == "Mess/Rent")
+        hangout_item = next(i for i in plan4["adaptive_draft"] if i["category"] == "Entertainment")
+        mess_item4 = next(i for i in plan4["adaptive_draft"] if i["category"] == "Housing/Rent")
         self.assertGreater(hangout_item["trim_amount"], 0)
         self.assertEqual(mess_item4["status"], "protected")
 

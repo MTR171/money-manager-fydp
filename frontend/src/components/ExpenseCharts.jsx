@@ -9,18 +9,20 @@ import { BreakdownIcon, WeeklyTrendIcon } from './icons/MoneyManagerIcons';
 import { useI18n } from '../i18n/I18nContext';
 
 const COLORS = [
-  '#f59e0b', '#06b6d4', '#10b981', '#8b5cf6',
-  '#3b82f6', '#f43f5e', '#f97316', '#84cc16'
+  '#f59e0b', '#eab308', '#06b6d4', '#10b981', '#8b5cf6',
+  '#3b82f6', '#f43f5e', '#f97316', '#14b8a6', '#84cc16'
 ];
 
 const CATEGORY_COLORS = {
   'Food/Dining': '#f59e0b',     // Warm Gold
+  'Tea/Snacks': '#eab308',      // Amber
   'Housing/Rent': '#3b82f6',    // Bright Blue
   'Transport': '#10b981',       // Emerald Green
   'Entertainment': '#8b5cf6',   // Electric Violet
   'Utilities': '#06b6d4',       // Vibrant Cyan
   'Healthcare': '#f43f5e',      // Coral Rose
   'Shopping': '#f97316',        // Vivid Orange
+  'Education': '#14b8a6',       // Institutional Teal
   'Other': '#84cc16',           // Fresh Lime
 };
 

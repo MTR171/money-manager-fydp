@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import AppIcon from './AppIcon';
 import { analyticsAPI } from '../api/client';
+import { normalizeCategory as canonicalNormalizeCategory } from '../utils/categories';
 
 const RECOGNIZED_CATEGORIES = [
   'Food/Dining',
@@ -137,12 +138,11 @@ function parseCurrencyAmount(rawAmount) {
   return Number.isFinite(parsed) ? parsed : NaN;
 }
 
-function normalizeCategory(raw) {
-  if (!raw) return null;
-  const trimmed = String(raw).trim();
-  const exact = RECOGNIZED_CATEGORIES.find(c => c.toLowerCase() === trimmed.toLowerCase());
-  if (exact) return exact;
-  return CATEGORY_ALIASES[trimmed.toLowerCase()] || trimmed; // allow user custom categories cleanly
+function normalizeCategory(raw, note = '') {
+  if (!raw && !note) return null;
+  const trimmed = String(raw || '').trim();
+  const mapped = canonicalNormalizeCategory(trimmed, note);
+  return mapped || trimmed || null;
 }
 
 function validateRow(raw, index) {
@@ -153,8 +153,19 @@ function validateRow(raw, index) {
   const validDate = Boolean(dateISO);
   if (!validDate) errors.push('Invalid date');
 
+  const rawNote =
+    (raw.note !== undefined && raw.note !== null) ? raw.note
+    : (raw.Note !== undefined && raw.Note !== null) ? raw.Note
+    : (raw.description !== undefined && raw.description !== null) ? raw.description
+    : (raw.Description !== undefined && raw.Description !== null) ? raw.Description
+    : (raw.notes !== undefined && raw.notes !== null) ? raw.notes
+    : (raw.memo !== undefined && raw.memo !== null) ? raw.memo
+    : (raw.particulars !== undefined && raw.particulars !== null) ? raw.particulars
+    : '';
+  const note = String(rawNote).trim();
+
   const rawCategory = (raw.category !== undefined && raw.category !== null) ? raw.category : ((raw.Category !== undefined && raw.Category !== null) ? raw.Category : '');
-  const normalizedCat = normalizeCategory(rawCategory);
+  const normalizedCat = normalizeCategory(rawCategory, note);
   if (!normalizedCat) errors.push(`Unrecognized category "${rawCategory || 'empty'}"`);
 
   const rawTypeVal = (raw.type !== undefined && raw.type !== null) ? raw.type : ((raw.Type !== undefined && raw.Type !== null) ? raw.Type : '');
@@ -168,17 +179,6 @@ function validateRow(raw, index) {
   const numAmount = Number.isFinite(parsedAmt) ? (validType ? Math.abs(parsedAmt) : parsedAmt) : NaN;
   const validAmount = Number.isFinite(numAmount) && numAmount > 0;
   if (!validAmount) errors.push('Amount must be > 0');
-
-  const rawNote =
-    (raw.note !== undefined && raw.note !== null) ? raw.note
-    : (raw.Note !== undefined && raw.Note !== null) ? raw.Note
-    : (raw.description !== undefined && raw.description !== null) ? raw.description
-    : (raw.Description !== undefined && raw.Description !== null) ? raw.Description
-    : (raw.notes !== undefined && raw.notes !== null) ? raw.notes
-    : (raw.memo !== undefined && raw.memo !== null) ? raw.memo
-    : (raw.particulars !== undefined && raw.particulars !== null) ? raw.particulars
-    : '';
-  const note = String(rawNote).trim();
 
   return {
     rowNum: index + 1,

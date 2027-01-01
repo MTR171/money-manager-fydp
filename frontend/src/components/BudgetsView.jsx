@@ -4,6 +4,7 @@ import AppIcon from './AppIcon';
 import apiClient, { authAPI, budgetsAPI, categoriesAPI, writeCachedResponse, readCachedResponse, getCurrentUserEmail } from '../api/client';
 import { enqueue, isHardOffline } from '../services/offlineSyncService';
 import { patchLocalVault, readVaultSync, scheduleVaultSnapshot } from '../services/vaultService';
+import { DEFAULT_CATEGORY_ITEMS } from '../utils/categories';
 
 const fmt = (amount, currency = 'BDT') => {
   const symbols = { USD: '$', EUR: '€', GBP: '£', BDT: '৳', PKR: '₨' };
@@ -11,16 +12,7 @@ const fmt = (amount, currency = 'BDT') => {
   return `${sym}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
-const DEFAULT_CATEGORIES = [
-  { name: 'Food/Dining',    icon: '🍔' },
-  { name: 'Housing/Rent',   icon: '🏠' },
-  { name: 'Transport',      icon: '🚗' },
-  { name: 'Entertainment',  icon: '🎮' },
-  { name: 'Utilities',      icon: '⚡' },
-  { name: 'Healthcare',     icon: '💊' },
-  { name: 'Shopping',       icon: '🛍' },
-  { name: 'Other',          icon: '📦' },
-];
+const DEFAULT_CATEGORIES = DEFAULT_CATEGORY_ITEMS.map(({ name, icon }) => ({ name, icon }));
 
 const MONTHS = [
   { val: 1, label: 'January' },  { val: 2, label: 'February' }, { val: 3, label: 'March' },
@@ -616,9 +608,9 @@ const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
           <span className="text-xs font-semibold text-gray-700 dark:text-slate-200 flex items-center gap-2">
             <AppIcon name="calendar" size={14} className="text-[#10B981]" />
             Expected Periodic Events (Semester / Edu Fees)
-            {expectedEvents.length > 0 && (
+            {(expectedEvents.length + (adaptivePlan?.periodic_warnings?.filter(w => w.source === 'auto').length || 0)) > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 dark:bg-[#18221E] text-emerald-700 dark:text-[#10B981] text-[10px]">
-                {expectedEvents.length}
+                {expectedEvents.length + (adaptivePlan?.periodic_warnings?.filter(w => w.source === 'auto').length || 0)}
               </span>
             )}
           </span>
@@ -670,6 +662,27 @@ const MyBudgetsTab = ({ currency, user, onUserUpdate }) => {
                 </button>
               </div>
             </form>
+
+            {Array.isArray(adaptivePlan?.periodic_warnings) && adaptivePlan.periodic_warnings.filter(w => w.source === 'auto').length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold text-[#14B8A6] uppercase tracking-wider">
+                  Detected Periodic Education / Earmarked Fees
+                </p>
+                {adaptivePlan.periodic_warnings.filter(w => w.source === 'auto').map((w) => (
+                  <div key={w.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#14B8A6]/[0.08] border border-[#14B8A6]/25 text-xs">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-gray-800 dark:text-[#DCE7E2]">🎓 {w.title}</span>
+                      <span className="ml-2 text-gray-500 dark:text-[#8EA39A] mm-tabular">
+                        Est. {fmt(w.expected_min, currency)}–{fmt(w.expected_max, currency)} · Next: {w.expected_date}
+                      </span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-[#14B8A6]/15 text-[#14B8A6] text-[10px] font-semibold shrink-0">
+                      Separate
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {expectedEvents.length > 0 && (
               <div className="space-y-1.5">

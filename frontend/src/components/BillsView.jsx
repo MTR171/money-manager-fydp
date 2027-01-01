@@ -11,7 +11,7 @@ const fmt = (amount, currency = 'BDT') => {
   return `${sym}${Number(amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 };
 
-const CATEGORIES = ['Food/Dining', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Other'];
+const CATEGORIES = ['Food/Dining', 'Tea/Snacks', 'Housing/Rent', 'Transport', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Education', 'Other'];
 const FREQUENCIES = ['one-time', 'weekly', 'monthly', 'yearly'];
 
 export default function BillsView({ currency = 'BDT', onBillPaid, onSync }) {

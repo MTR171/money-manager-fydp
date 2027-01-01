@@ -11,12 +11,14 @@ router = APIRouter(prefix="/api/categories", tags=["Categories"])
 
 DEFAULT_CATEGORIES = [
     {"name": "Food/Dining",   "icon": "🍔", "color": "#f59e0b", "type": "expense", "is_custom": False},
+    {"name": "Tea/Snacks",    "icon": "☕", "color": "#eab308", "type": "expense", "is_custom": False},
     {"name": "Housing/Rent",  "icon": "🏠", "color": "#06b6d4", "type": "expense", "is_custom": False},
     {"name": "Transport",     "icon": "🚗", "color": "#10b981", "type": "expense", "is_custom": False},
     {"name": "Entertainment", "icon": "🎮", "color": "#8b5cf6", "type": "expense", "is_custom": False},
     {"name": "Utilities",     "icon": "⚡", "color": "#3b82f6", "type": "expense", "is_custom": False},
     {"name": "Healthcare",    "icon": "💊", "color": "#f43f5e", "type": "expense", "is_custom": False},
     {"name": "Shopping",      "icon": "🛍", "color": "#f97316", "type": "expense", "is_custom": False},
+    {"name": "Education",     "icon": "🎓", "color": "#14b8a6", "type": "expense", "is_custom": False},
     {"name": "Other",         "icon": "📦", "color": "#84cc16", "type": "both",    "is_custom": False},
 ]
 
