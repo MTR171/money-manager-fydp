@@ -196,3 +196,88 @@ def send_admin_invite_email(
         # Never log smtp_app_password; return error class/summary for admin UI fallback
         err_detail = str(exc).strip() or exc.__class__.__name__
         return False, f"SMTP send failed: {err_detail}"
+
+
+def send_otp_email(
+    to_email: str,
+    otp_code: str,
+    purpose: str = "signup",
+    full_name: str = "User",
+) -> Tuple[bool, Optional[str]]:
+    """
+    Send a 6-digit OTP email for signup verification or password reset via
+    Gmail SMTP SSL (smtp.gmail.com:465) using SMTP_EMAIL & SMTP_APP_PASSWORD.
+    Never logs credentials or the raw OTP code.
+    Returns (email_sent, error_message_or_none).
+    """
+    smtp_email = (os.getenv("SMTP_EMAIL") or "").strip()
+    smtp_app_password = (os.getenv("SMTP_APP_PASSWORD") or "").strip()
+    if not smtp_email or not smtp_app_password:
+        return False, "SMTP_EMAIL / SMTP_APP_PASSWORD not configured"
+
+    is_reset = purpose == "reset_password"
+    subject = (
+        "Reset Your Money Manager AI Password"
+        if is_reset
+        else "Your Money Manager AI Verification Code"
+    )
+    heading = "Password Reset Code" if is_reset else "Verify Your Email"
+    intro = (
+        "Use the 6-digit code below to reset your Money Manager AI password."
+        if is_reset
+        else "Welcome to Money Manager AI! Enter the 6-digit code below to verify your email address."
+    )
+
+    safe_name = html.escape((full_name or "User").strip())
+    safe_code = html.escape((otp_code or "").strip())
+
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"Money Manager AI <{smtp_email}>"
+    msg["To"] = to_email.strip()
+
+    plain_body = (
+        f"Hello {full_name},\n\n"
+        f"{intro}\n\n"
+        f"Your 6-digit code: {otp_code}\n\n"
+        f"This code expires in 5 minutes and can only be used once.\n"
+        f"If you did not request this, you can safely ignore this email.\n"
+    )
+
+    html_body = f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{heading}</title>
+</head>
+<body style="margin:0;padding:24px;background-color:#0B0F0E;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#DCE7E2;">
+  <div style="max-width:480px;margin:0 auto;background-color:#121A17;border:1px solid #1F2D27;border-radius:16px;padding:32px;text-align:center;">
+    <div style="font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#10B981;margin-bottom:8px;">
+      Money Manager AI
+    </div>
+    <h1 style="margin:0 0 12px 0;font-size:22px;color:#DCE7E2;">{heading}</h1>
+    <p style="margin:0 0 22px 0;font-size:14px;line-height:1.6;color:#8EA39A;">
+      Hi <strong style="color:#DCE7E2;">{safe_name}</strong>, {intro}
+    </p>
+    <div style="display:inline-block;padding:16px 28px;border-radius:12px;background-color:#0B0F0E;border:1px solid #10B981;font-family:monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#10B981;margin:8px 0 20px 0;">
+      {safe_code}
+    </div>
+    <p style="margin:0;font-size:12px;line-height:1.5;color:#8EA39A;">
+      This code expires in <strong style="color:#DCE7E2;">5 minutes</strong> and allows at most 5 attempts.<br>
+      If you did not request this, you can safely ignore this email.
+    </p>
+  </div>
+</body>
+</html>"""
+
+    msg.set_content(plain_body)
+    msg.add_alternative(html_body, subtype="html")
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
+            server.login(smtp_email, smtp_app_password)
+            server.send_message(msg)
+        return True, None
+    except Exception as exc:
+        err_detail = str(exc).strip() or exc.__class__.__name__
+        return False, f"SMTP send failed: {err_detail}"

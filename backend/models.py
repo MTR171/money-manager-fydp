@@ -8,6 +8,7 @@ class User(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True)
+    phone = Column(String(20), unique=True, index=True, nullable=True)
     hashed_password = Column(String)
     full_name = Column(String)
     monthly_income = Column(Float, default=0.0)
@@ -220,4 +221,17 @@ class AdminInvite(Base):
     invited_by = Column(String, nullable=False)
     status = Column(String, default='pending', nullable=False)  # pending | accepted | revoked | expired
     expires_at = Column(DateTime, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class OtpCode(Base):
+    """SHA-256-hashed 6-digit email OTP codes for signup verification & password reset."""
+    __tablename__ = 'otp_codes'
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, nullable=False, index=True)
+    purpose = Column(String(32), nullable=False, index=True)  # signup | reset_password
+    code_hash = Column(String(64), nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

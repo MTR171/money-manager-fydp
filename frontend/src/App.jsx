@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { Drawer } from 'vaul';
-import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight, SlidersHorizontal, ShieldCheck } from 'lucide-react';
+import { Plus, Sparkles, X, Calendar, ChevronLeft, ChevronRight, SlidersHorizontal, ShieldCheck, Mail, KeyRound, CheckCircle2, AlertCircle, RotateCcw } from 'lucide-react';
 import AppIcon from './components/AppIcon';
 import {
   authAPI, adminAPI, transactionsAPI, analyticsAPI, insightsAPI, billsAPI, loansAPI, walletsAPI, goalsAPI, budgetsAPI, categoriesAPI, syncAPI,
@@ -57,16 +57,16 @@ export const checkPasswordValid = (pw) => {
   return PASSWORD_CRITERIA.every(criterion => criterion.test(pw || ''));
 };
 
-const PasswordCriteriaList = ({ password }) => {
+const PasswordCriteriaList = ({ password, label = 'Password Requirements' }) => {
   const metCount = PASSWORD_CRITERIA.filter(c => c.test(password || '')).length;
   const isAllValid = metCount === PASSWORD_CRITERIA.length;
 
   return (
-    <div className="mt-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs">
-      <div className="flex items-center justify-between font-semibold text-slate-700 mb-1">
-        <span>Password Requirements:</span>
-        <span className={`text-[11px] ${isAllValid ? 'text-emerald-600 font-bold' : 'text-slate-400'}`}>
-          {metCount} / 5 met
+    <div className="mt-2.5 p-3 bg-[#0B0F0E] border border-[#1F2D27] rounded-xl space-y-1.5 text-xs">
+      <div className="flex items-center justify-between font-semibold text-[#DCE7E2] mb-1">
+        <span>{label}:</span>
+        <span className={`text-[11px] tabular-nums ${isAllValid ? 'text-[#10B981] font-bold' : 'text-[#8EA39A]'}`}>
+          {metCount} / 5
         </span>
       </div>
       {PASSWORD_CRITERIA.map((criterion) => {
@@ -75,12 +75,12 @@ const PasswordCriteriaList = ({ password }) => {
           <div key={criterion.id} className="flex items-center gap-2">
             <span
               className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold transition-colors ${
-                met ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-400'
+                met ? 'bg-[#10B981] text-[#052016]' : 'bg-[#18221E] text-[#8EA39A]'
               }`}
             >
               {met ? '✓' : '•'}
             </span>
-            <span className={`transition-colors ${met ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
+            <span className={`transition-colors ${met ? 'text-[#10B981] font-medium' : 'text-[#8EA39A]'}`}>
               {criterion.label}
             </span>
           </div>
@@ -90,23 +90,109 @@ const PasswordCriteriaList = ({ password }) => {
   );
 };
 
-// ── Forgot Password Modal ─────────────────────────────────────────────────────
-const ForgotPasswordModal = ({ onClose }) => {
-  const [step, setStep]       = useState('form');   // 'form' | 'success'
-  const [form, setForm]       = useState({ email: '', new_password: '', confirm: '' });
-  const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState('');
+function normalizeBdPhoneInput(raw) {
+  const bnMap = { '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
+  let cleaned = String(raw || '').replace(/[০-৯]/g, d => bnMap[d] || d).trim().replace(/[\s\-().]+/g, '');
+  if (cleaned.startsWith('+880')) cleaned = '0' + cleaned.slice(4);
+  else if (cleaned.startsWith('880') && cleaned.length === 13) cleaned = '0' + cleaned.slice(3);
+  return cleaned;
+}
 
-  const handleChange = (e) => {
-    setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
+function formatCountdown(seconds) {
+  const s = Math.max(0, seconds);
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+// ── Forgot / Reset Password Modal (2-Step Email OTP) ──────────────────────────
+const ForgotPasswordModal = ({ onClose }) => {
+  const { t } = useI18n();
+  const [step, setStep] = useState('request'); // 'request' | 'reset' | 'success'
+  const [identifier, setIdentifier] = useState('');
+  const [targetEmail, setTargetEmail] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [expiryLeft, setExpiryLeft] = useState(0);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    if (step !== 'reset' && cooldown <= 0 && expiryLeft <= 0) return undefined;
+    const id = setInterval(() => {
+      setCooldown((c) => (c > 0 ? c - 1 : 0));
+      setExpiryLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [step, cooldown > 0, expiryLeft > 0]);
+
+  const isPasswordValid = checkPasswordValid(newPassword);
+  const passwordsMatch = confirm === newPassword;
+
+  const handleRequestCode = async (e) => {
+    e.preventDefault();
     setError('');
+    setInfoMsg('');
+    const clean = identifier.trim();
+    if (!clean) {
+      setError('Enter your registered email or BD phone number.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await authAPI.forgotPassword({ identifier: clean });
+      setTargetEmail(res.data?.email || clean);
+      setMaskedEmail(res.data?.masked_email || res.data?.email || clean);
+      setInfoMsg(res.data?.message || '');
+      setCooldown(res.data?.cooldown_seconds || 60);
+      setExpiryLeft(300);
+      setStep('reset');
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Could not send reset code. Please check your details.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const isPasswordValid = checkPasswordValid(form.new_password);
-  const passwordsMatch = form.confirm === form.new_password;
+  const handleResend = async () => {
+    if (!targetEmail || cooldown > 0) return;
+    setResending(true);
+    setError('');
+    try {
+      const res = await authAPI.resendOtp({ email: targetEmail, purpose: 'reset_password' });
+      setInfoMsg(res.data?.message || 'A new code was sent.');
+      setCooldown(res.data?.cooldown_seconds || 60);
+      setExpiryLeft(300);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Could not resend code.');
+    } finally {
+      setResending(false);
+    }
+  };
 
-  const handleSubmit = async (e) => {
+  const handleReset = async (e) => {
     e.preventDefault();
+    setError('');
+    if (otp.length !== 6) {
+      setError('Enter the 6-digit verification code.');
+      return;
+    }
     if (!isPasswordValid) {
       setError('Password must meet all 5 security criteria.');
       return;
@@ -116,247 +202,357 @@ const ForgotPasswordModal = ({ onClose }) => {
       return;
     }
     setLoading(true);
-    setError('');
     try {
-      await authAPI.forgotPassword({ email: form.email, new_password: form.new_password });
+      await authAPI.resetPassword({
+        email: targetEmail,
+        otp,
+        new_password: newPassword,
+      });
       setStep('success');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Reset failed. Please check your email and try again.');
+      setError(err.response?.data?.detail || 'Reset failed. Check the code and try again.');
     } finally {
       setLoading(false);
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[80] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden"
-        onClick={e => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-sm rounded-2xl border border-[#1F2D27] bg-[#121A17] text-[#DCE7E2] shadow-2xl overflow-hidden max-h-[92dvh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="bg-gradient-to-r from-[#102119] via-emerald-800 to-teal-700 px-6 py-5 flex items-center justify-between">
-          <div>
-            <p className="text-white font-bold text-base">Reset Password</p>
-            <p className="text-emerald-200 text-xs mt-0.5">
-              {step === 'form' ? 'Enter your email and choose a strong password' : 'All done!'}
-            </p>
+        <div className="px-5 py-4 border-b border-[#18221E] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-xl border border-[#10B981]/30 bg-[#10B981]/12 text-[#10B981] flex items-center justify-center shrink-0">
+              <KeyRound size={17} strokeWidth={1.75} />
+            </span>
+            <div className="min-w-0">
+              <p className="font-bold text-sm sm:text-base text-[#DCE7E2] truncate">
+                {t('auth_reset_title') || 'Reset Password'}
+              </p>
+              <p className="text-[11px] text-[#8EA39A] leading-tight">
+                {step === 'request'
+                  ? (t('auth_reset_step1_sub') || 'Enter your email or BD phone to get a 6-digit reset code')
+                  : step === 'reset'
+                  ? (t('auth_reset_step2_sub') || 'Enter the 6-digit code and choose a new password')
+                  : (t('auth_reset_done_title') || 'All done!')}
+              </p>
+            </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 hover:bg-white/20 rounded-lg transition-colors"
+            aria-label="Close"
+            className="p-2 rounded-lg text-[#8EA39A] hover:text-[#DCE7E2] hover:bg-[#18221E] transition-colors shrink-0"
           >
-            <AppIcon name="x" size={16} className="text-white" />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
 
-        <div className="px-6 py-6">
+        <div className="p-5 overflow-y-auto">
           {step === 'success' ? (
-            /* ── Success state ─────────────────────────────────────────── */
-            <div className="text-center py-4">
-              <div className="w-14 h-14 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-7 h-7 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
+            <div className="text-center py-3 space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#10B981]/15 border border-[#10B981]/30 text-[#10B981] flex items-center justify-center mx-auto">
+                <CheckCircle2 size={28} strokeWidth={1.75} />
               </div>
-              <h3 className="text-gray-900 font-bold text-lg mb-1">Password Updated!</h3>
-              <p className="text-gray-500 text-sm mb-6">
-                Your password has been reset. You can now sign in with your new password.
-              </p>
-              <button
-                onClick={onClose}
-                className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white rounded-xl font-semibold text-sm active:scale-[0.98] transition-transform"
-              >
-                Back to Sign In
-              </button>
-            </div>
-          ) : (
-            /* ── Form state ────────────────────────────────────────────── */
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {error && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
-                  {error}
-                </div>
-              )}
-
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Registered Email
-                </label>
-                <input
-                  type="email" name="email" value={form.email} onChange={handleChange}
-                  placeholder="you@example.com" required autoComplete="email"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-                />
+                <h3 className="text-[#DCE7E2] font-bold text-lg">
+                  {t('auth_reset_done_title') || 'Password Updated!'}
+                </h3>
+                <p className="text-[#8EA39A] text-sm mt-1">
+                  {t('auth_reset_done_sub') || 'Your password has been reset. You can now sign in with your new password.'}
+                </p>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  New Password
-                </label>
-                <input
-                  type="password" name="new_password" value={form.new_password} onChange={handleChange}
-                  placeholder="Enter a strong password" required autoComplete="new-password"
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-                />
-                <PasswordCriteriaList password={form.new_password} />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Confirm New Password
-                </label>
-                <input
-                  type="password" name="confirm" value={form.confirm} onChange={handleChange}
-                  placeholder="Re-enter new password" required autoComplete="new-password"
-                  className={`w-full px-4 py-3 border rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm ${
-                    form.confirm && form.confirm !== form.new_password
-                      ? 'border-red-300 bg-red-50'
-                      : 'border-gray-200'
-                  }`}
-                />
-                {form.confirm && form.confirm !== form.new_password && (
-                  <p className="text-red-500 text-xs mt-1">Passwords don't match</p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || !isPasswordValid || (form.confirm && !passwordsMatch)}
-                className={`w-full py-3 rounded-xl font-bold text-white text-sm transition-all ${
-                  loading || !isPasswordValid || (form.confirm && !passwordsMatch)
-                    ? 'bg-gray-300 cursor-not-allowed text-gray-500'
-                    : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]'
-                }`}
-              >
-                {loading ? 'Resetting…' : 'Reset Password'}
-              </button>
-
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2 text-sm text-gray-400 hover:text-gray-600 transition-colors"
+                className="w-full min-h-[44px] bg-[#10B981] hover:bg-[#34D399] text-[#052016] rounded-xl font-bold text-sm transition-colors"
               >
-                Cancel
+                {t('auth_back_to_signin') || 'Back to Sign In'}
               </button>
+            </div>
+          ) : step === 'request' ? (
+            <form onSubmit={handleRequestCode} className="space-y-4">
+              {error && (
+                <div className="flex items-start gap-2 p-3 bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-xl text-[#F43F5E] text-xs">
+                  <AlertCircle size={15} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-[#8EA39A] mb-1.5">
+                  {t('auth_email_or_phone') || 'Email or Phone Number'}
+                </label>
+                <input
+                  type="text"
+                  value={identifier}
+                  onChange={(e) => { setIdentifier(e.target.value); setError(''); }}
+                  placeholder={t('auth_email_or_phone_ph') || 'you@example.com or 017XXXXXXXX'}
+                  required
+                  autoComplete="username"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[44px] rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] font-bold text-sm transition-colors disabled:opacity-60"
+              >
+                {loading ? 'Sending…' : (t('auth_send_code') || 'Send Reset Code')}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 text-xs font-semibold text-[#8EA39A] hover:text-[#DCE7E2]"
+              >
+                {t('cancel') || 'Cancel'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleReset} className="space-y-3.5">
+              {infoMsg && (
+                <div className="p-2.5 bg-[#10B981]/10 border border-[#10B981]/25 rounded-xl text-[#10B981] text-xs">
+                  {infoMsg}
+                </div>
+              )}
+              {error && (
+                <div className="flex items-start gap-2 p-2.5 bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-xl text-[#F43F5E] text-xs">
+                  <AlertCircle size={15} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+              <div className="text-xs text-[#8EA39A] flex items-center justify-between gap-2">
+                <span className="truncate">{maskedEmail}</span>
+                <span className={`tabular-nums font-semibold shrink-0 ${expiryLeft > 0 ? 'text-[#14B8A6]' : 'text-[#F43F5E]'}`}>
+                  {expiryLeft > 0 ? formatCountdown(expiryLeft) : 'Expired'}
+                </span>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#8EA39A] mb-1">6-Digit OTP</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                  placeholder={t('auth_otp_ph') || '000000'}
+                  className="w-full min-h-[48px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-center text-[20px] font-mono font-bold tracking-[0.35em] text-[#10B981] placeholder-[#8EA39A]/40 focus:outline-none focus:border-[#10B981]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#8EA39A] mb-1">
+                  {t('auth_new_password') || 'New Password'}
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => { setNewPassword(e.target.value); setError(''); }}
+                  placeholder="••••••••"
+                  required
+                  autoComplete="new-password"
+                  className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
+                />
+                <PasswordCriteriaList password={newPassword} label={t('auth_pw_rules') || 'Password Requirements'} />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#8EA39A] mb-1">
+                  {t('auth_confirm_password') || 'Confirm New Password'}
+                </label>
+                <input
+                  type="password"
+                  value={confirm}
+                  onChange={(e) => { setConfirm(e.target.value); setError(''); }}
+                  placeholder="••••••••"
+                  required
+                  autoComplete="new-password"
+                  className={`w-full min-h-[44px] px-3.5 rounded-xl border bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none ${
+                    confirm && !passwordsMatch ? 'border-[#F43F5E]' : 'border-[#1F2D27] focus:border-[#10B981]'
+                  }`}
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading || otp.length !== 6 || !isPasswordValid || !passwordsMatch}
+                className="w-full min-h-[44px] rounded-xl bg-[#10B981] hover:bg-[#34D399] text-[#052016] font-bold text-sm transition-colors disabled:opacity-45"
+              >
+                {loading ? 'Resetting…' : (t('auth_reset_btn') || 'Reset Password')}
+              </button>
+              <div className="flex items-center justify-between text-xs pt-1">
+                <button
+                  type="button"
+                  disabled={resending || cooldown > 0}
+                  onClick={handleResend}
+                  className="inline-flex items-center gap-1 font-semibold text-[#10B981] disabled:text-[#8EA39A]"
+                >
+                  <RotateCcw size={13} strokeWidth={1.75} />
+                  {cooldown > 0
+                    ? `${t('auth_resend_in') || 'Resend in'} ${cooldown}s`
+                    : (t('auth_resend_code') || 'Resend Code')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setStep('request'); setError(''); }}
+                  className="text-[#8EA39A] hover:text-[#DCE7E2]"
+                >
+                  {t('cancel') || 'Back'}
+                </button>
+              </div>
             </form>
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
-// ── Auth Page ─────────────────────────────────────────────────────────────────
+// ── Auth Page (Email + BD Phone + 6-Digit Email OTP) ──────────────────────────
 const AuthPage = ({ onLogin, embedded = false }) => {
-  const [mode, setMode]                           = useState('login');
-  const [form, setForm]                           = useState({ email: '', password: '', full_name: '' });
-  const [loading, setLoading]                     = useState(false);
-  const [error, setError]                         = useState('');
-  const [showForgot, setShowForgot]               = useState(false);
-  const [registeredSuccess, setRegisteredSuccess] = useState(null);
-  const [unverifiedEmail, setUnverifiedEmail]     = useState(null);
-  const [resending, setResending]                 = useState(false);
-  const [resendStatus, setResendStatus]           = useState('');
-  const [otpValue, setOtpValue]                   = useState('');
-  const [otpLoading, setOtpLoading]               = useState(false);
-  const [otpError, setOtpError]                   = useState('');
-  const [otpSuccess, setOtpSuccess]               = useState(false);
+  const { t } = useI18n();
+  const [mode, setMode] = useState('login');
+  const [form, setForm] = useState({ identifier: '', email: '', phone: '', password: '', full_name: '' });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [showForgot, setShowForgot] = useState(false);
 
+  // OTP Verification state (entered after signup OR unverified 403 login)
+  const [otpStep, setOtpStep] = useState(null); // { email, message, emailSent, emailError }
+  const [otpValue, setOtpValue] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendStatus, setResendStatus] = useState('');
+  const [cooldown, setCooldown] = useState(0);
+  const [expiryLeft, setExpiryLeft] = useState(0);
+
+  useEffect(() => {
+    if (!otpStep && cooldown <= 0 && expiryLeft <= 0) return undefined;
+    const id = setInterval(() => {
+      setCooldown((c) => (c > 0 ? c - 1 : 0));
+      setExpiryLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [otpStep, cooldown > 0, expiryLeft > 0]);
 
   const handleChange = (e) => {
-    setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
     setError('');
-    setUnverifiedEmail(null);
-    setResendStatus('');
   };
 
   const isPasswordValid = checkPasswordValid(form.password);
 
+  const openOtpStep = (email, message, emailSent = true, emailError = null) => {
+    setOtpStep({ email, message, emailSent, emailError });
+    setOtpValue('');
+    setOtpError('');
+    setResendStatus('');
+    setCooldown(60);
+    setExpiryLeft(300);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setUnverifiedEmail(null);
-    setResendStatus('');
 
-    if (mode === 'register' && !isPasswordValid) {
-      setError('Password must meet all 5 requirements before creating an account.');
-      return;
+    if (mode === 'register') {
+      const normalizedPhone = normalizeBdPhoneInput(form.phone);
+      if (!/^01[3-9]\d{8}$/.test(normalizedPhone)) {
+        setError('Enter a valid Bangladeshi phone number (e.g. 017XXXXXXXX).');
+        return;
+      }
+      if (!isPasswordValid) {
+        setError('Password must meet all 5 requirements before creating an account.');
+        return;
+      }
     }
 
     setLoading(true);
     try {
       if (mode === 'login') {
-        const res = await authAPI.login({ email: form.email, password: form.password });
+        const res = await authAPI.login({
+          identifier: form.identifier.trim(),
+          email: form.identifier.trim(),
+          password: form.password,
+        });
         const { access_token, user } = res.data;
         localStorage.setItem('access_token', access_token);
         localStorage.setItem('user', JSON.stringify(user));
         onLogin(user);
       } else {
         const res = await authAPI.register({
-          email: form.email,
+          name: form.full_name.trim(),
+          full_name: form.full_name.trim(),
+          email: form.email.trim(),
+          phone: normalizeBdPhoneInput(form.phone),
           password: form.password,
-          full_name: form.full_name,
         });
 
-        // If server auto-verified the account (dev mode or SMTP fallback)
-        if (res.data?.is_verified && res.data?.access_token && res.data?.user) {
-          localStorage.setItem('access_token', res.data.access_token);
-          localStorage.setItem('user', JSON.stringify(res.data.user));
-          onLogin(res.data.user);
-          return;
-        }
-
-        setRegisteredSuccess({
-          email: form.email,
-          message: res.data?.message || 'Registration successful! Please check your email to verify your account.',
-          verification_link: res.data?.verification_link,
-        });
+        openOtpStep(
+          res.data?.email || form.email.trim(),
+          res.data?.message || 'Enter the 6-digit verification code sent to your email.',
+          Boolean(res.data?.email_sent),
+          res.data?.email_error || null
+        );
       }
     } catch (err) {
       const status = err.response?.status;
-      const detail = err.response?.data?.detail;
+      const data = err.response?.data;
+      const detail = data?.detail;
 
-      if (status === 403 || (detail && detail.toLowerCase().includes('verify your email'))) {
-        setUnverifiedEmail(form.email);
-        setError(detail || 'Please verify your email address to log in.');
-      } else {
-        setError(detail || `${mode === 'login' ? 'Login' : 'Registration'} failed. Please try again.`);
+      if (status === 403 && data?.requires_verification && data?.email) {
+        openOtpStep(
+          data.email,
+          'Please verify your email to finish signing in. Enter your 6-digit code or tap Resend Code.',
+          true,
+          null
+        );
+        return;
       }
+      setError(typeof detail === 'string' ? detail : `${mode === 'login' ? 'Login' : 'Registration'} failed. Please try again.`);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResendFromAuth = async () => {
-    const targetEmail = unverifiedEmail || registeredSuccess?.email || form.email;
-    if (!targetEmail) return;
-    setResending(true);
-    setResendStatus('');
+  const handleVerifyOtp = async (e) => {
+    e?.preventDefault();
+    if (!otpStep?.email || otpValue.length !== 6) return;
+    setOtpLoading(true);
+    setOtpError('');
     try {
-      const res = await authAPI.resendVerification(targetEmail);
-      setResendStatus(res.data?.message || 'Verification link sent! Please check your inbox.');
+      const res = await authAPI.verifyOtp({ email: otpStep.email, otp: otpValue });
+      const { access_token, user } = res.data;
+      localStorage.setItem('access_token', access_token);
+      localStorage.setItem('user', JSON.stringify(user));
+      onLogin(user);
     } catch (err) {
-      setResendStatus(err.response?.data?.detail || 'Failed to resend verification email.');
+      const detail = err.response?.data?.detail;
+      setOtpError(typeof detail === 'string' ? detail : 'Invalid or expired OTP. Please try again.');
     } finally {
-      setResending(false);
+      setOtpLoading(false);
     }
   };
 
-  const handleQuickUnlock = async () => {
-    const targetEmail = unverifiedEmail || form.email;
-    if (!targetEmail) return;
+  const handleResendOtp = async () => {
+    if (!otpStep?.email || cooldown > 0) return;
     setResending(true);
+    setOtpError('');
     setResendStatus('');
     try {
-      const res = await authAPI.quickVerify(targetEmail);
-      setResendStatus(res.data?.message || 'Account verified successfully! You can now sign in.');
-      setError('');
-      setUnverifiedEmail(null);
+      const res = await authAPI.resendOtp({ email: otpStep.email, purpose: 'signup' });
+      setResendStatus(res.data?.message || 'A new 6-digit code has been sent.');
+      setCooldown(res.data?.cooldown_seconds || 60);
+      setExpiryLeft(300);
     } catch (err) {
-      setResendStatus(err.response?.data?.detail || 'Quick unlock failed.');
+      const detail = err.response?.data?.detail;
+      setOtpError(typeof detail === 'string' ? detail : 'Could not resend verification code.');
     } finally {
       setResending(false);
     }
@@ -372,246 +568,265 @@ const AuthPage = ({ onLogin, embedded = false }) => {
               alt="Money Manager AI"
               className="w-24 h-24 rounded-2xl object-cover mx-auto mb-3 shadow-2xl ring-2 ring-amber-400/45"
             />
-            <h1 className="text-3xl font-bold text-white">Money Manager <span className="text-emerald-400">AI</span></h1>
-            <p className="text-emerald-200/80 mt-1 text-sm">AI-Powered Personal FinTech</p>
+            <h1 className="text-3xl font-bold text-[#DCE7E2]">Money Manager <span className="text-[#10B981]">AI</span></h1>
+            <p className="text-[#8EA39A] mt-1 text-sm">Smart FinTech Tracker</p>
           </div>
         )}
 
-        <div className={`bg-white rounded-3xl shadow-2xl p-8 ${embedded ? 'ring-1 ring-emerald-400/35 shadow-[0_0_50px_rgba(16,185,129,0.22)]' : ''}`}>
-          {/* If registered successfully, show Verify Notice */}
-          {registeredSuccess ? (
-            <div className="text-center py-4 space-y-4">
-              {otpSuccess ? (
-                <>
-                  <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto text-3xl">✅</div>
-                  <h2 className="text-2xl font-bold text-gray-800">Email Verified!</h2>
-                  <p className="text-sm text-gray-600">Your account is now active. Redirecting to sign in...</p>
-                  <button
-                    type="button"
-                    onClick={() => { setRegisteredSuccess(null); setOtpValue(''); setOtpSuccess(false); setMode('login'); setError(''); }}
-                    className="w-full py-3 rounded-xl font-bold text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 transition-all text-sm shadow-md"
-                  >
-                    Go to Sign In
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner text-3xl">✉️</div>
-                  <h2 className="text-2xl font-bold text-gray-800">Verify Your Email</h2>
-                  <p className="text-sm text-gray-600 leading-relaxed">
-                    We sent a <strong>6-digit OTP</strong> to<br />
-                    <span className="font-semibold text-gray-900 bg-gray-100 px-2.5 py-1 rounded-lg text-xs mt-1 inline-block">
-                      {registeredSuccess.email}
-                    </span>
+        <div className="bg-[#121A17] border border-[#1F2D27] rounded-2xl shadow-2xl p-6 sm:p-7 text-[#DCE7E2]">
+          {otpStep ? (
+            <form onSubmit={handleVerifyOtp} className="space-y-4">
+              <div className="text-center space-y-2">
+                <div className="w-14 h-14 bg-[#10B981]/15 border border-[#10B981]/35 text-[#10B981] rounded-2xl flex items-center justify-center mx-auto">
+                  <Mail size={26} strokeWidth={1.75} />
+                </div>
+                <h2 className="text-xl font-bold text-[#DCE7E2]">
+                  {t('auth_verify_title') || 'Verify Your Email'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#8EA39A] leading-relaxed">
+                  {t('auth_verify_sub') || 'Enter the 6-digit code sent to'}{' '}
+                  <span className="font-semibold text-[#DCE7E2] break-all">{otpStep.email}</span>
+                </p>
+                {otpStep.message && (
+                  <p className={`text-[11px] px-3 py-2 rounded-lg border ${
+                    otpStep.emailSent === false
+                      ? 'bg-[#F97316]/10 border-[#F97316]/30 text-[#F97316]'
+                      : 'bg-[#0B0F0E] border-[#18221E] text-[#8EA39A]'
+                  }`}>
+                    {otpStep.message}
                   </p>
-                  <p className="text-xs text-gray-500">Enter the code from your email below to activate your account.</p>
+                )}
+              </div>
 
-                  <div className="space-y-3 text-left">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      placeholder="Enter 6-digit OTP"
-                      value={otpValue}
-                      onChange={e => { setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6)); setOtpError(''); }}
-                      className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-center text-2xl font-bold tracking-widest focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-all"
-                    />
-
-                    {otpError && (
-                      <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs text-center">{otpError}</div>
-                    )}
-
-                    <button
-                      type="button"
-                      disabled={otpLoading || otpValue.length !== 6}
-                      onClick={async () => {
-                        if (otpValue.length !== 6) return;
-                        setOtpLoading(true);
-                        setOtpError('');
-                        try {
-                          await authAPI.verifyOtp(otpValue);
-                          setOtpSuccess(true);
-                          setTimeout(() => {
-                            setRegisteredSuccess(null);
-                            setOtpValue('');
-                            setOtpSuccess(false);
-                            setMode('login');
-                            setError('');
-                          }, 2000);
-                        } catch (err) {
-                          setOtpError(err.response && err.response.data && err.response.data.detail ? err.response.data.detail : 'Invalid or expired OTP. Please try again.');
-                        } finally {
-                          setOtpLoading(false);
-                        }
-                      }}
-                      className={`w-full py-3 rounded-xl font-bold text-white transition-all text-sm shadow-md ${otpValue.length === 6 && !otpLoading ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700' : 'bg-gray-300 cursor-not-allowed'}`}
-                    >
-                      {otpLoading ? 'Verifying…' : 'Verify OTP'}
-                    </button>
-                  </div>
-
-                  {resendStatus && (
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs">{resendStatus}</div>
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="text-[#8EA39A]">
+                    {expiryLeft > 0
+                      ? (t('auth_code_expires') || 'Code expires in')
+                      : (t('auth_code_expired') || 'Code expired — request a new one.')}
+                  </span>
+                  {expiryLeft > 0 && (
+                    <span className="font-mono font-semibold tabular-nums text-[#14B8A6]">
+                      {formatCountdown(expiryLeft)}
+                    </span>
                   )}
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder={t('auth_otp_ph') || '000000'}
+                  value={otpValue}
+                  onChange={(e) => { setOtpValue(e.target.value.replace(/\D/g, '').slice(0, 6)); setOtpError(''); }}
+                  className="w-full min-h-[52px] px-4 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-center text-[22px] font-mono font-bold tracking-[0.4em] text-[#10B981] placeholder-[#8EA39A]/40 focus:outline-none focus:border-[#10B981]"
+                />
+              </div>
 
-                  <div className="pt-1 space-y-2">
-                    <button
-                      type="button"
-                      onClick={handleResendFromAuth}
-                      disabled={resending}
-                      className="w-full py-2.5 text-xs font-semibold text-emerald-600 hover:text-emerald-800 transition-colors"
-                    >
-                      {resending ? 'Sending new OTP…' : "Didn't receive the code? Resend OTP"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setRegisteredSuccess(null); setOtpValue(''); setOtpError(''); setMode('login'); setError(''); }}
-                      className="w-full py-2 text-xs text-gray-400 hover:text-gray-600 transition-colors"
-                    >
-                      Back to Sign In
-                    </button>
-                  </div>
-                </>
+              {otpError && (
+                <div className="flex items-start gap-2 p-3 bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-xl text-[#F43F5E] text-xs">
+                  <AlertCircle size={15} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                  <span>{otpError}</span>
+                </div>
               )}
-            </div>
 
+              {resendStatus && (
+                <div className="p-3 bg-[#10B981]/10 border border-[#10B981]/30 rounded-xl text-[#10B981] text-xs text-center">
+                  {resendStatus}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={otpLoading || otpValue.length !== 6}
+                className="w-full min-h-[46px] rounded-xl font-bold text-sm bg-[#10B981] hover:bg-[#34D399] text-[#052016] transition-colors disabled:opacity-45"
+              >
+                {otpLoading ? (t('auth_verifying') || 'Verifying…') : (t('auth_verify_btn') || 'Verify & Continue')}
+              </button>
+
+              <div className="flex items-center justify-between pt-1 text-xs">
+                <button
+                  type="button"
+                  onClick={handleResendOtp}
+                  disabled={resending || cooldown > 0}
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#10B981] disabled:text-[#8EA39A]"
+                >
+                  <RotateCcw size={13} strokeWidth={1.75} />
+                  {resending
+                    ? 'Sending…'
+                    : cooldown > 0
+                    ? `${t('auth_resend_in') || 'Resend in'} ${cooldown}s`
+                    : (t('auth_resend_code') || 'Resend Code')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setOtpStep(null); setOtpValue(''); setOtpError(''); setMode('login'); setError(''); }}
+                  className="text-[#8EA39A] hover:text-[#DCE7E2]"
+                >
+                  {t('auth_back_to_signin') || 'Back to Sign In'}
+                </button>
+              </div>
+            </form>
           ) : (
             <>
               {/* Tab Toggle */}
-              <div className="flex bg-gray-100 rounded-xl p-1 mb-6">
-                {['login', 'register'].map(m => (
+              <div className="grid grid-cols-2 gap-1 bg-[#0B0F0E] border border-[#18221E] rounded-xl p-1 mb-5">
+                {['login', 'register'].map((m) => (
                   <button
                     key={m}
+                    type="button"
                     onClick={() => {
                       setMode(m);
                       setError('');
-                      setUnverifiedEmail(null);
-                      setResendStatus('');
-                      setForm(prev => ({ ...prev, password: '' }));
+                      setForm((prev) => ({ ...prev, password: '' }));
                     }}
-                    className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                      mode === m ? 'bg-white shadow text-emerald-600' : 'text-gray-500 hover:text-gray-700'
+                    className={`min-h-[40px] rounded-lg text-sm font-semibold transition-all ${
+                      mode === m
+                        ? 'bg-[#121A17] border border-[#1F2D27] text-[#10B981]'
+                        : 'border border-transparent text-[#8EA39A] hover:text-[#DCE7E2]'
                     }`}
                   >
-                    {m === 'login' ? '🔑 Sign In' : '✨ Sign Up'}
+                    {m === 'login' ? (t('auth_sign_in') || 'Sign In') : (t('auth_sign_up') || 'Sign Up')}
                   </button>
                 ))}
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-3.5">
                 {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm space-y-2">
-                    <p>{error}</p>
-                    {unverifiedEmail && (
-                      <div className="pt-2 border-t border-red-200/60 flex flex-col gap-2">
-                        <button
-                          type="button"
-                          onClick={handleQuickUnlock}
-                          disabled={resending}
-                          className="text-xs font-bold text-emerald-700 hover:text-emerald-800 underline text-left flex items-center gap-1"
-                        >
-                          ⚡ Click here to instantly verify & unlock account
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleResendFromAuth}
-                          disabled={resending}
-                          className="text-xs font-medium text-red-700 hover:text-red-900 underline text-left"
-                        >
-                          {resending ? 'Sending...' : 'Resend verification email'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {resendStatus && (
-                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs">
-                    {resendStatus}
+                  <div className="flex items-start gap-2 p-3 bg-[#F43F5E]/10 border border-[#F43F5E]/30 rounded-xl text-[#F43F5E] text-xs sm:text-sm">
+                    <AlertCircle size={16} strokeWidth={1.75} className="shrink-0 mt-0.5" />
+                    <span>{error}</span>
                   </div>
                 )}
 
                 {mode === 'register' && (
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name</label>
+                    <label className="block text-xs font-semibold text-[#8EA39A] mb-1.5">
+                      {t('auth_full_name') || 'Full Name'}
+                    </label>
                     <input
-                      type="text" name="full_name" value={form.full_name} onChange={handleChange}
-                      placeholder="John Doe" required
-                      className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                      type="text"
+                      name="full_name"
+                      value={form.full_name}
+                      onChange={handleChange}
+                      placeholder="Tohidul Islam"
+                      required
+                      autoComplete="name"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
                     />
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
-                  <input
-                    type="email" name="email" value={form.email} onChange={handleChange}
-                    placeholder="you@example.com" required
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-                  />
-                </div>
+                {mode === 'login' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#8EA39A] mb-1.5">
+                      {t('auth_email_or_phone') || 'Email or Phone Number'}
+                    </label>
+                    <input
+                      type="text"
+                      name="identifier"
+                      value={form.identifier}
+                      onChange={handleChange}
+                      placeholder={t('auth_email_or_phone_ph') || 'you@example.com or 017XXXXXXXX'}
+                      required
+                      autoComplete="username"
+                      className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#8EA39A] mb-1.5">
+                        {t('auth_email') || 'Email'}
+                      </label>
+                      <input
+                        type="email"
+                        name="email"
+                        value={form.email}
+                        onChange={handleChange}
+                        placeholder="you@example.com"
+                        required
+                        autoComplete="email"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#8EA39A] mb-1.5">
+                        {t('auth_bd_phone') || 'Phone Number (BD)'}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        name="phone"
+                        value={form.phone}
+                        onChange={handleChange}
+                        placeholder={t('auth_bd_phone_ph') || '017XXXXXXXX'}
+                        required
+                        autoComplete="tel"
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
+                      />
+                      <p className="text-[11px] text-[#8EA39A] mt-1">
+                        {t('auth_bd_phone_hint') || 'Accepts 01XXXXXXXXX or +8801XXXXXXXXX'}
+                      </p>
+                    </div>
+                  </>
+                )}
 
                 <div>
-                  {/* Password label row */}
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="text-sm font-medium text-gray-700">Password</label>
+                    <label className="text-xs font-semibold text-[#8EA39A]">
+                      {t('auth_password') || 'Password'}
+                    </label>
                     {mode === 'login' && (
                       <button
                         type="button"
                         onClick={() => setShowForgot(true)}
-                        className="text-xs text-emerald-600 hover:text-emerald-800 font-medium hover:underline transition-colors"
+                        className="text-xs text-[#10B981] hover:text-[#34D399] font-semibold transition-colors"
                       >
-                        Forgot password?
+                        {t('auth_forgot_password') || 'Forgot Password?'}
                       </button>
                     )}
                   </div>
                   <input
-                    type="password" name="password" value={form.password} onChange={handleChange}
-                    placeholder="••••••••" required
-                    className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
+                    type="password"
+                    name="password"
+                    value={form.password}
+                    onChange={handleChange}
+                    placeholder="••••••••"
+                    required
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    className="w-full min-h-[44px] px-3.5 rounded-xl border border-[#1F2D27] bg-[#0B0F0E] text-[16px] text-[#DCE7E2] placeholder-[#8EA39A]/50 focus:outline-none focus:border-[#10B981]"
                   />
 
-                  {/* Real-time criteria checklist for registration */}
                   {mode === 'register' && (
-                    <PasswordCriteriaList password={form.password} />
+                    <PasswordCriteriaList password={form.password} label={t('auth_pw_rules') || 'Password Requirements'} />
                   )}
                 </div>
 
                 <button
                   type="submit"
                   disabled={loading || (mode === 'register' && !isPasswordValid)}
-                  className={`w-full py-3 rounded-xl font-bold text-white transition-all text-sm ${
-                    loading || (mode === 'register' && !isPasswordValid)
-                      ? 'bg-gray-300 cursor-not-allowed text-gray-500'
-                      : 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98]'
-                  }`}
+                  className="w-full min-h-[46px] rounded-xl font-bold text-sm bg-[#10B981] hover:bg-[#34D399] text-[#052016] transition-colors disabled:opacity-45"
                 >
                   {loading
-                    ? 'Please wait...'
+                    ? 'Please wait…'
                     : mode === 'login'
-                    ? '→ Sign In'
-                    : '→ Create Account'}
+                    ? (t('auth_sign_in') || 'Sign In')
+                    : (t('auth_create_account') || 'Create Account')}
                 </button>
               </form>
-
-              {mode === 'login' && (
-                <p className="text-center text-xs text-gray-400 mt-4">
-                  Demo: register a new account or sign in to get started
-                </p>
-              )}
             </>
           )}
         </div>
       </div>
 
-      {/* Forgot Password Modal */}
       {showForgot && <ForgotPasswordModal onClose={() => setShowForgot(false)} />}
     </>
   );
 
   if (embedded) return cardBlock;
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#091410] via-[#10291e] to-[#0a3626] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#0B0F0E] flex items-center justify-center p-4">
       {cardBlock}
     </div>
   );

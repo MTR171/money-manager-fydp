@@ -382,13 +382,14 @@ apiClient.interceptors.response.use(
 export const authAPI = {
     register: (data) => apiClient.post('/api/auth/register', data),
     login: (data) => apiClient.post('/api/auth/login', data),
-    verifyOtp: (token) => apiClient.post('/api/auth/verify-otp', null, { params: { token } }),
+    verifyOtp: (data) => apiClient.post('/api/auth/verify-otp', data),
+    resendOtp: (data) => apiClient.post('/api/auth/resend-otp', data),
     verifyEmail: (token) => apiClient.get('/api/auth/verify-email', { params: { token } }),
-    quickVerify: (email) => apiClient.get('/api/auth/quick-verify', { params: { email } }),
     resendVerification: (email) => apiClient.post('/api/auth/resend-verification', null, { params: { email } }),
     getMe: () => apiClient.get('/api/auth/me'),
     updateMe: (data) => apiClient.put('/api/auth/me', data),
     forgotPassword: (data) => apiClient.post('/api/auth/forgot-password', data),
+    resetPassword: (data) => apiClient.post('/api/auth/reset-password', data),
 };
 
 // ── Transactions API ──────────────────────────────────────────────────────────

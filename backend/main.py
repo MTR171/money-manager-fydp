@@ -114,7 +114,13 @@ def ensure_database_schema():
             print(f"[Database] Column migration notice ({table_name}.{col_name}): {exc}")
 
     # Cross-dialect migrations (each isolated so one never aborts others on Postgres)
-    _safe_add_col("users", "is_verified", "BOOLEAN DEFAULT FALSE")
+    _safe_add_col("users", "phone", "VARCHAR(20)")
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_phone ON users (phone)"))
+    except Exception as exc:
+        print(f"[Database] Index migration notice (users.phone): {exc}")
+    _safe_add_col("users", "is_verified", "BOOLEAN DEFAULT TRUE")
     _safe_add_col("users", "is_admin", "BOOLEAN DEFAULT FALSE")
     _safe_add_col("users", "verification_token", "VARCHAR")
     _safe_add_col("users", "otp_code", "VARCHAR")
@@ -133,18 +139,15 @@ def ensure_database_schema():
         # Ensure persistent db_instance_id inside database
         sync_routes.get_or_create_db_instance_id(db)
 
-        # Unlock users cleanly via ORM (safe on BOTH SQLite BOOLEAN 0/1 and PostgreSQL BOOLEAN false/true)
-        if not os.getenv("SMTP_USER"):
-            db.query(User).filter(
-                (User.is_verified == False) | (User.is_verified.is_(None))
-            ).update({User.is_verified: True}, synchronize_session=False)
-            db.commit()
-        else:
-            db.query(User).filter(func.lower(User.email) == PRIMARY_DEMO_EMAIL).update(
-                {User.is_verified: True, User.otp_code: None, User.otp_expiry: None},
-                synchronize_session=False,
-            )
-            db.commit()
+        # Unlock only legacy NULL rows (never override explicit False on new OTP signups)
+        db.query(User).filter(User.is_verified.is_(None)).update(
+            {User.is_verified: True}, synchronize_session=False
+        )
+        db.query(User).filter(func.lower(User.email) == PRIMARY_DEMO_EMAIL).update(
+            {User.is_verified: True, User.otp_code: None, User.otp_expiry: None},
+            synchronize_session=False,
+        )
+        db.commit()
 
         demo_user = db.query(User).filter(func.lower(User.email) == PRIMARY_DEMO_EMAIL).first()
         is_brand_new_user = False

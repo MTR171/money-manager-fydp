@@ -1,7 +1,27 @@
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, field_validator, model_validator
 from typing import Optional, Literal, List, Dict, Any
 from datetime import datetime
 import re
+
+
+_BANGLA_TO_EN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
+def normalize_bd_phone(raw: str) -> str:
+    """
+    Normalize and strictly validate a Bangladeshi mobile number.
+    Accepts 01XXXXXXXXX, +8801XXXXXXXXX, 8801XXXXXXXXX (including Bangla digits & spaces/dashes).
+    Returns normalized 11-digit string matching ^01[3-9]\\d{8}$.
+    """
+    cleaned = (raw or "").translate(_BANGLA_TO_EN_DIGITS).strip()
+    cleaned = re.sub(r"[\s\-().]+", "", cleaned)
+    if cleaned.startswith("+880"):
+        cleaned = "0" + cleaned[4:]
+    elif cleaned.startswith("880") and len(cleaned) == 13:
+        cleaned = "0" + cleaned[3:]
+    if not re.match(r"^01[3-9]\d{8}$", cleaned):
+        raise ValueError("Enter a valid Bangladeshi phone number (e.g. 017XXXXXXXX).")
+    return cleaned
 
 
 def validate_password_strength(password: str) -> str:
@@ -29,18 +49,92 @@ def validate_password_strength(password: str) -> str:
 # Auth/User schemas:
 class UserCreate(BaseModel):
     email: EmailStr
+    phone: str
     password: str
-    full_name: str
+    full_name: Optional[str] = None
+    name: Optional[str] = None
+
+    @field_validator('phone')
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        return normalize_bd_phone(v)
 
     @field_validator('password')
     @classmethod
     def validate_password(cls, v: str) -> str:
         return validate_password_strength(v)
 
+    @model_validator(mode='after')
+    def ensure_name(self):
+        resolved = (self.full_name or self.name or "").strip()
+        if not resolved:
+            raise ValueError("Full name is required.")
+        self.full_name = resolved
+        return self
+
 
 class UserLogin(BaseModel):
-    email: EmailStr
+    identifier: Optional[str] = None
+    email: Optional[str] = None
     password: str
+
+    @model_validator(mode='after')
+    def ensure_identifier(self):
+        resolved = (self.identifier or self.email or "").strip()
+        if not resolved:
+            raise ValueError("Email or phone number is required.")
+        self.identifier = resolved
+        return self
+
+
+class VerifyOtpRequest(BaseModel):
+    email: EmailStr
+    otp: str
+
+    @field_validator('otp')
+    @classmethod
+    def validate_otp(cls, v: str) -> str:
+        cleaned = (v or "").translate(_BANGLA_TO_EN_DIGITS).strip()
+        if not re.match(r"^\d{6}$", cleaned):
+            raise ValueError("OTP must be a 6-digit numeric code.")
+        return cleaned
+
+
+class ResendOtpRequest(BaseModel):
+    email: EmailStr
+    purpose: Literal['signup', 'reset_password'] = 'signup'
+
+
+class ForgotPasswordRequest(BaseModel):
+    identifier: Optional[str] = None
+    email: Optional[str] = None
+
+    @model_validator(mode='after')
+    def ensure_identifier(self):
+        resolved = (self.identifier or self.email or "").strip()
+        if not resolved:
+            raise ValueError("Email or phone number is required.")
+        self.identifier = resolved
+        return self
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    otp: str
+    new_password: str
+
+    @field_validator('otp')
+    @classmethod
+    def validate_otp(cls, v: str) -> str:
+        cleaned = (v or "").translate(_BANGLA_TO_EN_DIGITS).strip()
+        if not re.match(r"^\d{6}$", cleaned):
+            raise ValueError("OTP must be a 6-digit numeric code.")
+        return cleaned
+
+    @field_validator('new_password')
+    @classmethod
+    def validate_new_password(cls, v: str) -> str:
+        return validate_password_strength(v)
 
 
 class PasswordResetRequest(BaseModel):
@@ -64,6 +158,7 @@ class UserUpdate(BaseModel):
 class UserOut(BaseModel):
     id: int
     email: EmailStr
+    phone: Optional[str] = None
     full_name: str
     monthly_income: float
     monthly_base_income_hint: Optional[float] = None
@@ -86,7 +181,10 @@ class TokenResponse(BaseModel):
 class RegisterResponse(BaseModel):
     message: str
     email: str
+    requires_verification: bool = True
     is_verified: bool = False
+    email_sent: bool = False
+    email_error: Optional[str] = None
     verification_link: Optional[str] = None
     access_token: Optional[str] = None
     user: Optional[UserOut] = None
