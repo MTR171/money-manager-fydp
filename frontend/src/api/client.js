@@ -587,6 +587,11 @@ export const aiAPI = {
             headers: { 'Content-Type': 'multipart/form-data' },
             timeout: 30000,
         }),
+    transcribe: (formData) =>
+        apiClient.post('/api/ai/transcribe', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 30000,
+        }),
 };
 
 export default apiClient;

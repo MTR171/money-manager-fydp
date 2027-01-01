@@ -1,11 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Mic, Square } from 'lucide-react';
+import { Sparkles, Mic, Square, Loader2 } from 'lucide-react';
 import AppIcon from './AppIcon';
 import VoiceEntryBar from './VoiceEntryBar';
 import EntryConfirmationSheet from './EntryConfirmationSheet';
 import CopilotActionCard from './CopilotActionCard';
+import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
 import { useI18n } from '../i18n/I18nContext';
 import {
   aiAPI,
@@ -455,147 +456,47 @@ function AIChatWorkspace({
   const [previewResult, setPreviewResult] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  // Voice Input (Web Speech API) states
-  const [isListening, setIsListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState('');
-  const recognitionRef = useRef(null);
-  const voiceBaseInputRef = useRef('');
-  const voiceNoticeTimerRef = useRef(null);
-  const isSpeechSupported =
-    typeof window !== 'undefined' &&
-    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-
-  const showVoiceNotice = (msg) => {
-    setVoiceNotice(msg);
-    if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
-    voiceNoticeTimerRef.current = setTimeout(() => setVoiceNotice(''), 4200);
-  };
+  // Voice Input via unified MediaRecorder -> POST /api/ai/transcribe (Groq Whisper / Gemini fallback)
+  const [voiceLang, setVoiceLang] = useState('bn'); // default Bangla out of the box ('bn' | 'en')
+  const {
+    isRecording: isListening,
+    isTranscribing,
+    recordSeconds,
+    maxSeconds,
+    error: voiceError,
+    startRecording,
+    stopRecording,
+    clearError: clearVoiceError,
+  } = useVoiceRecorder({
+    language: voiceLang,
+    maxSeconds: 25,
+    onTranscribed: (transcript) => {
+      const clean = String(transcript || '').trim();
+      if (!clean) return;
+      setInput((prev) => {
+        const base = prev.trim();
+        return base ? `${base} ${clean}` : clean;
+      });
+      inputRef.current?.focus();
+    },
+  });
 
   const stopVoiceInput = () => {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    if (rec) {
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      try {
-        rec.stop();
-      } catch {
-        try { rec.abort(); } catch {}
-      }
-    }
-    setIsListening(false);
+    stopRecording();
   };
 
   const toggleVoiceInput = () => {
     if (isListening) {
-      stopVoiceInput();
-      return;
-    }
-    if (!isSpeechSupported) {
-      showVoiceNotice(
-        isBn
-          ? 'ভয়েস ইনপুট Safari বা ডেস্কটপ Chrome-এ সবচেয়ে ভালো কাজ করে; কীবোর্ডের মাইক চেপে বলুন'
-          : 'Voice input works best in Safari/Chrome desktop; tap your keyboard mic to dictate'
-      );
-      return;
-    }
-    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    try {
-      const rec = new SpeechRec();
-      rec.lang = isBn ? 'bn-BD' : 'en-US';
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
-
-      voiceBaseInputRef.current = input.trim();
-      setVoiceNotice('');
-
-      rec.onresult = (event) => {
-        let finalChunk = '';
-        let interimChunk = '';
-        for (let i = 0; i < event.results.length; i++) {
-          const res = event.results[i];
-          const transcript = (res[0]?.transcript || '').trim();
-          if (!transcript) continue;
-          if (res.isFinal) {
-            finalChunk += (finalChunk ? ' ' : '') + transcript;
-          } else {
-            interimChunk += (interimChunk ? ' ' : '') + transcript;
-          }
-        }
-        const spoken = [finalChunk, interimChunk].filter(Boolean).join(' ').trim();
-        const combined = [voiceBaseInputRef.current, spoken].filter(Boolean).join(' ').trim();
-        setInput(combined);
-      };
-
-      rec.onerror = (event) => {
-        const err = event?.error || '';
-        if (err === 'not-allowed' || err === 'service-not-allowed') {
-          showVoiceNotice(
-            isBn
-              ? 'মাইক্রোফোনের অনুমতি দেওয়া হয়নি। ব্রাউজার সেটিংস থেকে অনুমতি দিন।'
-              : 'Microphone permission denied. Please allow mic access in browser settings.'
-          );
-        } else if (err === 'audio-capture') {
-          showVoiceNotice(
-            isBn
-              ? 'কোনো মাইক্রোফোন পাওয়া যায়নি।'
-              : 'No microphone detected on this device.'
-          );
-        } else if (err === 'no-speech') {
-          showVoiceNotice(
-            isBn ? 'কোনো কথা শোনা যায়নি, আবার চেষ্টা করুন।' : 'No speech detected. Please try again.'
-          );
-        } else if (err === 'network') {
-          showVoiceNotice(
-            isBn ? 'নেটওয়ার্ক সমস্যার কারণে ভয়েস ইনপুট ব্যর্থ হয়েছে।' : 'Network error during voice recognition.'
-          );
-        } else if (err && err !== 'aborted') {
-          showVoiceNotice(
-            isBn ? 'ভয়েস ইনপুট চালু করা যায়নি।' : 'Could not start voice input.'
-          );
-        }
-        stopVoiceInput();
-      };
-
-      rec.onend = () => {
-        if (recognitionRef.current === rec) {
-          recognitionRef.current = null;
-          setIsListening(false);
-        }
-      };
-
-      recognitionRef.current = rec;
-      rec.start();
-      setIsListening(true);
-      inputRef.current?.focus();
-    } catch {
-      stopVoiceInput();
-      showVoiceNotice(
-        isBn ? 'ভয়েস ইনপুট চালু করা যায়নি।' : 'Could not start voice recognition.'
-      );
+      stopRecording();
+    } else {
+      startRecording();
     }
   };
 
+  // Stop & release mic tracks cleanly if user switches between Ask AI and Smart Quick Add
   useEffect(() => {
-    return () => {
-      if (voiceNoticeTimerRef.current) clearTimeout(voiceNoticeTimerRef.current);
-      const rec = recognitionRef.current;
-      recognitionRef.current = null;
-      if (rec) {
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        try { rec.abort(); } catch {}
-      }
-    };
-  }, []);
-
-  // Stop active listening cleanly if user switches compose mode or language
-  useEffect(() => {
-    if (isListening) stopVoiceInput();
-  }, [composeMode, lang]);
+    if (isListening) stopRecording();
+  }, [composeMode]);
 
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -1080,9 +981,33 @@ function AIChatWorkspace({
           </button>
         </div>
 
-        <span className="text-[10px] font-medium text-slate-400 dark:text-emerald-300/70 hidden sm:inline">
-          {composeMode === 'quick_add' ? '1-Tap Confirm Card' : 'BDT (৳) Context Active'}
-        </span>
+        {composeMode === 'chat' ? (
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-[#1F2D27] bg-slate-100 dark:bg-[#0B0F0E] p-0.5 shrink-0">
+            {[
+              { code: 'bn', label: 'BN' },
+              { code: 'en', label: 'EN' },
+            ].map((opt) => (
+              <button
+                key={opt.code}
+                type="button"
+                disabled={isListening || isTranscribing}
+                onClick={() => setVoiceLang(opt.code)}
+                aria-label={`Set Ask AI voice language to ${opt.label}`}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                  voiceLang === opt.code
+                    ? 'bg-[#10B981] text-[#052016]'
+                    : 'text-slate-500 dark:text-[#8EA39A] hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span className="text-[10px] font-medium text-slate-400 dark:text-emerald-300/70 hidden sm:inline">
+            1-Tap Confirm Card
+          </span>
+        )}
       </div>
 
       {/* Message Stream (hidden scrollbar on mobile, sleek thin scrollbar on desktop) */}
@@ -1253,31 +1178,42 @@ function AIChatWorkspace({
           onSubmit={handleSubmit}
           className="relative p-2.5 flex items-center gap-2 w-full min-w-0"
         >
-          {(voiceNotice || isListening) && (
+          {(voiceError || isListening || isTranscribing) && (
             <div
               role="status"
               aria-live="polite"
               className={`absolute bottom-full left-2.5 right-2.5 mb-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-medium flex items-center justify-between gap-2 backdrop-blur-md shadow-lg ${
-                isListening && !voiceNotice
-                  ? 'bg-[#121A17]/95 border-[#F43F5E]/40 text-[#DCE7E2]'
-                  : 'bg-[#121A17]/95 border-[#F97316]/35 text-[#F97316]'
+                voiceError
+                  ? 'bg-[#121A17]/95 border-[#F97316]/35 text-[#F97316]'
+                  : isTranscribing
+                  ? 'bg-[#121A17]/95 border-[#10B981]/40 text-[#10B981]'
+                  : 'bg-[#121A17]/95 border-[#F43F5E]/40 text-[#DCE7E2]'
               }`}
             >
-              <span className="flex items-center gap-2 min-w-0 truncate">
-                {isListening && !voiceNotice && (
+              <span className="flex items-center gap-2 min-w-0 truncate tabular-nums">
+                {isListening && !voiceError && (
                   <span className="relative flex h-2 w-2 flex-shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F43F5E] opacity-75" />
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-[#F43F5E]" />
                   </span>
                 )}
+                {isTranscribing && !isListening && !voiceError && (
+                  <Loader2 size={12} className="animate-spin flex-shrink-0" />
+                )}
                 <span className="truncate">
-                  {voiceNotice || (isBn ? 'শুনছি (বাংলা)… থামাতে মাইকে ট্যাপ করুন' : 'Listening (English)… tap mic to stop')}
+                  {voiceError
+                    ? voiceError
+                    : isTranscribing
+                    ? (voiceLang === 'bn' ? 'ভয়েস টেক্সটে রূপান্তর হচ্ছে…' : 'Transcribing audio…')
+                    : (voiceLang === 'bn'
+                        ? `রেকর্ডিং (বাংলা)… ${String(recordSeconds).padStart(2, '0')}s / ${maxSeconds}s`
+                        : `Recording (English)… ${String(recordSeconds).padStart(2, '0')}s / ${maxSeconds}s`)}
                 </span>
               </span>
-              {voiceNotice && (
+              {voiceError && (
                 <button
                   type="button"
-                  onClick={() => setVoiceNotice('')}
+                  onClick={clearVoiceError}
                   className="text-[10px] text-[#8EA39A] hover:text-[#DCE7E2] flex-shrink-0"
                   aria-label="Dismiss"
                 >
@@ -1294,7 +1230,9 @@ function AIChatWorkspace({
             onChange={(e) => setInput(e.target.value)}
             placeholder={
               isListening
-                ? (isBn ? 'বলুন…' : 'Speak now…')
+                ? (voiceLang === 'bn' ? 'বলুন…' : 'Speak now…')
+                : isTranscribing
+                ? (voiceLang === 'bn' ? 'রূপান্তর হচ্ছে…' : 'Transcribing…')
                 : 'Ask in বাংলা or English...'
             }
             className={`flex-1 min-w-0 px-3 py-2 text-[16px] sm:text-sm rounded-xl border bg-slate-50 dark:bg-[#0B0F0E] text-slate-800 dark:text-[#DCE7E2] focus:outline-none focus:ring-2 transition-colors ${
@@ -1318,21 +1256,21 @@ function AIChatWorkspace({
             </button>
           )}
 
-          {/* Voice Input Mic Button (Web Speech API, EN/BN synced with app language toggle) */}
+          {/* Voice Input Mic Button (Groq Whisper large-v3-turbo / Gemini audio fallback) */}
           <button
             type="button"
-            disabled={sending}
+            disabled={sending || isTranscribing}
             onClick={toggleVoiceInput}
-            aria-label={isListening ? 'Stop voice input' : `Start voice input (${isBn ? 'Bangla' : 'English'})`}
+            aria-label={isListening ? 'Stop voice input' : `Start voice input (${voiceLang === 'bn' ? 'Bangla' : 'English'})`}
             aria-pressed={isListening}
             title={
-              !isSpeechSupported
-                ? (isBn ? 'ভয়েস ইনপুট নির্দেশনা দেখুন' : 'Voice input info')
+              isTranscribing
+                ? (voiceLang === 'bn' ? 'রূপান্তর হচ্ছে…' : 'Transcribing…')
                 : isListening
-                ? (isBn ? 'রেকর্ডিং বন্ধ করুন' : 'Stop recording')
-                : (isBn ? 'ভয়েস ইনপুট (বাংলা)' : 'Voice input (English)')
+                ? (voiceLang === 'bn' ? 'রেকর্ডিং বন্ধ করুন' : 'Stop recording')
+                : (voiceLang === 'bn' ? 'ভয়েস ইনপুট (বাংলা)' : 'Voice input (English)')
             }
-            className={`relative p-2 rounded-xl border transition-all shrink-0 flex-shrink-0 disabled:opacity-40 ${
+            className={`relative p-2 rounded-xl border transition-all shrink-0 flex-shrink-0 disabled:opacity-50 ${
               isListening
                 ? 'bg-[#F43F5E]/15 border-[#F43F5E]/60 text-[#F43F5E] shadow-[0_0_12px_rgba(244,63,94,0.3)]'
                 : 'bg-slate-100 dark:bg-[#121A17] border-slate-200 dark:border-[#1F2D27] text-emerald-600 dark:text-[#10B981] hover:bg-emerald-50 dark:hover:bg-[#18221E] hover:border-[#10B981]/50'
@@ -1344,7 +1282,13 @@ function AIChatWorkspace({
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#F43F5E]" />
               </span>
             )}
-            {isListening ? <Square size={15} strokeWidth={2} className="fill-current" /> : <Mic size={16} strokeWidth={1.75} />}
+            {isTranscribing ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : isListening ? (
+              <Square size={15} strokeWidth={2} className="fill-current" />
+            ) : (
+              <Mic size={16} strokeWidth={1.75} />
+            )}
           </button>
 
           <button

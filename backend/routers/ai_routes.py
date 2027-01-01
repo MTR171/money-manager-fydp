@@ -23,8 +23,10 @@ from typing import Any, Dict, List, Literal, Optional, Tuple
 import uuid
 
 from dotenv import load_dotenv
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from google import genai
 from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
@@ -65,7 +67,7 @@ from models import (
 )
 from routers.categories_routes import DEFAULT_CATEGORIES
 from services.ai_fast_path import try_fast_path_chat
-from services.ai_provider import run_agent_llm_turn
+from services.ai_provider import get_ai_provider_config, run_agent_llm_turn
 from services.ai_tools import OPENAI_TOOL_SCHEMAS, execute_tool_call
 
 # Load backend/.env even when uvicorn is launched from repository root
@@ -2261,4 +2263,165 @@ async def parse_voice(
         latency_ms=elapsed_ms,
         reference_date=ref_date.strftime("%Y-%m-%d"),
         transcript=None,
+    )
+
+
+_GROQ_TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+_GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
+_MAX_TRANSCRIBE_BYTES = 5 * 1024 * 1024  # 5 MB cap (~30s clear audio)
+_TRANSCRIBE_AUDIO_MIMES = _ALLOWED_AUDIO_MIMES | {"video/mp4", "audio/flac", "audio/x-flac"}
+_MIME_TO_EXT = {
+    "audio/webm": "webm",
+    "audio/mp4": "m4a",
+    "video/mp4": "m4a",
+    "audio/m4a": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/aac": "aac",
+    "audio/flac": "flac",
+    "audio/x-flac": "flac",
+}
+
+
+class AITranscribeResponse(BaseModel):
+    text: str
+    provider: str
+    model: str
+
+
+@router.post("/transcribe", response_model=AITranscribeResponse)
+async def transcribe_audio(
+    file: UploadFile = File(...),
+    language: Optional[str] = Form(default="auto"),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Cross-platform Bangla, Banglish & English Speech-to-Text endpoint.
+    Primary: Groq Whisper (`whisper-large-v3-turbo`).
+    Fallback: Gemini inline audio transcription when Groq key is missing or fails.
+    Never persists audio or logs API keys.
+    """
+    raw_mime = (file.content_type or "audio/webm").split(";")[0].strip().lower()
+    if raw_mime not in _TRANSCRIBE_AUDIO_MIMES:
+        # Infer safely from filename extension when Safari omits content_type
+        fname = (file.filename or "").lower()
+        if fname.endswith((".m4a", ".mp4")):
+            raw_mime = "audio/mp4"
+        elif fname.endswith(".ogg"):
+            raw_mime = "audio/ogg"
+        elif fname.endswith(".wav"):
+            raw_mime = "audio/wav"
+        elif fname.endswith(".mp3"):
+            raw_mime = "audio/mpeg"
+        else:
+            raw_mime = "audio/webm"
+
+    audio_bytes = await file.read(_MAX_TRANSCRIBE_BYTES + 1)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio clip received.")
+    if len(audio_bytes) > _MAX_TRANSCRIBE_BYTES:
+        raise HTTPException(status_code=413, detail="Audio clip is too large (keep recordings under 30 seconds).")
+
+    ext = _MIME_TO_EXT.get(raw_mime, "webm")
+    upload_name = f"voice.{ext}"
+    lang_raw = str(language or "auto").strip().lower()
+    lang_code = "bn" if lang_raw.startswith("bn") else ("en" if lang_raw.startswith("en") else "auto")
+
+    cfg = get_ai_provider_config()
+    groq_key = cfg.get("groq_key") or ""
+    groq_failed_reason = ""
+
+    # 1. Primary: Groq Whisper large-v3-turbo
+    if groq_key:
+        form_data: Dict[str, str] = {
+            "model": _GROQ_WHISPER_MODEL,
+            "response_format": "json",
+            "prompt": (
+                "Personal finance voice note in Bangla, Banglish, or English. "
+                "Common words: bKash, Nagad, Rocket, taka, ৳, চা, রিকশা, নাস্তা, ভাড়া, "
+                "বাজেট, খরচ, আয়, ধার, বিকাশ, নগদ, সেমিস্টার ফি, Education, Food."
+            ),
+        }
+        if lang_code in ("bn", "en"):
+            form_data["language"] = lang_code
+
+        try:
+            resp = await run_in_threadpool(
+                lambda: httpx.post(
+                    _GROQ_TRANSCRIBE_URL,
+                    headers={"Authorization": f"Bearer {groq_key}"},
+                    files={"file": (upload_name, audio_bytes, raw_mime)},
+                    data=form_data,
+                    timeout=20.0,
+                )
+            )
+            if 200 <= resp.status_code < 300:
+                payload = resp.json() if resp.content else {}
+                text = str(payload.get("text") or "").strip()
+                return AITranscribeResponse(
+                    text=text,
+                    provider="groq",
+                    model=_GROQ_WHISPER_MODEL,
+                )
+            groq_failed_reason = f"Groq HTTP {resp.status_code}"
+        except Exception as exc:
+            groq_failed_reason = exc.__class__.__name__
+
+        _AI_LOGGER.warning(json.dumps({
+            "event": "voice_transcribe_groq_fallback",
+            "reason": groq_failed_reason,
+        }))
+
+    # 2. Fallback: Gemini inline audio transcription
+    gemini_key = cfg.get("gemini_key") or ""
+    if gemini_key:
+        audio_mime = "audio/mp4" if raw_mime == "video/mp4" else raw_mime
+        lang_hint = "Bangla (বাংলা script), Banglish, or English"
+        if lang_code == "bn":
+            lang_hint = "Bangla (বাংলা script) or Banglish as spoken"
+        elif lang_code == "en":
+            lang_hint = "English (or Banglish/Bangla if spoken)"
+
+        audio_b64 = base64.b64encode(audio_bytes).decode("ascii")
+        input_steps = [
+            {
+                "type": "user_input",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            f"Transcribe this short audio clip verbatim in {lang_hint}. "
+                            "Return ONLY the transcribed text, with no quotes, markdown, or extra explanation."
+                        ),
+                    },
+                    {"type": "audio", "data": audio_b64, "mime_type": audio_mime},
+                ],
+            }
+        ]
+        try:
+            transcript_text, model_used = _call_gemini_with_fallback(
+                input_data=input_steps,
+                system_instruction="You are an accurate Bangla, Banglish, and English speech-to-text transcriber. Output only the spoken transcript.",
+                max_output_tokens=220,
+                timeout_s=15.0,
+            )
+            cleaned = str(transcript_text or "").strip().strip('"').strip("'")
+            return AITranscribeResponse(
+                text=cleaned,
+                provider="gemini",
+                model=model_used,
+            )
+        except Exception as exc:
+            _AI_LOGGER.warning(json.dumps({
+                "event": "voice_transcribe_gemini_error",
+                "error_type": exc.__class__.__name__,
+            }))
+
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Voice transcription is temporarily unavailable. Please type or try again.",
     )
